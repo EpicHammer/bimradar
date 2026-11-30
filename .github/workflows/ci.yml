@@ -10,4 +10,4 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: node tools/test.js
-      - run: node --check tools/feed_poller.js && node --check tools/push_server.js && node --check tools/deploy.js && node --check tools/deploy_hook.js
+      - run: node --check tools/feed_poller.js && node --check tools/push_server.js && node --check tools/deploy.js && node --check tools/deploy_hook.js && node --check tools/trias_poller.js

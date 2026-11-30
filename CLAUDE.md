@@ -31,7 +31,7 @@ for the code layout; the essentials are repeated here.
 
 ```bash
 node tools/test.js
-node --check tools/feed_poller.js && node --check tools/push_server.js && node --check tools/deploy.js && node --check tools/deploy_hook.js
+node --check tools/feed_poller.js && node --check tools/push_server.js && node --check tools/deploy.js && node --check tools/deploy_hook.js && node --check tools/trias_poller.js
 ```
 
 CI runs the same (`.github/workflows/ci.yml`); the deploy also refuses to go
