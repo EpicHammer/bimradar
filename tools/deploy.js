@@ -93,6 +93,16 @@ async function main() {
       try { execFileSync('sudo', ['-n', 'systemctl', 'restart', 'bimradar-push']); } catch (e) { log('push restart failed: ' + e.message); }
     }
     fs.writeFileSync(pushHashFile, pushHash);
+    // …and for the TRIAS trial poller (the service exists only on boxes where it was set up)
+    const triasHash = require('node:crypto').createHash('sha256')
+      .update(fs.readFileSync(path.join(REPO, 'tools/trias_poller.js'))).digest('hex');
+    const triasHashFile = path.join(BACKUPS, '.trias-sha256');
+    const lastTrias = fs.existsSync(triasHashFile) ? fs.readFileSync(triasHashFile, 'utf8') : null;
+    if (lastTrias && lastTrias !== triasHash) {
+      log('trias_poller.js changed since last deploy — restarting bimradar-trias');
+      try { execFileSync('sudo', ['-n', 'systemctl', 'try-restart', 'bimradar-trias']); } catch (e) { log('trias restart failed: ' + e.message); }
+    }
+    fs.writeFileSync(triasHashFile, triasHash);
 
     // health check the real site; roll back the two critical files on failure
     const resp = await fetch('https://bimradar.at/?deploycheck=' + sha, { signal: AbortSignal.timeout(10000) });

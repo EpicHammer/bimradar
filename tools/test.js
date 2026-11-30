@@ -395,6 +395,80 @@ async function pushTests() {
   X.lang('en');
   ok(X.storyText(stories[0]) === stories[0], 'landmarks: English stays English');
 }
+// ---- 11. TRIAS poller: stop events -> journeys -> estimated positions -> a feed the client reads ----
+{
+  const src = fs.readFileSync(path.join(root, 'tools/trias_poller.js'), 'utf8').replace(/\r\n/g, '\n');
+  try { new vm.Script(src.replace(/^#!.*\n/, '')); ok(true, 'trias_poller.js parses'); } catch (e) { ok(false, 'trias_poller.js parses: ' + e.message); }
+  // the only URLs in it are the XML namespaces; the access URL comes from the environment
+  ok((src.match(/https?:\/\/[^\s'"<>]+/g) || []).every(u => /^http:\/\/www\.(vdv\.de\/trias|siri\.org\.uk\/siri)$/.test(u)) && /process\.env\.TRIAS_URL/.test(src),
+    'trias: the access URL is not in the source');
+  const P = box(src, ['RECT', 'VIENNA', 'xmlTag', 'xmlAll', 'xmlText', 'xmlPlain', 'parseCall', 'parseStopEvents', 'parseStops', 'stopKey',
+    'whereAt', 'bearing', 'metres', 'placeAt', 'inRect', 'onRoad', 'hafasClock', 'toFeed', 'normStop', 'normLineName', 'compareFeeds', 'nextCount']);
+  const C = box(script, ['lineName', 'kindOf', 'hafasMins', 'delayOf']);
+  // one tram, three stops: left A at 20:21:30Z (30 s late), due at B 20:23:00Z (live 20:23:30Z), ends at C
+  const call = (tagName, ref, name, arr, dep) => '<trias:' + tagName + '><trias:CallAtStop><trias:StopPointRef>' + ref + '</trias:StopPointRef>' +
+    '<trias:StopPointName><trias:Text>' + name + '</trias:Text><trias:Language>de</trias:Language></trias:StopPointName>' +
+    (arr ? '<trias:ServiceArrival><trias:TimetabledTime>' + arr[0] + '</trias:TimetabledTime>' + (arr[1] ? '<trias:EstimatedTime>' + arr[1] + '</trias:EstimatedTime>' : '') + '</trias:ServiceArrival>' : '') +
+    (dep ? '<trias:ServiceDeparture><trias:TimetabledTime>' + dep[0] + '</trias:TimetabledTime>' + (dep[1] ? '<trias:EstimatedTime>' + dep[1] + '</trias:EstimatedTime>' : '') + '</trias:ServiceDeparture>' : '') +
+    '</trias:CallAtStop></trias:' + tagName + '>';
+  const event = (jref, line, calls) => '<trias:StopEventResult><trias:StopEvent>' + calls +
+    '<trias:Service><trias:OperatingDayRef>2026-11-30</trias:OperatingDayRef><trias:JourneyRef>' + jref + '</trias:JourneyRef>' +
+    '<trias:Mode><trias:PtMode>tram</trias:PtMode><trias:Name><trias:Text>Straßenbahn</trias:Text><trias:Language>de</trias:Language></trias:Name></trias:Mode>' +
+    '<trias:PublishedLineName><trias:Text>' + line + '</trias:Text></trias:PublishedLineName>' +
+    '<trias:DestinationText><trias:Text>Krenngasse &amp; mehr</trias:Text></trias:DestinationText></trias:Service></trias:StopEvent></trias:StopEventResult>';
+  const xml = '<trias:Trias><trias:StopEventResponse>' +
+    event('j1', '5',
+      call('PreviousCall', 'at:46:1:0:2', 'Astop', null, ['2026-11-30T20:21:00Z', '2026-11-30T20:21:30Z']) +
+      call('ThisCall', 'at:46:2:0:1', 'Graz Bstop (Platz)', ['2026-11-30T20:23:00Z', '2026-11-30T20:23:30Z'], ['2026-11-30T20:23:00Z', '2026-11-30T20:24:00Z']) +
+      call('OnwardCall', 'at:46:3:0:1', 'Cstop', ['2026-11-30T23:10:00Z', null], null)) +
+    event('j2', '5',          // the same line the other way, no live data
+      call('ThisCall', 'at:46:3:0:2', 'Cstop', null, ['2026-11-30T20:20:00Z', null]) +
+      call('OnwardCall', 'at:46:9:0:1', 'Nowhere', ['2026-11-30T20:26:00Z', null], null)) +
+    '</trias:StopEventResponse></trias:Trias>';
+  const js = P.parseStopEvents(xml), j = js[0], at = s => Date.parse('2026-11-30T' + s + 'Z');
+  ok(js.length === 2 && j.key === 'j1|2026-11-30' && j.line === '5' && j.mode === 'Straßenbahn' && j.dest === 'Krenngasse & mehr',
+    'trias: a stop event becomes a journey with line, mode and destination');
+  ok(j.calls.length === 3 && j.here === 1 && j.calls[0].de === at('20:21:30') && j.calls[0].at === null && j.calls[2].ae === null && j.calls[1].ref === 'at:46:2:0:1',
+    'trias: all stops of the run, timetabled and live times');
+  ok(P.whereAt(j, at('20:21:10')).state === 'not started' && P.whereAt(j, at('23:10:00')).state === 'finished', 'trias: before the first departure / after the last arrival');
+  const w = P.whereAt(j, at('20:22:30'));
+  ok(w.state === 'moving' && w.i === 0 && near(w.frac, 0.5) && w.live, 'trias: halfway between two stops by the live times, not the timetable');
+  const dwell = P.whereAt(j, at('20:23:45'));
+  ok(dwell.state === 'at stop' && dwell.i === 1 && P.whereAt(j, at('20:24:00')).state === 'moving', 'trias: standing at a stop until its live departure');
+  ok(P.whereAt(js[1], at('20:23:00')).live === false && near(P.whereAt(js[1], at('20:23:00')).frac, 0.5), 'trias: without live data the timetable places the vehicle');
+  const stops = new Map([['at:46:1', { lat: 47.07, lng: 15.44 }], ['at:46:2', { lat: 47.08, lng: 15.44 }], ['at:46:3', { lat: 47.08, lng: 15.46 }]]);
+  const p = P.placeAt(j, w, stops);
+  ok(near(p.lat, 47.075) && near(p.lng, 15.44) && near(p.head, 0), 'trias: the point halfway along the straight line, heading north');
+  ok(P.placeAt(js[1], P.whereAt(js[1], at('20:23:00')), stops) === null, 'trias: no position when a stop has no coordinates');
+  ok(P.stopKey('at:46:3047:0:15') === 'at:46:3047' && P.parseStops('<trias:LocationResult><trias:Location><trias:StopPoint><trias:StopPointRef>at:46:3047</trias:StopPointRef>' +
+    '<trias:StopPointName><trias:Text>Jakominiplatz</trias:Text></trias:StopPointName></trias:StopPoint><trias:LocationName><trias:Text>Graz</trias:Text></trias:LocationName>' +
+    '<trias:GeoPosition><trias:Longitude>15.44208</trias:Longitude><trias:Latitude>47.06727</trias:Latitude></trias:GeoPosition></trias:Location></trias:LocationResult>')
+    .get('at:46:3047').town === 'Graz', 'trias: stop list with coordinates, platforms map to their stop');
+  ok(P.hafasClock(at('20:22:05')) === '212205' && P.hafasClock(at('23:15:00'), '2026-11-30') === '01001500' && P.hafasClock(null) === undefined &&
+    P.hafasClock(Date.parse('2026-07-01T10:00:00Z')) === '120000', 'trias: HAFAS clock strings in Vienna time, past midnight and in summer');
+  const feed = P.toFeed(js, stops, at('20:22:30')), v = feed.jnyL[0], names = v.stopL.map(s => feed.common.locL[s.locX].name);
+  ok(feed.jnyL.length === 1 && v.pos.y === 47075000 && v.pos.x === 15440000 && v.dirGeo === 8 && v.jid === 'trias|j1|2026-11-30' && v.rt === true,
+    'trias feed: only placeable vehicles, position in microdegrees, HAFAS heading');
+  ok(names.join('|') === 'Astop|Astop|Graz Bstop (Platz)|Cstop' && v.stopL[2].aTimeS === '212300' && v.stopL[2].aTimeR === '212330' && v.stopL[3].aTimeS === '01001000',
+    'trias feed: stopL is origin, previous, next, destination');
+  const prod = feed.common.prodL[v.prodX];
+  ok(C.kindOf(prod) === 'tram' && C.lineName(prod) === '5' && C.delayOf(v.stopL[1]) === 0 && C.delayOf(v.stopL[2]) === 1 && JSON.stringify(v).indexOf('undefined') < 0,
+    'trias feed: the client reads line, kind and delay from it');
+  // the current feed has this tram 111 m further north, next stop "Graz Bstop" due 21:23
+  const hafas = (line, next, hhmm, y) => ({ t: 0, res: { common: { locL: [{ name: 'x' }, { name: next }], prodL: [{ prodCtx: { line } }] },
+    jnyL: [{ jid: 'h', prodX: 0, pos: { x: 15440000, y }, stopL: [{ locX: 0 }, { locX: 0 }, { locX: 1, aTimeS: hhmm + '00' }, { locX: 0 }] }] } });
+  const cmp = P.compareFeeds(hafas('5', 'Graz Bstop', '2123', 47076000), js, stops, at('20:22:30'));
+  ok(cmp.feed === 1 && cmp.trias === 1 && cmp.paired === 1 && cmp.same === 1 && cmp.live === 1 && near(cmp.d50, 111, 1) && Object.keys(cmp.miss).length === 0,
+    'trias compare: paired by line, next stop and timetabled minute; distance in metres');
+  const off = P.compareFeeds(hafas('5', 'Graz Bstop', '2125', 47076000), js, stops, at('20:22:30'));
+  ok(off.paired === 0 && off.miss['5'] === 1 && off.d50 === null && P.compareFeeds(hafas('7', 'Graz Bstop', '2123', 47076000), js, stops, at('20:22:30')).miss['7'] === 1,
+    'trias compare: another minute or line stays unpaired and is counted by line');
+  const now = at('20:00:00');
+  ok(P.nextCount(110, now + 5 * 60000, now) === 135 && P.nextCount(250, now + 60000, now) === 260 && P.nextCount(110, now + 15 * 60000, now) === 110 &&
+    P.nextCount(110, now + 40 * 60000, now) === 95 && P.nextCount(35, now + 40 * 60000, now) === 30 && P.nextCount(110, null, now) === 110,
+    'trias: the request size follows how far ahead the answer reaches');
+}
+
 pushTests().catch(e => ok(false, 'push tests threw: ' + e.message)).then(() => {
   console.log((failed ? 'FAILED ' : 'ok ') + passed + ' passed, ' + failed + ' failed');
   process.exit(failed ? 1 : 0);
