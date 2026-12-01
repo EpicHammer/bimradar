@@ -4,9 +4,10 @@
 The Verkehrsverbund Steiermark offers a free, official TRIAS interface
 (VDV 431) that may be used commercially. It has no vehicle positions, but a
 StopEventRequest returns every journey through a stop with its whole stop
-list and live times to the second. This poller asks a dozen hub stops in turn,
-keeps the journeys it learns, and works out BY CLOCK where each vehicle is
-between its last and its next stop.
+list and live times to the second. This poller asks some twenty hub stops in
+turn (for departures, and where lines end for arrivals too), keeps the
+journeys it learns, and works out BY CLOCK where each vehicle is between its
+last and its next stop.
 
 It writes /api/trias.json in the same shape as /api/vehicles.json (a HAFAS
 JourneyGeoPos answer), so the client could ingest it unchanged. Nothing reads
@@ -40,20 +41,33 @@ const FEED = process.env.BM_OUT || '/var/apps/eliashammer/bimradar/api/vehicles.
 const LOG = process.env.BM_TRIAS_LOG || '/var/apps/_trias/compare.jsonl';
 // Graz + surroundings; the same box as feed_poller.js
 const RECT = { minLon: 15.30, maxLon: 15.60, minLat: 46.98, maxLat: 47.15 };
-const REQ_GAP_S = 4;            // one request every 4 s: 15 a minute, a round of the hubs in under a minute
+const REQ_GAP_S = 4;            // one request every 4 s: 15 a minute, a round of the hubs in about two minutes
 const IDLE_GAP_S = 15;          // …and every 15 s while nothing is on the road (night)
 const WRITE_S = 5;              // the file is recomputed from the clock, no request needed
 const BACK_MIN = 35;            // ask for departures from this long ago: vehicles that already passed the hub
+const ARR_BACK_MIN = 10;        // …and for arrivals from this long ago: a late vehicle is still on its way
+// Minutes an answer should reach ahead, [at least, at most]. Departures: a
+// quarter of an hour. Arrivals: whatever ends here within the hour is on the road now.
+const AHEAD_DEP = [8, 25];
+const AHEAD_ARR = [45, 70];
 const STALE_S = 150;            // no answer for this long: stop writing, the file's "t" then shows it
 const EVICT_MIN = 45;           // forget a journey no hub has reported for this long (it stays until it ends)
-const STOPS_RADIUS_M = 16000;   // covers RECT from its centre
+const STOPS_RADIUS_M = 30000;   // well past RECT: a vehicle leaving the box is placed towards a stop outside it
 const STOPS_REFRESH_H = 24;
-// Stops that between them see every line in the box. Names as TRIAS has them
-// (stops in Graz carry no "Graz " prefix); resolved to ids at start, so the
-// list survives id changes. The log's "miss" shows lines that pass none of them.
+// Stops that between them see every line in the box, as [name, what to ask].
+// 'd' asks for departures: every run through the stop, both directions. A run
+// that ENDS at a stop does not depart there, so where lines end 'a' asks for
+// arrivals as well. Names as TRIAS has them (stops in Graz carry no "Graz "
+// prefix); resolved to ids at start, so the list survives id changes. The
+// log's "miss" shows the lines that are still not seen.
 const HUBS = [
-  'Jakominiplatz', 'Hauptbahnhof', 'Don Bosco Bahnhof', 'Puntigam Bahnhof', 'Andritz', 'Geidorfplatz',
-  'Griesplatz/tim', 'LKH Med Uni/Klinikum Nord', 'Liebenau Murpark', 'Zentralfriedhof', 'Ostbahnhof', 'Wetzelsdorf'
+  ['Jakominiplatz', 'da'], ['Hauptbahnhof', 'da'], ['Don Bosco Bahnhof', 'd'], ['Puntigam Bahnhof', 'da'], ['Andritz', 'da'],
+  ['Geidorfplatz', 'd'], ['Griesplatz/tim', 'd'], ['LKH Med Uni/Klinikum Nord', 'd'], ['Liebenau Murpark', 'da'],
+  ['Zentralfriedhof', 'd'], ['Ostbahnhof', 'd'], ['Wetzelsdorf', 'd'],
+  // regional buses end at these two
+  ['Andreas-Hofer-Platz', 'da'], ['Österreichische Gesundheitskasse', 'a'],
+  // lines that pass none of the above: 82, 60, 68/69, 48, and the Mariatrost branch
+  ['St.Leonhard/Klinikum Mitte', 'da'], ['Krenngasse', 'da'], ['St.Peter', 'da'], ['Gösting', 'da'], ['Mariagrün', 'd']
 ];
 
 // ---- XML, just enough of it ----
@@ -205,14 +219,23 @@ function toFeed(journeys, stops, now) {
 }
 
 // ---- comparison with the current feed ----
+// The two sources spell some stops differently ("Hart b.Graz Bahnhof" / "Hart
+// bei Graz", "Seiersberg Endstation (Schleife)" / "Seiersberg", "…viertel" /
+// "…vt."); the same rule is applied to both sides, so it only has to be consistent.
 function normStop(s) {
-  return String(s || '').toLowerCase().replace(/^graz\s+/, '').replace(/\(.*?\)/g, '').replace(/ß/g, 'ss').replace(/[^a-z0-9äöü]/g, '');
+  return String(s || '').toLowerCase().replace(/^graz\s+/, '').replace(/\(.*?\)/g, '').replace(/ß/g, 'ss').replace(/\bb\./g, 'bei ')
+    .replace(/viertel/g, 'vt').replace(/[^a-z0-9äöü]/g, '').replace(/(.)(bahnhof|endstation)$/, '$1');
 }
-function normLineName(s) { return String(s || '').trim().toUpperCase().replace(/^(BUS|TRAM)\s+/, ''); }
+// trains carry their name behind the number here ("IR 572 InterRegio"), not in the current feed
+function normLineName(s) {
+  return String(s || '').trim().toUpperCase().replace(/^(BUS|TRAM)\s+/, '').replace(/^([A-Z]{2,4} \d+)\s.*$/, '$1');
+}
 /** One log line: how far this poller's vehicles are from the same vehicles in
  *  the current feed. A vehicle is paired by identity, never by nearness (that
  *  would hide large errors): same line, and exactly one journey here that calls
- *  at the feed's next stop at the same timetabled minute. */
+ *  at the feed's next stop at the same timetabled minute — when both
+ *  directions meet at a stop in the same minute, the one that comes from the
+ *  feed's previous stop. */
 function compareFeeds(feed, journeys, stops, now) {
   const res = feed.res || {}, prodL = (res.common || {}).prodL || [], locL = (res.common || {}).locL || [];
   const mine = onRoad(journeys, stops, now), dist = [], miss = {};
@@ -224,8 +247,12 @@ function compareFeeds(feed, journeys, stops, now) {
     const prod = prodL[v.prodX] || {}, ctx = prod.prodCtx || {};
     const line = normLineName(ctx.line && ctx.line.toLowerCase() !== 'xxx' ? ctx.line : (prod.nameS || prod.name));
     const nx = st[st.length - 2], name = normStop((locL[nx.locX] || {}).name), hhmm = String(nx.aTimeS || nx.dTimeS || '').slice(-6, -2);
-    const hit = mine.filter(o => normLineName(o.j.line) === line && o.j.calls.some(c =>
-      normStop(c.name) === name && String(hafasClock(c.at != null ? c.at : c.dt) || '').slice(0, 4) === hhmm));
+    const callAt = o => o.j.calls.findIndex(c => normStop(c.name) === name && String(hafasClock(c.at != null ? c.at : c.dt) || '').slice(0, 4) === hhmm);
+    let hit = mine.filter(o => normLineName(o.j.line) === line && callAt(o) >= 0);
+    if (hit.length > 1) {
+      const prev = normStop((locL[st[st.length - 3].locX] || {}).name);
+      hit = hit.filter(o => o.j.calls.slice(0, callAt(o)).some(c => normStop(c.name) === prev));
+    }
     if (hit.length !== 1) { miss[line] = (miss[line] || 0) + 1; continue; }
     const o = hit[0], next = o.j.calls[o.w.i + 1];
     dist.push(metres(o.p, { lat: v.pos.y / 1e6, lng: v.pos.x / 1e6 }));
@@ -252,7 +279,9 @@ function report(file) {
   const pad = (v, n) => String(v == null ? '-' : v).padStart(n);
   console.log('hour       samples   feed  trias  paired  same seg  live   d50 m  d90 m  max m');
   for (const [k, rs] of rows) {
-    const paired = med(rs.map(r => r.paired)), sameP = med(rs.map(r => r.paired ? Math.round(100 * r.same / r.paired) : null));
+    // same section: over the whole hour, not a median — it swings within every minute (see main)
+    const sum = k => rs.reduce((a, r) => a + (r[k] || 0), 0);
+    const paired = med(rs.map(r => r.paired)), sameP = sum('paired') ? Math.round(100 * sum('same') / sum('paired')) : null;
     const liveP = med(rs.map(r => r.trias ? Math.round(100 * r.live / r.trias) : null));
     console.log(k.padEnd(10), pad(rs.length, 7), pad(med(rs.map(r => r.feed)), 6), pad(med(rs.map(r => r.trias)), 6), pad(paired, 7),
       pad(sameP == null ? null : sameP + '%', 9), pad(liveP == null ? null : liveP + '%', 5),
@@ -261,7 +290,8 @@ function report(file) {
   const miss = {};
   for (const rs of rows.values()) for (const r of rs) for (const k in r.miss || {}) miss[k] = (miss[k] || 0) + r.miss[k];
   const top = Object.entries(miss).sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, v]) => k + ':' + v).join(' ');
-  console.log('\n(medians per hour; d = distance between the two feeds for the same vehicle)\nunpaired feed vehicles by line: ' + (top || 'none'));
+  console.log('\n(medians per hour; d = distance between the two feeds for the same vehicle; "same seg" depends on the\n' +
+    'second of the minute a sample was taken at, so compare it only between hours sampled the same way)\nunpaired feed vehicles by line: ' + (top || 'none'));
 }
 
 // ---- requests ----
@@ -274,12 +304,29 @@ async function trias(payload, ms = 20000) {
   if (!r.ok) throw new Error('TRIAS HTTP ' + r.status);
   return r.text();
 }
-function stopEventRequest(ref, fromMs, n) {
+/** type 'departure' or 'arrival'. Arrivals are asked without the stops after
+ *  the hub: a run that ends there has none, and one that goes on is learned in
+ *  full from the departures (see learn()). That halves those answers. */
+function stopEventRequest(ref, fromMs, n, type = 'departure') {
   return '<StopEventRequest><Location><LocationRef><StopPointRef>' + ref + '</StopPointRef></LocationRef><DepArrTime>' + new Date(fromMs).toISOString() +
-    '</DepArrTime></Location><Params><NumberOfResults>' + n + '</NumberOfResults><StopEventType>departure</StopEventType>' +
-    '<IncludePreviousCalls>true</IncludePreviousCalls><IncludeOnwardCalls>true</IncludeOnwardCalls>' +
+    '</DepArrTime></Location><Params><NumberOfResults>' + n + '</NumberOfResults><StopEventType>' + type + '</StopEventType>' +
+    '<IncludePreviousCalls>true</IncludePreviousCalls><IncludeOnwardCalls>' + (type !== 'arrival') + '</IncludeOnwardCalls>' +
     // the default is false: timetable only
     '<IncludeRealtimeData>true</IncludeRealtimeData></Params></StopEventRequest>';
+}
+/** Take a journey from an answer into the table. An arrivals answer has the
+ *  run only up to its hub: it must not shorten a run already known further,
+ *  but its times for the stops it does have are the newer ones. */
+function learn(journeys, j, now) {
+  const old = journeys.get(j.key);
+  j.seen = now;
+  if (!old || old.calls.length <= j.calls.length) { journeys.set(j.key, j); return; }
+  for (let k = 0; k < j.calls.length && stopKey(old.calls[k].ref) === stopKey(j.calls[k].ref); k++) {
+    const o = old.calls[k], c = j.calls[k];        // an arrival at the hub comes without its departure: keep that
+    old.calls[k] = { ref: c.ref, name: c.name, at: c.at != null ? c.at : o.at, ae: c.ae != null ? c.ae : o.ae,
+      dt: c.dt != null ? c.dt : o.dt, de: c.de != null ? c.de : o.de };
+  }
+  old.seen = now; old.cancelled = j.cancelled;
 }
 async function loadStops() {
   const lon = (RECT.minLon + RECT.maxLon) / 2, lat = (RECT.minLat + RECT.maxLat) / 2;
@@ -287,21 +334,23 @@ async function loadStops() {
     '</Latitude></Center><Radius>' + STOPS_RADIUS_M + '</Radius></Circle></GeoRestriction></InitialInput>' +
     '<Restrictions><Type>stop</Type><NumberOfResults>8000</NumberOfResults></Restrictions></LocationInformationRequest>', 40000));
 }
+/** HUBS -> the round of requests: one entry per stop and kind of question. */
 function resolveHubs(stops) {
   const hubs = [];
-  for (const name of HUBS) {
+  for (const [name, ask] of HUBS) {
     const hit = [...stops].find(([, s]) => s.town === 'Graz' && s.name.replace(/^Graz /, '') === name);
-    if (hit) hubs.push({ name, ref: hit[0], n: 110 });
-    else console.error('hubs: no stop named ' + name);
+    if (!hit) { console.error('hubs: no stop named ' + name); continue; }
+    if (ask.includes('d')) hubs.push({ name, ref: hit[0], type: 'departure', n: 110 });
+    if (ask.includes('a')) hubs.push({ name, ref: hit[0], type: 'arrival', n: 110 });
   }
   return hubs;
 }
-/** How many departures to ask a hub for next time: the window should reach
- *  about a quarter of an hour ahead — further only costs megabytes. */
-function nextCount(n, lastHereMs, now) {
+/** How many results to ask a hub for next time: the answer should reach
+ *  between ahead[0] and ahead[1] minutes ahead — further only costs megabytes. */
+function nextCount(n, lastHereMs, now, ahead = AHEAD_DEP) {
   if (lastHereMs == null) return n;
-  if (lastHereMs < now + 8 * 60000) return Math.min(260, n + 25);
-  if (lastHereMs > now + 25 * 60000) return Math.max(30, n - 15);
+  if (lastHereMs < now + ahead[0] * 60000) return Math.min(260, n + 25);
+  if (lastHereMs > now + ahead[1] * 60000) return Math.max(30, n - 15);
   return n;
 }
 
@@ -339,7 +388,10 @@ async function main(once) {
   };
   if (!once) {
     setInterval(write, WRITE_S * 1000);
-    setInterval(compare, 60000);
+    // 61 s, not 60: the current feed moves its vehicles on to the next stop in
+    // one-minute steps, so "same section" swings between 40 and 85 % with the
+    // second of the minute. A drifting second gives every hour all of them.
+    setInterval(compare, 61000);
     setInterval(() => {
       console.log('journeys ' + journeys.size + ', on the road ' + onRoad([...journeys.values()], stops, Date.now()).length +
         ', requests ' + reqs + ' (avg ' + (reqs ? Math.round(tookMs / reqs) : 0) + ' ms, ' + (chars / 1e6).toFixed(1) + ' MB), failed ' + fails);
@@ -358,21 +410,21 @@ async function main(once) {
     }
     const hub = hubs[i % hubs.length];
     try {
-      const xml = await trias(stopEventRequest(hub.ref, t0 - BACK_MIN * 60000, hub.n));
+      const arr = hub.type === 'arrival';
+      const xml = await trias(stopEventRequest(hub.ref, t0 - (arr ? ARR_BACK_MIN : BACK_MIN) * 60000, hub.n, hub.type));
       const now = Date.now(), js = parseStopEvents(xml);
       reqs++; tookMs += now - t0; chars += xml.length;
       let lastHere = null;
       for (const j of js) {
-        j.seen = now;
-        journeys.set(j.key, j);
         const h = j.calls[j.here], th = h && (h.dt != null ? h.dt : h.at);
         if (th != null && (lastHere == null || th > lastHere)) lastHere = th;
+        learn(journeys, j, now);
       }
-      hub.n = nextCount(hub.n, js.length >= hub.n ? lastHere : null, now);
+      hub.n = nextCount(hub.n, js.length >= hub.n ? lastHere : null, now, arr ? AHEAD_ARR : AHEAD_DEP);
       if (js.length) { lastOk = now; streak = 0; }
     } catch (e) {
       fails++; streak++;
-      if (streak === 1 || streak % 20 === 0) console.error('request failed (' + hub.name + '): ' + e.message);
+      if (streak === 1 || streak % 20 === 0) console.error('request failed (' + hub.name + ', ' + hub.type + '): ' + e.message);
     }
     const now = Date.now();
     for (const [k, j] of journeys) {
