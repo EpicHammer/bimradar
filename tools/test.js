@@ -402,7 +402,7 @@ async function pushTests() {
   // the only URLs in it are the XML namespaces; the access URL comes from the environment
   ok((src.match(/https?:\/\/[^\s'"<>]+/g) || []).every(u => /^http:\/\/www\.(vdv\.de\/trias|siri\.org\.uk\/siri)$/.test(u)) && /process\.env\.TRIAS_URL/.test(src),
     'trias: the access URL is not in the source');
-  const P = box(src, ['RECT', 'VIENNA', 'xmlTag', 'xmlAll', 'xmlText', 'xmlPlain', 'parseCall', 'parseStopEvents', 'parseStops', 'stopKey',
+  const P = box(src, ['RECT', 'VIENNA', 'xmlTag', 'xmlAll', 'xmlText', 'xmlPlain', 'own', 'parseCall', 'parseStopEvents', 'parseStops', 'stopKey',
     'whereAt', 'bearing', 'metres', 'placeAt', 'inRect', 'onRoad', 'hafasClock', 'toFeed', 'normStop', 'normLineName', 'compareFeeds',
     'AHEAD_DEP', 'AHEAD_ARR', 'nextCount', 'HUBS', 'resolveHubs', 'stopEventRequest', 'learn',
     'PATH_RETRY_H', 'PATH_OFF_M', 'cumOf', 'mkPath', 'nearestOn', 'slicePath', 'simplify', 'splitLeg', 'pointAt', 'pathJob', 'tripRequest', 'parseTripLegs']);
