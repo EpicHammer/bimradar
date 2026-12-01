@@ -299,6 +299,9 @@ function pointAt(path, frac) {
   return { lat: a[0] + (b[0] - a[0]) * t, lng: a[1] + (b[1] - a[1]) * t, road: true,
     head: cum[h] > cum[h - 1] ? bearing({ lat: pts[h - 1][0], lng: pts[h - 1][1] }, { lat: pts[h][0], lng: pts[h][1] }) : null };
 }
+/** What to note in "tried" for a run whose path request failed outright (a
+ *  timeout, the network): due again in ten minutes, not in PATH_RETRY_H hours. */
+function retrySoon(now) { return now - PATH_RETRY_H * 3600000 + 600000; }
 /** The next run on the road with a stretch that has no street path yet:
  *  { j, a, b, key } — the trip from its call a to its call b is to be asked
  *  for. Only stretches between stops with coordinates count (the box and 30 km
@@ -608,6 +611,7 @@ async function main(once) {
       if (!legs.length && job.b - job.a < c.length - 1) tried.set(job.key + '|whole', 0);
     } catch (e) {
       fails++; streak++;
+      tried.set(job.key, retrySoon(t0));   // no answer at all is not "this run has no path"
       if (streak === 1 || streak % 20 === 0) console.error('request failed (path, line ' + job.j.line + '): ' + e.message);
     }
     else try {

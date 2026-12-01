@@ -405,7 +405,7 @@ async function pushTests() {
   const P = box(src, ['RECT', 'VIENNA', 'xmlTag', 'xmlAll', 'xmlText', 'xmlPlain', 'own', 'parseCall', 'parseStopEvents', 'parseStops', 'stopKey',
     'whereAt', 'bearing', 'metres', 'placeAt', 'inRect', 'onRoad', 'hafasClock', 'toFeed', 'normStop', 'normLineName', 'compareFeeds',
     'AHEAD_DEP', 'AHEAD_ARR', 'nextCount', 'HUBS', 'resolveHubs', 'stopEventRequest', 'learn',
-    'PATH_RETRY_H', 'PATH_OFF_M', 'cumOf', 'mkPath', 'nearestOn', 'slicePath', 'simplify', 'splitLeg', 'pointAt', 'pathJob', 'tripRequest', 'parseTripLegs']);
+    'PATH_RETRY_H', 'PATH_OFF_M', 'cumOf', 'mkPath', 'nearestOn', 'slicePath', 'simplify', 'splitLeg', 'pointAt', 'pathJob', 'retrySoon', 'tripRequest', 'parseTripLegs']);
   const C = box(script, ['lineName', 'kindOf', 'hafasMins', 'delayOf']);
   // one tram, three stops: left A at 20:21:30Z (30 s late), due at B 20:23:00Z (live 20:23:30Z), ends at C
   const call = (tagName, ref, name, arr, dep) => '<trias:' + tagName + '><trias:CallAtStop><trias:StopPointRef>' + ref + '</trias:StopPointRef>' +
@@ -560,6 +560,13 @@ async function pushTests() {
   ok(part.a === 1 && part.b === 3 && part.key === pk && P.pathJob([far], stops4, new Map(), new Map([[pk, nowP - 1000]]), nowP) === null &&
     again.a === 0 && again.b === 3 && again.key === pk + '|whole' && P.pathJob([far], stops4, new Map(), new Map([[pk, nowP - 1000], [pk + '|whole', nowP - 500]]), nowP) === null,
     'trias paths: a run that cannot be boarded at its first stop in the area is asked for as a whole');
+  const failedAt = new Map([[job.key, P.retrySoon(nowP)]]);
+  ok(P.pathJob([jr], stops4, new Map(), failedAt, nowP) === null && P.pathJob([jr], stops4, new Map(), failedAt, nowP + 60000) === null &&
+    P.pathJob([jr], stops4, new Map(), failedAt, at('20:05:00')) === null,
+    'trias paths: a request that failed outright is not repeated at once');
+  const late = { ...jr, calls: jr.calls.map(c => ({ ...c, at: c.at && c.at + 600000, dt: c.dt && c.dt + 600000 })) };
+  ok(P.pathJob([late], stops4, new Map(), failedAt, nowP + 9 * 60000) === null && P.pathJob([late], stops4, new Map(), failedAt, nowP + 10 * 60000) !== null,
+    'trias paths: …but ten minutes later, not twelve hours');
 }
 
 pushTests().catch(e => ok(false, 'push tests threw: ' + e.message)).then(() => {
