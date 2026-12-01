@@ -106,11 +106,15 @@ function xmlText(s) {            // <Text>…</Text> of a name element, entities
     .replace(/&#(\d+);/g, (m, n) => String.fromCharCode(+n)).replace(/&amp;/g, '&').trim();
 }
 function xmlPlain(xml) { return xml.replace(/<(\/?)trias:/g, '<$1'); }
+// A piece cut out of an answer keeps the whole answer alive for as long as it
+// lives (the engine does not copy substrings), and answers are megabytes. So
+// every string that is kept after parsing is copied out first.
+function own(s) { return s == null ? s : JSON.parse(JSON.stringify(s)); }
 
 function parseCall(c) {
   const a = xmlTag(c, 'ServiceArrival') || '', d = xmlTag(c, 'ServiceDeparture') || '';
   const ms = s => { const v = s ? Date.parse(s) : NaN; return isNaN(v) ? null : v; };
-  return { ref: xmlTag(c, 'StopPointRef') || '', name: xmlText(xmlTag(c, 'StopPointName')) || '',
+  return { ref: own(xmlTag(c, 'StopPointRef') || ''), name: own(xmlText(xmlTag(c, 'StopPointName')) || ''),
     at: ms(xmlTag(a, 'TimetabledTime')), ae: ms(xmlTag(a, 'EstimatedTime')),
     dt: ms(xmlTag(d, 'TimetabledTime')), de: ms(xmlTag(d, 'EstimatedTime')) };
 }
@@ -126,10 +130,10 @@ function parseStopEvents(xml) {
     if (tc) calls.push(parseCall(tc));
     for (const c of xmlAll(e, 'OnwardCall')) calls.push(parseCall(c));
     if (calls.length < 2) continue;
-    const day = xmlTag(svc, 'OperatingDayRef') || '';
-    out.push({ key: jref + '|' + day, day, line: xmlText(xmlTag(svc, 'PublishedLineName')) || '?',
-      lineRef: xmlTag(svc, 'LineRef') || '', dirRef: xmlTag(svc, 'DirectionRef') || '',
-      mode: xmlText(xmlTag(xmlTag(svc, 'Mode') || '', 'Name')) || '', dest: xmlText(xmlTag(svc, 'DestinationText')) || '',
+    const day = own(xmlTag(svc, 'OperatingDayRef') || '');
+    out.push({ key: own(jref + '|' + day), day, line: own(xmlText(xmlTag(svc, 'PublishedLineName')) || '?'),
+      lineRef: own(xmlTag(svc, 'LineRef') || ''), dirRef: own(xmlTag(svc, 'DirectionRef') || ''),
+      mode: own(xmlText(xmlTag(xmlTag(svc, 'Mode') || '', 'Name')) || ''), dest: own(xmlText(xmlTag(svc, 'DestinationText')) || ''),
       cancelled: xmlTag(svc, 'Cancelled') === 'true', here: tc ? here : -1, calls });
   }
   return out;
@@ -139,7 +143,7 @@ function parseStops(xml) {
   const m = new Map();
   for (const l of xmlAll(xmlPlain(xml), 'LocationResult')) {
     const ref = xmlTag(l, 'StopPointRef'), lat = +xmlTag(l, 'Latitude'), lng = +xmlTag(l, 'Longitude');
-    if (ref && lat && lng) m.set(stopKey(ref), { name: xmlText(xmlTag(l, 'StopPointName')) || '', town: xmlText(xmlTag(l, 'LocationName')) || '', lat, lng });
+    if (ref && lat && lng) m.set(own(stopKey(ref)), { name: own(xmlText(xmlTag(l, 'StopPointName')) || ''), town: own(xmlText(xmlTag(l, 'LocationName')) || ''), lat, lng });
   }
   return m;
 }
@@ -468,7 +472,7 @@ function tripRequest(from, to, whenMs, lineRef, dirRef) {
 function parseTripLegs(xml) {
   const out = [];
   for (const t of xmlAll(xmlPlain(xml), 'TimedLeg')) {
-    const ref = s => xmlTag(s || '', 'StopPointRef');
+    const ref = s => own(xmlTag(s || '', 'StopPointRef'));
     const refs = [ref(xmlTag(t, 'LegBoard')), ...xmlAll(t, 'LegIntermediates').map(ref), ref(xmlTag(t, 'LegAlight'))];
     const pts = [];
     for (const sec of xmlAll(t, 'TrackSection')) for (const p of xmlAll(xmlTag(sec, 'Projection') || '', 'Position')) {
