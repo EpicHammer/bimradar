@@ -404,7 +404,8 @@ async function pushTests() {
     'trias: the access URL is not in the source');
   const P = box(src, ['RECT', 'VIENNA', 'xmlTag', 'xmlAll', 'xmlText', 'xmlPlain', 'parseCall', 'parseStopEvents', 'parseStops', 'stopKey',
     'whereAt', 'bearing', 'metres', 'placeAt', 'inRect', 'onRoad', 'hafasClock', 'toFeed', 'normStop', 'normLineName', 'compareFeeds',
-    'AHEAD_DEP', 'AHEAD_ARR', 'nextCount', 'HUBS', 'resolveHubs', 'stopEventRequest', 'learn']);
+    'AHEAD_DEP', 'AHEAD_ARR', 'nextCount', 'HUBS', 'resolveHubs', 'stopEventRequest', 'learn',
+    'PATH_RETRY_H', 'PATH_OFF_M', 'cumOf', 'mkPath', 'nearestOn', 'slicePath', 'simplify', 'splitLeg', 'pointAt', 'pathJob', 'tripRequest', 'parseTripLegs']);
   const C = box(script, ['lineName', 'kindOf', 'hafasMins', 'delayOf']);
   // one tram, three stops: left A at 20:21:30Z (30 s late), due at B 20:23:00Z (live 20:23:30Z), ends at C
   const call = (tagName, ref, name, arr, dep) => '<trias:' + tagName + '><trias:CallAtStop><trias:StopPointRef>' + ref + '</trias:StopPointRef>' +
@@ -502,6 +503,63 @@ async function pushTests() {
     P.normStop('Graz Hauptbahnhof (Vorplatz)') === P.normStop('Hauptbahnhof') && P.normStop('Bahnhof') === 'bahnhof' && P.normStop('Graz Hauptplatz') !== P.normStop('Graz Hauptbahnhof') &&
     P.normLineName('IR 572 InterRegio') === 'IR 572' && P.normLineName('RJX 831 Railjet Express') === 'RJX 831' && P.normLineName('Bus 34E') === '34E' && P.normLineName('S1') === 'S1',
     'trias compare: the two sources\' spellings of stops and trains meet');
+
+  // ---- street paths: a trip answer's track, cut at its stops ----
+  // an L: 1113 m north from A to the corner, then 759 m east to C; B lies 300 m before the corner
+  const leg = (refs, pts) => '<trias:TripLeg><trias:TimedLeg><trias:LegBoard><trias:StopPointRef>' + refs[0] + '</trias:StopPointRef></trias:LegBoard>' +
+    refs.slice(1, -1).map(r => '<trias:LegIntermediates><trias:StopPointRef>' + r + '</trias:StopPointRef></trias:LegIntermediates>').join('') +
+    '<trias:LegAlight><trias:StopPointRef>' + refs[refs.length - 1] + '</trias:StopPointRef></trias:LegAlight><trias:Service><trias:JourneyRef>x</trias:JourneyRef></trias:Service>' +
+    '<trias:LegTrack><trias:TrackSection><trias:TrackStart><trias:StopPointRef>' + refs[0] + '</trias:StopPointRef></trias:TrackStart><trias:Projection>' +
+    pts.map(q => '<trias:Position><trias:Longitude>' + q[1] + '</trias:Longitude><trias:Latitude>' + q[0] + '</trias:Latitude></trias:Position>').join('') +
+    '</trias:Projection></trias:TrackSection></trias:LegTrack></trias:TimedLeg></trias:TripLeg>';
+  const track = [[47.07, 15.44], [47.072, 15.44], [47.075, 15.44], [47.078, 15.44], [47.08, 15.44], [47.08, 15.45], [47.08, 15.46]];
+  const legs = P.parseTripLegs('<trias:TripResponse>' + leg(['at:46:1:0:1', 'at:46:4:0:1', 'at:46:3:0:1'], track) + '</trias:TripResponse>');
+  ok(legs.length === 1 && legs[0].refs.join() === 'at:46:1:0:1,at:46:4:0:1,at:46:3:0:1' && legs[0].pts.length === 7 && legs[0].pts[5][1] === 15.45,
+    'trias paths: a trip answer gives the leg\'s platforms in order and its track');
+  const tr = P.tripRequest('at:46:1:0:1', 'at:46:3:0:1', at('20:00:00'), 'stv:33004::R', 'inward');
+  ok(/<Params><LineFilter><Line><LineRef>stv:33004::R<\/LineRef><DirectionRef>inward<\/DirectionRef><\/Line><Exclude>false<\/Exclude><\/LineFilter>/.test(tr) &&
+    /<Origin><LocationRef><StopPointRef>at:46:1:0:1</.test(tr) && /<Destination><LocationRef><StopPointRef>at:46:3:0:1</.test(tr) && /<IncludeLegProjection>true</.test(tr) &&
+    !/LineFilter/.test(P.tripRequest('a', 'b', 0, '', '')), 'trias paths: the trip is asked for on the run\'s own line, with its track');
+  // the stop list knows B a little off the track (stop, not platform, coordinates)
+  const stops4 = new Map([...stops, ['at:46:4', { lat: 47.0773, lng: 15.4403 }]]);
+  const cut = new Map(P.splitLeg(legs[0], stops4)), ab = cut.get('at:46:1:0:1>at:46:4:0:1'), bc = cut.get('at:46:4:0:1>at:46:3:0:1');
+  ok(cut.size === 2 && ab.length === 2 && near(ab[1][0], 47.0773) && near(ab[1][1], 15.44) && bc.length === 3 && near(bc[1][0], 47.08) && near(bc[1][1], 15.44) && near(bc[2][1], 15.46),
+    'trias paths: the track is cut at its stops, straight stretches thinned, the corner kept');
+  ok(near(P.cumOf(ab)[1], 813, 3) && near(P.cumOf(bc)[2], 300 + 1516, 6), 'trias paths: lengths along the track');
+  ok(P.splitLeg(legs[0], new Map([...stops, ['at:46:4', { lat: 47.0773, lng: 15.4440 }]])).length === 0 &&
+    P.splitLeg(legs[0], stops).length === 0 && P.splitLeg({ refs: legs[0].refs, pts: track }, new Map([...stops4, ['at:46:1', { lat: 47.2, lng: 15.44 }]])).length === 0,
+    'trias paths: a stop far from the track, or unknown, leaves its stretches out; a track that starts elsewhere is not used');
+  // a run that comes back along the same street: the second visit is found after the first, not at it
+  const there = [[47.07, 15.44], [47.08, 15.44], [47.07, 15.44001]], back = P.splitLeg({ refs: ['at:46:1:0:1', 'at:46:2:0:1', 'at:46:1:0:2', 'at:46:9:0:1'], pts: there.concat([[47.07, 15.45]]) },
+    new Map([...stops, ['at:46:9', { lat: 47.07, lng: 15.45 }]]));
+  ok(back.length === 3 && near(P.cumOf(back[0][1])[1], 1113, 3) && near(P.cumOf(back[1][1])[1], 1113, 3) && near(back[1][1][1][0], 47.07),
+    'trias paths: a stop passed twice is placed in the order of the run');
+  // along the path: half the time between B and C is past the corner, not on the chord
+  const table4 = new Map([...cut].map(([k2, pts]) => [k2, P.mkPath(pts)]));
+  const jr = { key: 'r', cancelled: false, lineRef: 'L', dirRef: 'outward', calls: [
+    { ref: 'at:46:1:0:1', name: 'A', at: null, ae: null, dt: at('20:00:00'), de: null }, { ref: 'at:46:4:0:1', name: 'B', at: at('20:02:00'), ae: null, dt: at('20:02:00'), de: null },
+    { ref: 'at:46:3:0:1', name: 'C', at: at('20:06:00'), ae: null, dt: null, de: null }] };
+  const mid = P.placeAt(jr, P.whereAt(jr, at('20:04:00')), stops4, table4), chord = P.placeAt(jr, P.whereAt(jr, at('20:04:00')), stops4);
+  ok(mid.road === true && near(mid.lat, 47.08) && near(mid.lng, 15.44 + (908 - 300) / 75900, 0.0002) && near(mid.head, 90, 1) && !chord.road && near(chord.lat, (47.0773 + 47.08) / 2),
+    'trias paths: a vehicle is placed along the street path, heading along it; without one on the straight line');
+  const stand = P.placeAt(jr, P.whereAt(jr, at('20:02:00')), stops4, table4);
+  ok(P.whereAt(jr, at('20:02:00')).state === 'moving' && near(stand.lat, 47.0773) && near(stand.lng, 15.44) && near(stand.head, 0, 1), 'trias paths: at a stop it stands on the track, not at the stop\'s centre');
+  const fd = P.toFeed([jr], stops4, at('20:04:00'), table4).jnyL[0];
+  ok(near(fd.pos.y / 1e6, 47.08) && fd.dirGeo === 0, 'trias feed: the position and heading come from the path');
+  // which run to ask a path for
+  const triedM = new Map(), nowP = at('20:03:00');
+  const job = P.pathJob([jr], stops4, new Map(), triedM, nowP);
+  ok(job && job.a === 0 && job.b === 2 && job.key === 'L|outward|at:46:1:0:1|at:46:3:0:1' && P.pathJob([jr], stops4, table4, triedM, nowP) === null &&
+    P.pathJob([jr], stops4, new Map(), new Map([[job.key, nowP - 3600000]]), nowP) === null && P.pathJob([jr], stops4, new Map(), new Map([[job.key, nowP - 13 * 3600000]]), nowP) !== null &&
+    P.pathJob([jr], stops4, new Map(), triedM, at('21:00:00')) === null,
+    'trias paths: asked for runs on the road with a stretch missing, once in twelve hours');
+  // a run from outside the stop list: asked for from its first stop inside; when that gave no trip, the whole run
+  const far = { key: 'f', cancelled: false, lineRef: 'X', dirRef: 'inward', calls: [{ ref: 'at:46:77:0:1', name: 'Far', at: null, ae: null, dt: at('19:30:00'), de: null }].concat(jr.calls) };
+  const part = P.pathJob([far], stops4, new Map(), new Map(), nowP), pk = 'X|inward|at:46:1:0:1|at:46:3:0:1';
+  const again = P.pathJob([far], stops4, new Map(), new Map([[pk, nowP - 1000], [pk + '|whole', 0]]), nowP);
+  ok(part.a === 1 && part.b === 3 && part.key === pk && P.pathJob([far], stops4, new Map(), new Map([[pk, nowP - 1000]]), nowP) === null &&
+    again.a === 0 && again.b === 3 && again.key === pk + '|whole' && P.pathJob([far], stops4, new Map(), new Map([[pk, nowP - 1000], [pk + '|whole', nowP - 500]]), nowP) === null,
+    'trias paths: a run that cannot be boarded at its first stop in the area is asked for as a whole');
 }
 
 pushTests().catch(e => ok(false, 'push tests threw: ' + e.message)).then(() => {
