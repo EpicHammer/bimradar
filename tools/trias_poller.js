@@ -18,8 +18,12 @@ current feed and appends one line to a log, and
 
 sums that log up per hour. The switch is decided on those numbers.
 
-Positions are estimates: a straight line between the two stops, at stop
-(not platform) coordinates. Street geometry comes later.
+Positions are estimates. Where the street path between two stops is known the
+vehicle is placed along it, else on the straight line between the stops. The
+paths come from the same interface: a TripRequest restricted to the vehicle's
+line returns the track of the whole run, which is cut at its stops and kept
+per pair of platforms (in a file, so a restart does not ask again). While
+paths are missing, every fourth request fetches one.
 
 The access URL is given out on four conditions; two of them matter here:
 it must not be published or passed on, so it is read from the environment
@@ -39,6 +43,14 @@ const TRIAS_URL = process.env.TRIAS_URL || '';
 const OUT = process.env.BM_TRIAS_OUT || '/var/apps/eliashammer/bimradar/api/trias.json';
 const FEED = process.env.BM_OUT || '/var/apps/eliashammer/bimradar/api/vehicles.json';   // a path or an http(s) URL
 const LOG = process.env.BM_TRIAS_LOG || '/var/apps/_trias/compare.jsonl';
+const PATHS = process.env.BM_TRIAS_PATHS || '/var/apps/_trias/paths.json';
+// Street paths. While a run on the road has a stretch without one, every
+// PATH_EVERY-th request asks for it instead of a hub; a run whose path could
+// not be had is asked again after PATH_RETRY_H hours. A stop further than
+// PATH_OFF_M metres from the track it is said to lie on is not trusted.
+const PATH_EVERY = 4;
+const PATH_RETRY_H = 12;
+const PATH_OFF_M = 150;
 // Graz + surroundings; the same box as feed_poller.js
 const RECT = { minLon: 15.30, maxLon: 15.60, minLat: 46.98, maxLat: 47.15 };
 const REQ_GAP_S = 4;            // one request every 4 s: 15 a minute, a round of the hubs in about two minutes
@@ -116,6 +128,7 @@ function parseStopEvents(xml) {
     if (calls.length < 2) continue;
     const day = xmlTag(svc, 'OperatingDayRef') || '';
     out.push({ key: jref + '|' + day, day, line: xmlText(xmlTag(svc, 'PublishedLineName')) || '?',
+      lineRef: xmlTag(svc, 'LineRef') || '', dirRef: xmlTag(svc, 'DirectionRef') || '',
       mode: xmlText(xmlTag(xmlTag(svc, 'Mode') || '', 'Name')) || '', dest: xmlText(xmlTag(svc, 'DestinationText')) || '',
       cancelled: xmlTag(svc, 'Cancelled') === 'true', here: tc ? here : -1, calls });
   }
@@ -159,9 +172,18 @@ function metres(a, b) {
   const kx = 111320 * Math.cos(a.lat * Math.PI / 180);
   return Math.hypot((b.lng - a.lng) * kx, (b.lat - a.lat) * 111320);
 }
-/** The point for whereAt()'s answer w: on the straight line between the two
- *  stops. null when a stop's coordinates are unknown (outside the stop list). */
-function placeAt(j, w, stops) {
+/** The point for whereAt()'s answer w: along the street path between the two
+ *  stops when paths (see below) has it, else on the straight line between
+ *  them. null when a stop's coordinates are unknown (outside the stop list). */
+function placeAt(j, w, stops, paths) {
+  const c = j.calls;
+  if (paths) {
+    const fwd = c[w.i + 1] ? paths.get(c[w.i].ref + '>' + c[w.i + 1].ref) : null;
+    if (fwd) return pointAt(fwd, w.state === 'at stop' ? 0 : w.frac);
+    // standing at a stop with no path ahead (the end of the run): where the path into it ends
+    const back = w.state === 'at stop' && w.i > 0 ? paths.get(c[w.i - 1].ref + '>' + c[w.i].ref) : null;
+    if (back) return pointAt(back, 1);
+  }
   const a = stops.get(stopKey(j.calls[w.i].ref)), nx = j.calls[w.i + 1], b = nx ? stops.get(stopKey(nx.ref)) : null;
   if (!a) return null;
   if (w.state === 'at stop') return { lat: a.lat, lng: a.lng, head: b ? bearing(a, b) : null };
@@ -170,16 +192,132 @@ function placeAt(j, w, stops) {
 }
 function inRect(p) { return p.lng >= RECT.minLon && p.lng <= RECT.maxLon && p.lat >= RECT.minLat && p.lat <= RECT.maxLat; }
 /** Every journey on the road at time now that can be placed: [{ j, w, p }] */
-function onRoad(journeys, stops, now) {
+function onRoad(journeys, stops, now, paths) {
   const out = [];
   for (const j of journeys) {
     if (j.cancelled) continue;
     const w = whereAt(j, now);
     if (w.state !== 'moving' && w.state !== 'at stop') continue;
-    const p = placeAt(j, w, stops);
+    const p = placeAt(j, w, stops, paths);
     if (p && inRect(p)) out.push({ j, w, p });
   }
   return out;
+}
+
+// ---- street paths: a polyline [[lat, lng], …] per pair of platforms, key 'refA>refB' ----
+function cumOf(pts) {            // metres along the polyline at each of its points
+  const cum = [0];
+  for (let k = 1; k < pts.length; k++) cum.push(cum[k - 1] + metres({ lat: pts[k - 1][0], lng: pts[k - 1][1] }, { lat: pts[k][0], lng: pts[k][1] }));
+  return cum;
+}
+function mkPath(pts) { return { pts, cum: cumOf(pts) }; }
+/** The point of a polyline nearest to p ([lat, lng]), looking only between the
+ *  route distances lo and hi: { d: metres along, off: metres away }, or null. */
+function nearestOn(pts, cum, p, lo, hi) {
+  const ky = 111320, kx = 111320 * Math.cos(p[0] * Math.PI / 180);
+  let best = null;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    if (cum[i + 1] < lo || cum[i] > hi) continue;
+    const a = pts[i], b = pts[i + 1], len = cum[i + 1] - cum[i];
+    const px = (p[1] - a[1]) * kx, py = (p[0] - a[0]) * ky, bx = (b[1] - a[1]) * kx, by = (b[0] - a[0]) * ky, L2 = bx * bx + by * by;
+    const t0 = len ? Math.max(0, (lo - cum[i]) / len) : 0, t1 = len ? Math.min(1, (hi - cum[i]) / len) : 1;
+    const t = Math.min(t1, Math.max(t0, L2 ? (px * bx + py * by) / L2 : 0));
+    const off = Math.hypot(px - t * bx, py - t * by);
+    if (!best || off < best.off) best = { d: cum[i] + t * len, off };
+  }
+  return best;
+}
+/** The part of a polyline between the route distances a and b, ends interpolated. */
+function slicePath(pts, cum, a, b) {
+  const at = d => {
+    let i = 1;
+    while (i < cum.length - 1 && cum[i] < d) i++;
+    const len = cum[i] - cum[i - 1], t = len ? Math.max(0, Math.min(1, (d - cum[i - 1]) / len)) : 0;
+    return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t];
+  };
+  const out = [at(a)];
+  for (let i = 0; i < pts.length; i++) if (cum[i] > a && cum[i] < b) out.push(pts[i]);
+  out.push(at(b));
+  return out;
+}
+/** Douglas-Peucker: drop points that lie within tol metres of the line through their neighbours. */
+function simplify(pts, tol) {
+  if (pts.length < 3) return pts;
+  const keep = pts.map((p, i) => i === 0 || i === pts.length - 1), todo = [[0, pts.length - 1]];
+  while (todo.length) {
+    const [a, b] = todo.pop(), ky = 111320, kx = 111320 * Math.cos(pts[a][0] * Math.PI / 180);
+    const bx = (pts[b][1] - pts[a][1]) * kx, by = (pts[b][0] - pts[a][0]) * ky, L2 = bx * bx + by * by;
+    let worst = 0, at = -1;
+    for (let i = a + 1; i < b; i++) {
+      const px = (pts[i][1] - pts[a][1]) * kx, py = (pts[i][0] - pts[a][0]) * ky;
+      const t = L2 ? Math.max(0, Math.min(1, (px * bx + py * by) / L2)) : 0, d = Math.hypot(px - t * bx, py - t * by);
+      if (d > worst) { worst = d; at = i; }
+    }
+    if (worst > tol) { keep[at] = true; todo.push([a, at], [at, b]); }
+  }
+  return pts.filter((p, i) => keep[i]);
+}
+/** A leg's track cut at its stops: [['refA>refB', [[lat, lng], …]], …]. The track
+ *  runs from the first stop to the last; each stop between is put at the nearest
+ *  point of the track AFTER the stop before it and not too far on (a run that
+ *  loops or comes back along a street passes near a stop more than once). Stop
+ *  coordinates are per stop, not per platform, so "near" is generous; a stop
+ *  that is not near, or has no coordinates, leaves its two stretches out. */
+function splitLeg(leg, stops) {
+  const pts = leg.pts, refs = leg.refs, out = [];
+  if (pts.length < 2 || refs.length < 2) return out;
+  const cum = cumOf(pts), total = cum[cum.length - 1], at = [0], first = stops.get(stopKey(refs[0]));
+  if (first && metres(first, { lat: pts[0][0], lng: pts[0][1] }) > 400) return out;      // not this run's track
+  let last = 0, reach = 0, prev = first;
+  for (let k = 1; k < refs.length - 1; k++) {
+    const s = stops.get(stopKey(refs[k]));
+    reach = s && prev ? reach + 3 * metres(prev, s) + 400 : Infinity;
+    prev = s;
+    const n = s ? nearestOn(pts, cum, [s.lat, s.lng], last, Math.min(total, last + reach)) : null;
+    if (!n || n.off > PATH_OFF_M) { at.push(null); continue; }
+    at.push(n.d); last = n.d; reach = 0;
+  }
+  at.push(total);
+  for (let k = 0; k + 1 < refs.length; k++) {
+    if (at[k] == null || at[k + 1] == null || at[k + 1] - at[k] < 1) continue;
+    out.push([refs[k] + '>' + refs[k + 1], simplify(slicePath(pts, cum, at[k], at[k + 1]), 2).map(p => [+p[0].toFixed(5), +p[1].toFixed(5)])]);
+  }
+  return out;
+}
+/** The point frac (0..1) of the way along a path, and the heading there. */
+function pointAt(path, frac) {
+  const pts = path.pts, cum = path.cum, d = Math.max(0, Math.min(1, frac)) * cum[cum.length - 1];
+  let i = 1;
+  while (i < cum.length - 1 && cum[i] < d) i++;
+  const len = cum[i] - cum[i - 1], t = len ? (d - cum[i - 1]) / len : 0, a = pts[i - 1], b = pts[i];
+  let h = i;                     // the heading of this stretch, or of the next one that has a length
+  while (h < cum.length - 1 && cum[h] === cum[h - 1]) h++;
+  return { lat: a[0] + (b[0] - a[0]) * t, lng: a[1] + (b[1] - a[1]) * t, road: true,
+    head: cum[h] > cum[h - 1] ? bearing({ lat: pts[h - 1][0], lng: pts[h - 1][1] }, { lat: pts[h][0], lng: pts[h][1] }) : null };
+}
+/** The next run on the road with a stretch that has no street path yet:
+ *  { j, a, b, key } — the trip from its call a to its call b is to be asked
+ *  for. Only stretches between stops with coordinates count (the box and 30 km
+ *  around it); a run asked for within the last PATH_RETRY_H hours is skipped. */
+function pathJob(journeys, stops, paths, tried, now) {
+  for (const j of journeys) {
+    if (j.cancelled) continue;
+    const w = whereAt(j, now);
+    if (w.state !== 'moving' && w.state !== 'at stop') continue;
+    const c = j.calls, has = c.map(x => stops.has(stopKey(x.ref))), a = has.indexOf(true), b = has.lastIndexOf(true);
+    if (a < 0 || b <= a) continue;
+    let gap = false;
+    for (let k = a; k < b && !gap; k++) gap = has[k] && has[k + 1] && !paths.has(c[k].ref + '>' + c[k + 1].ref);
+    if (!gap) continue;
+    const key = j.lineRef + '|' + j.dirRef + '|' + c[a].ref + '|' + c[b].ref, whole = key + '|whole';
+    const due = k => now - (tried.get(k) || 0) >= PATH_RETRY_H * 3600000;
+    if (due(key)) return { j, a, b, key };
+    // main() notes it under "whole" when the planner had no trip between those
+    // two stops: in town an inbound regional bus only lets people off, so
+    // nobody can board at a. From the run's first stop to its last there is one.
+    if (tried.has(whole) && due(whole)) return { j, a: 0, b: c.length - 1, key: whole };
+  }
+  return null;
 }
 
 // ---- the feed file: a HAFAS JourneyGeoPos answer, as the client reads it ----
@@ -196,10 +334,10 @@ function hafasClock(ms, day) {
   const dd = Math.round((Date.parse(date) - Date.parse(day)) / 86400000);
   return dd > 0 ? String(dd).padStart(2, '0') + s : s;
 }
-function toFeed(journeys, stops, now) {
+function toFeed(journeys, stops, now, paths) {
   const locL = [], locIx = new Map(), prodL = [], prodIx = new Map(), jnyL = [];
   const loc = name => { if (!locIx.has(name)) { locIx.set(name, locL.length); locL.push({ name }); } return locIx.get(name); };
-  for (const { j, w, p } of onRoad(journeys, stops, now)) {
+  for (const { j, w, p } of onRoad(journeys, stops, now, paths)) {
     const pk = j.line + '|' + j.mode, c = j.calls, last = c.length - 1;
     if (!prodIx.has(pk)) {
       prodIx.set(pk, prodL.length);
@@ -236,9 +374,9 @@ function normLineName(s) {
  *  at the feed's next stop at the same timetabled minute — when both
  *  directions meet at a stop in the same minute, the one that comes from the
  *  feed's previous stop. */
-function compareFeeds(feed, journeys, stops, now) {
+function compareFeeds(feed, journeys, stops, now, paths) {
   const res = feed.res || {}, prodL = (res.common || {}).prodL || [], locL = (res.common || {}).locL || [];
-  const mine = onRoad(journeys, stops, now), dist = [], miss = {};
+  const mine = onRoad(journeys, stops, now, paths), dist = [], miss = {};
   let n = 0, same = 0;
   for (const v of res.jnyL || []) {
     const st = v.stopL || [];
@@ -260,7 +398,7 @@ function compareFeeds(feed, journeys, stops, now) {
   }
   dist.sort((a, b) => a - b);
   const q = f => dist.length ? Math.round(dist[Math.min(dist.length - 1, Math.floor(dist.length * f))]) : null;
-  return { feed: n, trias: mine.length, live: mine.filter(o => o.w.live).length, paired: dist.length, same,
+  return { feed: n, trias: mine.length, live: mine.filter(o => o.w.live).length, road: mine.filter(o => o.p.road).length, paired: dist.length, same,
     d50: q(0.5), d90: q(0.9), max: q(1), miss };
 }
 /** Per-hour summary of the comparison log. */
@@ -277,20 +415,22 @@ function report(file) {
   }
   const med = a => { const s = a.filter(x => x != null).sort((x, y) => x - y); return s.length ? s[s.length >> 1] : null; };
   const pad = (v, n) => String(v == null ? '-' : v).padStart(n);
-  console.log('hour       samples   feed  trias  paired  same seg  live   d50 m  d90 m  max m');
+  console.log('hour       samples   feed  trias  paired  same seg  live  on path   d50 m  d90 m  max m');
   for (const [k, rs] of rows) {
     // same section: over the whole hour, not a median — it swings within every minute (see main)
     const sum = k => rs.reduce((a, r) => a + (r[k] || 0), 0);
     const paired = med(rs.map(r => r.paired)), sameP = sum('paired') ? Math.round(100 * sum('same') / sum('paired')) : null;
     const liveP = med(rs.map(r => r.trias ? Math.round(100 * r.live / r.trias) : null));
+    const roadP = med(rs.map(r => r.trias && r.road != null ? Math.round(100 * r.road / r.trias) : null));
     console.log(k.padEnd(10), pad(rs.length, 7), pad(med(rs.map(r => r.feed)), 6), pad(med(rs.map(r => r.trias)), 6), pad(paired, 7),
-      pad(sameP == null ? null : sameP + '%', 9), pad(liveP == null ? null : liveP + '%', 5),
+      pad(sameP == null ? null : sameP + '%', 9), pad(liveP == null ? null : liveP + '%', 5), pad(roadP == null ? null : roadP + '%', 8),
       pad(med(rs.map(r => r.d50)), 7), pad(med(rs.map(r => r.d90)), 6), pad(med(rs.map(r => r.max)), 6));
   }
   const miss = {};
   for (const rs of rows.values()) for (const r of rs) for (const k in r.miss || {}) miss[k] = (miss[k] || 0) + r.miss[k];
   const top = Object.entries(miss).sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, v]) => k + ':' + v).join(' ');
-  console.log('\n(medians per hour; d = distance between the two feeds for the same vehicle; "same seg" depends on the\n' +
+  console.log('\n(medians per hour; d = distance between the two feeds for the same vehicle; on path = placed along a\n' +
+    'street path instead of a straight line between two stops; "same seg" depends on the\n' +
     'second of the minute a sample was taken at, so compare it only between hours sampled the same way)\nunpaired feed vehicles by line: ' + (top || 'none'));
 }
 
@@ -313,6 +453,31 @@ function stopEventRequest(ref, fromMs, n, type = 'departure') {
     '<IncludePreviousCalls>true</IncludePreviousCalls><IncludeOnwardCalls>' + (type !== 'arrival') + '</IncludeOnwardCalls>' +
     // the default is false: timetable only
     '<IncludeRealtimeData>true</IncludeRealtimeData></Params></StopEventRequest>';
+}
+/** The trip from one stop of a run to another, with the track it takes. The
+ *  line filter matters: without it the planner answers with whatever line gets
+ *  there first, which need not take the same streets. */
+function tripRequest(from, to, whenMs, lineRef, dirRef) {
+  return '<TripRequest><Origin><LocationRef><StopPointRef>' + from + '</StopPointRef></LocationRef><DepArrTime>' + new Date(whenMs).toISOString() +
+    '</DepArrTime></Origin><Destination><LocationRef><StopPointRef>' + to + '</StopPointRef></LocationRef></Destination><Params>' +
+    (lineRef ? '<LineFilter><Line><LineRef>' + lineRef + '</LineRef>' + (dirRef ? '<DirectionRef>' + dirRef + '</DirectionRef>' : '') + '</Line><Exclude>false</Exclude></LineFilter>' : '') +
+    '<NumberOfResults>1</NumberOfResults><InterchangeLimit>0</InterchangeLimit><IncludeTrackSections>true</IncludeTrackSections>' +
+    '<IncludeLegProjection>true</IncludeLegProjection><IncludeIntermediateStops>true</IncludeIntermediateStops></Params></TripRequest>';
+}
+/** TripResponse -> the legs ridden: [{ refs: every stop's platform in order, pts: the track [[lat, lng], …] }] */
+function parseTripLegs(xml) {
+  const out = [];
+  for (const t of xmlAll(xmlPlain(xml), 'TimedLeg')) {
+    const ref = s => xmlTag(s || '', 'StopPointRef');
+    const refs = [ref(xmlTag(t, 'LegBoard')), ...xmlAll(t, 'LegIntermediates').map(ref), ref(xmlTag(t, 'LegAlight'))];
+    const pts = [];
+    for (const sec of xmlAll(t, 'TrackSection')) for (const p of xmlAll(xmlTag(sec, 'Projection') || '', 'Position')) {
+      const lat = +xmlTag(p, 'Latitude'), lng = +xmlTag(p, 'Longitude');
+      if (lat && lng) pts.push([lat, lng]);
+    }
+    if (refs.every(Boolean) && pts.length >= 2) out.push({ refs, pts });
+  }
+  return out;
 }
 /** Take a journey from an answer into the table. An arrivals answer has the
  *  run only up to its hub: it must not shorten a run already known further,
@@ -369,18 +534,30 @@ async function main(once) {
   if (!TRIAS_URL) { console.error('TRIAS_URL is not set (the access URL is not in the repo)'); process.exit(78); }
   const journeys = new Map();    // key -> journey (+ seen: epoch ms of the last report)
   let stops = new Map(), hubs = [], stopsAt = 0, lastOk = 0, fails = 0, reqs = 0, tookMs = 0, chars = 0, logWarned = false;
+  // street paths: 'refA>refB' -> { pts, cum }, kept in a file; tried: run -> when its path was last asked for
+  const paths = new Map(), tried = new Map();
+  let pathsNew = 0, pathReqs = 0;
+  try { for (const [k, pts] of Object.entries(JSON.parse(fs.readFileSync(PATHS, 'utf8')).pairs || {})) if (pts.length >= 2) paths.set(k, mkPath(pts)); }
+  catch (e) { if (e.code !== 'ENOENT') console.error('cannot read ' + PATHS + ': ' + e.message); }
+  const savePaths = () => {
+    if (!pathsNew) return;
+    const pairs = {};
+    for (const [k, p] of paths) pairs[k] = p.pts;
+    try { writeAtomic(PATHS, JSON.stringify({ v: 1, pairs })); pathsNew = 0; }
+    catch (e) { console.error('cannot write ' + PATHS + ': ' + e.message); }
+  };
 
   const write = () => {
     const now = Date.now();
     if (now - lastOk > STALE_S * 1000) return;       // keep the old "t": the file shows it has gone stale
-    try { writeAtomic(OUT, JSON.stringify({ t: now, src: 'trias', rect: RECT, res: toFeed([...journeys.values()], stops, now) })); }
+    try { writeAtomic(OUT, JSON.stringify({ t: now, src: 'trias', rect: RECT, res: toFeed([...journeys.values()], stops, now, paths) })); }
     catch (e) { console.error('write failed: ' + e.message); }
   };
   const compare = async () => {
     try {
       const feed = await readFeed(), now = Date.now();
       if (!feed || !feed.res || now - feed.t > 30000 || now - lastOk > STALE_S * 1000) return null;
-      const row = { t: now, ...compareFeeds(feed, [...journeys.values()], stops, now) };
+      const row = { t: now, ...compareFeeds(feed, [...journeys.values()], stops, now, paths) };
       try { fs.mkdirSync(path.dirname(LOG), { recursive: true }); fs.appendFileSync(LOG, JSON.stringify(row) + '\n'); }
       catch (e) { if (!logWarned) { logWarned = true; console.error('cannot write ' + LOG + ': ' + e.message); } }
       return row;
@@ -392,24 +569,44 @@ async function main(once) {
     // one-minute steps, so "same section" swings between 40 and 85 % with the
     // second of the minute. A drifting second gives every hour all of them.
     setInterval(compare, 61000);
+    setInterval(savePaths, 120000);
     setInterval(() => {
-      console.log('journeys ' + journeys.size + ', on the road ' + onRoad([...journeys.values()], stops, Date.now()).length +
-        ', requests ' + reqs + ' (avg ' + (reqs ? Math.round(tookMs / reqs) : 0) + ' ms, ' + (chars / 1e6).toFixed(1) + ' MB), failed ' + fails);
-      reqs = 0; tookMs = 0; chars = 0; fails = 0;
+      const road = onRoad([...journeys.values()], stops, Date.now(), paths);
+      console.log('journeys ' + journeys.size + ', on the road ' + road.length + ' (' + road.filter(o => o.p.road).length + ' on a street path)' +
+        ', requests ' + reqs + ' (avg ' + (reqs ? Math.round(tookMs / reqs) : 0) + ' ms, ' + (chars / 1e6).toFixed(1) + ' MB), failed ' + fails +
+        ', paths ' + paths.size + ' (' + pathReqs + ' asked for)');
+      reqs = 0; tookMs = 0; chars = 0; fails = 0; pathReqs = 0;
+      for (const [k, t] of tried) if (t && Date.now() - t > PATH_RETRY_H * 3600000) tried.delete(k);
     }, 600000);
   }
 
-  for (let i = 0, streak = 0; ; i++) {
+  // n counts requests, i the hub requests among them
+  for (let n = 0, i = 0, streak = 0; ; n++) {
     const t0 = Date.now();
     if (!stops.size || t0 - stopsAt > STOPS_REFRESH_H * 3600000) {
       try {
         const s = await loadStops(), h = resolveHubs(s);
-        if (s.size && h.length) { stops = s; hubs = h; stopsAt = Date.now(); console.log('stops ' + s.size + ', hubs ' + h.length); }
+        if (s.size && h.length) { stops = s; hubs = h; stopsAt = Date.now(); console.log('stops ' + s.size + ', hubs ' + h.length + ', paths ' + paths.size); }
       } catch (e) { console.error('stops failed: ' + e.message); }
       if (!stops.size) { if (once) process.exit(1); await sleep(30000); continue; }
     }
-    const hub = hubs[i % hubs.length];
-    try {
+    const job = !once && n % PATH_EVERY === PATH_EVERY - 1 ? pathJob(journeys.values(), stops, paths, tried, t0) : null;
+    const hub = job ? null : hubs[i++ % hubs.length];
+    if (job) try {
+      const c = job.j.calls, from = c[job.a];
+      tried.set(job.key, t0);            // whatever comes back: not again for hours
+      const xml = await trias(tripRequest(from.ref, c[job.b].ref, from.dt != null ? from.dt : from.at != null ? from.at : t0, job.j.lineRef, job.j.dirRef));
+      reqs++; pathReqs++; tookMs += Date.now() - t0; chars += xml.length; streak = 0;
+      const legs = parseTripLegs(xml);
+      // every leg in the answer is kept, whichever run it is: a track is a track
+      for (const leg of legs) for (const [k, pts] of splitLeg(leg, stops)) if (!paths.has(k)) { paths.set(k, mkPath(pts)); pathsNew++; }
+      // no trip between two stops inside the run: next time the whole run (see pathJob)
+      if (!legs.length && job.b - job.a < c.length - 1) tried.set(job.key + '|whole', 0);
+    } catch (e) {
+      fails++; streak++;
+      if (streak === 1 || streak % 20 === 0) console.error('request failed (path, line ' + job.j.line + '): ' + e.message);
+    }
+    else try {
       const arr = hub.type === 'arrival';
       const xml = await trias(stopEventRequest(hub.ref, t0 - (arr ? ARR_BACK_MIN : BACK_MIN) * 60000, hub.n, hub.type));
       const now = Date.now(), js = parseStopEvents(xml);
@@ -431,13 +628,13 @@ async function main(once) {
       const end = j.calls[j.calls.length - 1], endT = end.ae != null ? end.ae : end.at != null ? end.at : end.dt;
       if (now - j.seen > EVICT_MIN * 60000 || (endT != null && now > endT + 120000)) journeys.delete(k);
     }
-    if (once && i === hubs.length - 1) {
+    if (once && i === hubs.length) {
       write();
       const row = await compare();
-      console.log('journeys ' + journeys.size + ', written ' + OUT + '\n' + JSON.stringify(row));
+      console.log('journeys ' + journeys.size + ', paths ' + paths.size + ', written ' + OUT + '\n' + JSON.stringify(row));
       return;
     }
-    const busy = onRoad([...journeys.values()], stops, now).length > 0 || i < hubs.length;
+    const busy = onRoad([...journeys.values()], stops, now).length > 0 || i <= hubs.length;
     // back off while the interface is failing: 4, 8, 16 … 60 s
     const gap = streak ? Math.min(60, REQ_GAP_S * 2 ** Math.min(streak, 5)) : once ? 1 : busy ? REQ_GAP_S : IDLE_GAP_S;
     await sleep(Math.max(500, gap * 1000 - (Date.now() - t0)));
