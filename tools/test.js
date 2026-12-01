@@ -403,7 +403,8 @@ async function pushTests() {
   ok((src.match(/https?:\/\/[^\s'"<>]+/g) || []).every(u => /^http:\/\/www\.(vdv\.de\/trias|siri\.org\.uk\/siri)$/.test(u)) && /process\.env\.TRIAS_URL/.test(src),
     'trias: the access URL is not in the source');
   const P = box(src, ['RECT', 'VIENNA', 'xmlTag', 'xmlAll', 'xmlText', 'xmlPlain', 'parseCall', 'parseStopEvents', 'parseStops', 'stopKey',
-    'whereAt', 'bearing', 'metres', 'placeAt', 'inRect', 'onRoad', 'hafasClock', 'toFeed', 'normStop', 'normLineName', 'compareFeeds', 'nextCount']);
+    'whereAt', 'bearing', 'metres', 'placeAt', 'inRect', 'onRoad', 'hafasClock', 'toFeed', 'normStop', 'normLineName', 'compareFeeds',
+    'AHEAD_DEP', 'AHEAD_ARR', 'nextCount', 'HUBS', 'resolveHubs', 'stopEventRequest', 'learn']);
   const C = box(script, ['lineName', 'kindOf', 'hafasMins', 'delayOf']);
   // one tram, three stops: left A at 20:21:30Z (30 s late), due at B 20:23:00Z (live 20:23:30Z), ends at C
   const call = (tagName, ref, name, arr, dep) => '<trias:' + tagName + '><trias:CallAtStop><trias:StopPointRef>' + ref + '</trias:StopPointRef>' +
@@ -467,6 +468,40 @@ async function pushTests() {
   ok(P.nextCount(110, now + 5 * 60000, now) === 135 && P.nextCount(250, now + 60000, now) === 260 && P.nextCount(110, now + 15 * 60000, now) === 110 &&
     P.nextCount(110, now + 40 * 60000, now) === 95 && P.nextCount(35, now + 40 * 60000, now) === 30 && P.nextCount(110, null, now) === 110,
     'trias: the request size follows how far ahead the answer reaches');
+  ok(P.nextCount(110, now + 30 * 60000, now, P.AHEAD_ARR) === 135 && P.nextCount(110, now + 60 * 60000, now, P.AHEAD_ARR) === 110 &&
+    P.nextCount(110, now + 80 * 60000, now, P.AHEAD_ARR) === 95, 'trias: arrivals are asked about an hour ahead');
+  // a run that ends at a hub never departs there: such hubs are asked for arrivals too
+  const town = new Map(P.HUBS.map(([name], k) => ['at:46:' + k, { name, town: 'Graz' }]).concat([['at:46:900', { name: 'Jakominiplatz', town: 'Elsewhere' }]]));
+  const round = P.resolveHubs(town), jako = round.filter(h => h.name === 'Jakominiplatz');
+  ok(round.length === P.HUBS.reduce((a, [, ask]) => a + ask.length, 0) && jako.map(h => h.type).join() === 'departure,arrival' && jako.every(h => h.ref === 'at:46:0') &&
+    P.HUBS.every(([name, ask]) => /^(d|a|da)$/.test(ask) && P.HUBS.filter(h => h[0] === name).length === 1),
+    'trias: every hub is asked for departures, arrivals or both, by its stop in Graz');
+  const dep = P.stopEventRequest('at:46:1', at('20:00:00'), 50), arr = P.stopEventRequest('at:46:1', at('20:00:00'), 50, 'arrival');
+  ok(/<StopEventType>departure</.test(dep) && /<IncludeOnwardCalls>true</.test(dep) && /<StopEventType>arrival</.test(arr) && /<IncludeOnwardCalls>false</.test(arr) &&
+    [dep, arr].every(x => /<IncludeRealtimeData>true</.test(x) && /<IncludePreviousCalls>true</.test(x) && /<DepArrTime>2026-11-30T20:00:00.000Z</.test(x)),
+    'trias: arrivals are asked without the stops after the hub, both with live data');
+  // an arrivals answer has the run only up to its hub
+  const run = (n, late) => ({ key: 'k', cancelled: false, calls: ['at:46:1:0:1', 'at:46:2:0:1', 'at:46:3:0:1'].slice(0, n).map((ref, k) => ({ ref, name: 's' + k, at: k * 60000, ae: k * 60000 + late, dt: n === 3 ? k * 60000 + 5000 : null, de: null })) });
+  const table = new Map();
+  P.learn(table, run(2, 0), 1);
+  P.learn(table, run(3, 10000), 2);
+  ok(table.get('k').calls.length === 3 && table.get('k').seen === 2, 'trias: a run known up to a hub is replaced by the whole run');
+  P.learn(table, run(2, 20000), 3);
+  const k = table.get('k');
+  ok(k.calls.length === 3 && k.calls[1].ae === 80000 && k.calls[1].dt === 65000 && k.calls[2].ae === 130000 && k.seen === 3,
+    'trias: a shorter answer refreshes the times it has, keeps the hub\'s departure and never shortens the run');
+  // both directions of a line at one stop in the same minute: the feed's previous stop decides
+  const mk = (key, names) => ({ key, day: '2026-11-30', line: '31', mode: 'Stadtbus', dest: '', cancelled: false, here: 0, calls: names.map((name, i) =>
+    ({ ref: 'at:46:' + ({ A: 1, B: 2, C: 3 })[name[0]] + ':0:1', name, at: at('20:2' + (1 + 2 * i) + ':00'), ae: null, dt: at('20:2' + (1 + 2 * i) + ':00'), de: null })) });
+  const two = [mk('ab', ['Astop', 'Bstop', 'Cstop']), mk('cb', ['Cstop', 'Bstop', 'Astop'])];
+  const meet = (prev) => { const f = hafas('31', 'Graz Bstop', '2123', 47078000); f.res.common.locL[0].name = prev; return P.compareFeeds(f, two, stops, at('20:22:00')); };
+  ok(meet('Graz Cstop').paired === 1 && near(meet('Graz Cstop').d50, 790, 15) && meet('Graz Astop').paired === 1 && near(meet('Graz Astop').d50, 334, 15) && meet('Elsewhere').miss['31'] === 1,
+    'trias compare: of two runs meeting at a stop, the one coming from the feed\'s previous stop');
+  ok(P.normStop('Hart b.Graz Bahnhof') === P.normStop('Hart bei Graz') && P.normStop('Seiersberg Endstation (Schleife)') === P.normStop('Seiersberg') &&
+    P.normStop('Graz Andreas-Hofer-Platz/Joanneumsviertel/tim (Neutorgasse)') === P.normStop('Graz Andreas-Hofer-Platz/Joanneumsvt./tim') &&
+    P.normStop('Graz Hauptbahnhof (Vorplatz)') === P.normStop('Hauptbahnhof') && P.normStop('Bahnhof') === 'bahnhof' && P.normStop('Graz Hauptplatz') !== P.normStop('Graz Hauptbahnhof') &&
+    P.normLineName('IR 572 InterRegio') === 'IR 572' && P.normLineName('RJX 831 Railjet Express') === 'RJX 831' && P.normLineName('Bus 34E') === '34E' && P.normLineName('S1') === 'S1',
+    'trias compare: the two sources\' spellings of stops and trains meet');
 }
 
 pushTests().catch(e => ok(false, 'push tests threw: ' + e.message)).then(() => {
