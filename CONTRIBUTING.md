@@ -19,8 +19,10 @@ to querying HAFAS directly when the `/api/vehicles.json` feed isn't there).
   Keep PRs small and focused — two large PRs against one file will conflict.
 - `tools/feed_poller.js` — the production feed proxy (zero npm deps).
 - `tools/trias_poller.js` — a trial feed from the official TRIAS interface; it
-  runs beside the feed proxy and only logs a comparison. Its access URL is not
-  in the repo and must never be committed (`TRIAS_URL` in the environment).
+  runs beside the feed proxy and logs a comparison. The app reads its feed only
+  with the test switch on ("Test: new data source", under the trip form). Its
+  access URL is not in the repo and must never be committed (`TRIAS_URL` in
+  the environment).
 - `tools/make_icons.js` — renders every icon + iOS launch screen from `tools/icon-art.webp` (needs Chrome/Edge, zero npm deps).
 - Everything is JavaScript. Please keep it that way, and keep tools free of
   npm dependencies.

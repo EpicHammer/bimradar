@@ -690,6 +690,7 @@
     <p class="note" id="livetxt" aria-live="polite">connecting…</p>
     <button class="langbtn" id="langbtn" type="button">Deutsch</button>
     <button class="langbtn" id="aboutbtn" type="button" aria-expanded="false" aria-controls="about" data-i18="Legal notice">Legal notice</button>
+    <button class="langbtn" id="srcbtn" type="button" aria-pressed="false">Test: new data source: off</button>
     <div class="about note" id="about" hidden>
       <p data-i18="BimRadar is a private, non-commercial project by Elias Hammer, Graz.">BimRadar is a private, non-commercial project by Elias Hammer, Graz.</p>
       <p data-i18="Unofficial: not affiliated with Verbund Linie or Holding Graz. Timetable and live data come from Verbund Linie, the map from OpenStreetMap contributors and CARTO. All information without guarantee.">Unofficial: not affiliated with Verbund Linie or Holding Graz. Timetable and live data come from Verbund Linie, the map from OpenStreetMap contributors and CARTO. All information without guarantee.</p>
@@ -761,6 +762,11 @@
       "′ walk to ":"′ zu Fuß bis ",
       "direct":"direkt",
       "now":"jetzt",
+      "Test: new data source":"Test: neue Datenquelle",
+      "on":"ein",
+      "off":"aus",
+      " · test source":" · Testquelle",
+      "the new data source is not answering":"die neue Datenquelle antwortet nicht",
       "Leave in ":"Los in ",
       "Go now":"Jetzt losgehen",
       "Departing now":"Fährt jetzt ab",
@@ -981,6 +987,11 @@
     // a landmark text: the LKH buildings share one sentence, so one rule covers them
     const storyText = s => LANG === 'de' && DE[s] == null
       ? s.replace(/^(.+) of the LKH-Universit\u00e4tsklinikum Graz\.$/, '$1 des LKH-Universit\u00e4tsklinikums Graz.') : i18(s);
+    function paintSrcBtn() {
+      const on = feedSrc === 'trias';
+      $('srcbtn').textContent = i18('Test: new data source') + ': ' + (on ? i18('on') : i18('off'));
+      $('srcbtn').setAttribute('aria-pressed', String(on));
+    }
     function applyLang() {
       document.documentElement.lang = LANG;
       $('from').placeholder = i18('From \u2014 stop, address\u2026');
@@ -990,6 +1001,7 @@
       for (const o of document.querySelectorAll('[data-i18]')) o.textContent = i18(o.dataset.i18);
       const back = $('cardback'); if (back && back.lastChild && back.lastChild.nodeType === 3) back.lastChild.textContent = i18('Map');
       $('langbtn').textContent = LANG === 'de' ? 'English' : 'Deutsch';
+      paintSrcBtn();
     }
     // Keyless MapLibre vector basemaps (CARTO): no API key, no per-load billing.
     // dark-matter / positron mirror the app's own dark / light theme.
@@ -3579,7 +3591,17 @@
     // as a static file — same origin, ~50 ms, instead of ~1 s per phone direct
     // to HAFAS. Direct HAFAS stays as the fallback: used when the file is stale
     // (poller down) or the viewport leaves the cached Graz rect.
-    const PROXY_URL = './api/vehicles.json';
+    //
+    // Test switch ("Test: new data source", under the form): the map's vehicles
+    // then come from ./api/trias.json instead, a second file the VPS builds
+    // from the official stop-time interface, in the same shape. That source
+    // has no "what is in this view" request, so past its box the map stays
+    // empty, and nothing falls back to HAFAS while the switch is on: the two
+    // are meant to be compared, not mixed. Everything else in the app
+    // (departures, search, trips) is untouched by the switch.
+    const PROXY_URLS = { hafas: './api/vehicles.json', trias: './api/trias.json' };
+    let feedSrc = 'hafas';
+    try { if (localStorage.getItem('bm_src') === 'trias') feedSrc = 'trias'; } catch (e) {}
     const PROXY_RECT = { minLon: 15.30, maxLon: 15.60, minLat: 46.98, maxLat: 47.15 };
     const PROXY_MAX_AGE = 20000;
     // keep vehicles just off-screen
@@ -3596,13 +3618,16 @@
       sw.lat >= PROXY_RECT.minLat - VIEW_PAD && ne.lat <= PROXY_RECT.maxLat + VIEW_PAD;
     const inProxyRect = j => j.pos.x / 1e6 >= PROXY_RECT.minLon && j.pos.x / 1e6 <= PROXY_RECT.maxLon &&
       j.pos.y / 1e6 >= PROXY_RECT.minLat && j.pos.y / 1e6 <= PROXY_RECT.maxLat;
-    const freshFeed = f => f && Date.now() - f.t < PROXY_MAX_AGE ? f : null;
+    // a held report counts only for the source it came from: after the test
+    // switch is flipped, what the other source said is not drawn any more
+    const freshFeed = f => f && (f.src || 'hafas') === feedSrc && Date.now() - f.t < PROXY_MAX_AGE ? f : null;
     async function loadProxy() {
-      const r = await fetch(PROXY_URL, { cache: 'no-store', signal: withTimeout(8000) });
+      const src = feedSrc;
+      const r = await fetch(PROXY_URLS[src], { cache: 'no-store', signal: withTimeout(8000) });
       if (!r.ok) return null;
       const d = await r.json();
       if (!d || !d.res || Date.now() - d.t > PROXY_MAX_AGE) return null;   // stale — poller down?
-      return { res: d.res, t: d.t, stamp: 'p' + d.t };
+      return { res: d.res, t: d.t, stamp: (src === 'trias' ? 't' : 'p') + d.t, src };
     }
     // the first proxy fetch starts while maplibre-gl.js is still parsing and
     // the basemap loading; the first poll takes it
@@ -3661,15 +3686,17 @@
         if (!b) return;
         const sw = b.getSouthWest(), ne = b.getNorthEast();
         const beyond = !proxyHolds(sw, ne);
+        const direct = feedSrc === 'hafas';              // the test source is its file and nothing else
         const held = view === true ? freshFeed(feed.proxy) : null;
         // Past Graz, HAFAS is asked for the view alongside the proxy file, so
         // the slower of the two sets the pace, not their sum. A failed HAFAS
         // call there still leaves the Graz vehicles updating.
         const [px, hx] = await Promise.all([
           held || (boot ? boot.then(px0 => freshFeed(px0) || fetchPx()) : fetchPx()),
-          beyond ? hafasRect(sw, ne).catch(e => e) : null
+          beyond && direct ? hafasRect(sw, ne).catch(e => e) : null
         ]);
         let outer = hx;
+        if (!px && !direct) throw new Error(i18('the new data source is not answering'));
         if (!px && !beyond) outer = await hafasRect(sw, ne);   // poller down: HAFAS alone
         if (outer instanceof Error) { if (!px) throw outer; outer = null; }
         feed.proxy = px;
@@ -3821,7 +3848,7 @@
           ? hafasTime(st[nextIdx].aTimeR || st[nextIdx].aTimeS || st[nextIdx].dTimeR || st[nextIdx].dTimeS) : null;
         let delay = nextIdx >= 0 ? delayOf(st[nextIdx]) : null;
         if (delay == null) for (const x of st) { const d = delayOf(x); if (d != null) { delay = d; break; } }
-        const meta = { kindName, origin: nameAt(0), dest: nameAt(st.length - 1), nextStop, nextTime, jid, delay };
+        const meta = { kindName, origin: nameAt(0), dest: nameAt(st.length - 1), nextStop, nextTime, jid, delay, up: j.up || null };
         // HAFAS ships a heading with every report: dirGeo, a 32-sector compass
         // measured counterclockwise from EAST (verified against stop bearings:
         // median error 6°). Without it, a vehicle points north until its second
@@ -4258,7 +4285,7 @@
       if (!useJid || !map || !map.isStyleLoaded()) return;     // retryLineRoute() draws it later
       lineRouteTried = line;
       try {
-        const res = await hafas('JourneyDetails', { jid: useJid, getPolyline: true });
+        const res = await journeyDetails(useJid, { getPolyline: true });
         const poly = res.common && res.common.polyL && res.common.polyL[0];
         if (lineFocus === line && poly && poly.crdEncYX)
           setLine('linefocus', decodePath(poly.crdEncYX), { 'line-color': vehColor(kind || (v && v.kind) || 'bus', line), 'line-opacity': 0.85, 'line-width': 5 });
@@ -4774,7 +4801,7 @@
       if (!fresh) {
         $('livetxt').textContent = lastOk ? i18('reconnecting to the live feed…') : i18('connecting…');
       } else if (n > 0) {
-        $('livetxt').textContent = n + i18(' vehicles moving in view · tap one for its line');
+        $('livetxt').textContent = n + i18(' vehicles moving in view · tap one for its line') + (feedSrc === 'trias' ? i18(' · test source') : '');
       } else {
         $('livetxt').textContent = i18('Nothing moving in this view — zoom out, or it may simply be a quiet hour');
       }
@@ -4796,9 +4823,30 @@
     let routeLine = null;
     function clearRoute() { if (routeLine) { removeLine('route'); routeLine = null; } }
 
+    // A journey's stops and route line. A vehicle from the test source is not
+    // known to HAFAS: its answer is a file the VPS writes per vehicle, in the
+    // same shape but with timetable times only. The live times of its next
+    // stops travel with the feed (v.up: [index of the first, clock | null, …])
+    // and are filled in here.
+    async function journeyDetails(jid, opts) {
+      if (String(jid).indexOf('trias|') !== 0) return hafas('JourneyDetails', { jid, ...opts });
+      const r = await fetch('./api/run/' + encodeURIComponent(String(jid).slice(6)) + '.json', { cache: 'no-store', signal: withTimeout(6000) });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const res = (await r.json()).res, v = vehicles.get(jid);
+      return fillLive(res, v && v.up);
+    }
+    function fillLive(res, up) {
+      const stopL = (res && res.journey && res.journey.stopL) || [];
+      if (up) for (let n = 1; n < up.length; n++) {
+        const st = stopL[up[0] + n - 1];
+        if (st && up[n]) st.aTimeR = up[n];
+      }
+      return res;
+    }
+
     async function drawRoute(v, box, extras) {
       try {
-        const res = await hafas('JourneyDetails', { jid: v.jid, getPolyline: true, getPasslist: true });
+        const res = await journeyDetails(v.jid, { getPolyline: true, getPasslist: true });
         if (!box.isConnected) return;   // card closed or replaced meanwhile: not its route any more
         const poly = res.common && res.common.polyL && res.common.polyL[0];
         if (poly && poly.crdEncYX) try {   // (throws before the basemap style has loaded: the card still fills)
@@ -5925,6 +5973,16 @@
       LANG = LANG === 'de' ? 'en' : 'de';
       try { localStorage.setItem('bm_lang', LANG); } catch (e) {}
       location.reload();                       // every built string re-renders in the new language
+    });
+    // the test switch: flip, remember, and ask at once. The two sources name
+    // their vehicles differently, so the next report replaces every marker.
+    $('srcbtn').addEventListener('click', () => {
+      feedSrc = feedSrc === 'trias' ? 'hafas' : 'trias';
+      try { if (feedSrc === 'trias') localStorage.setItem('bm_src', 'trias'); else localStorage.removeItem('bm_src'); } catch (e) {}
+      paintSrcBtn();
+      try { info.close(); } catch (e) {}
+      clearRoute();
+      poll(true);
     });
     // legal notice (who runs this, privacy): a few lines under the form, on request
     $('aboutbtn').addEventListener('click', () => {
