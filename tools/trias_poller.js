@@ -10,9 +10,15 @@ journeys it learns, and works out BY CLOCK where each vehicle is between its
 last and its next stop.
 
 It writes /api/trias.json in the same shape as /api/vehicles.json (a HAFAS
-JourneyGeoPos answer), so the client could ingest it unchanged. Nothing reads
-that file yet: once a minute the poller compares its positions with the
-current feed and appends one line to a log, and
+JourneyGeoPos answer, with the same drive plan "seg"/"st"/"sp" per vehicle),
+so the client ingests it unchanged. The app reads that file only when its
+test switch is on ("Test: new data source", under the form). For the card of
+a tapped vehicle it also writes /api/run/<id>.json per vehicle on the road:
+every stop of the run and its route line, shaped like a HAFAS JourneyDetails
+answer.
+
+Once a minute the poller compares its positions with the current feed and
+appends one line to a log, and
 
     node tools/trias_poller.js --report
 
@@ -44,6 +50,7 @@ const OUT = process.env.BM_TRIAS_OUT || '/var/apps/eliashammer/bimradar/api/tria
 const FEED = process.env.BM_OUT || '/var/apps/eliashammer/bimradar/api/vehicles.json';   // a path or an http(s) URL
 const LOG = process.env.BM_TRIAS_LOG || '/var/apps/_trias/compare.jsonl';
 const PATHS = process.env.BM_TRIAS_PATHS || '/var/apps/_trias/paths.json';
+const RUNS = process.env.BM_TRIAS_RUNS || path.join(path.dirname(OUT), 'run');
 // Street paths. While a run on the road has a stretch without one, every
 // PATH_EVERY-th request asks for it instead of a hub; a run whose path could
 // not be had is asked again after PATH_RETRY_H hours. A stop further than
@@ -56,6 +63,7 @@ const RECT = { minLon: 15.30, maxLon: 15.60, minLat: 46.98, maxLat: 47.15 };
 const REQ_GAP_S = 4;            // one request every 4 s: 15 a minute, a round of the hubs in about two minutes
 const IDLE_GAP_S = 15;          // …and every 15 s while nothing is on the road (night)
 const WRITE_S = 5;              // the file is recomputed from the clock, no request needed
+const RUN_S = 15;               // the per-vehicle files are looked over this often; one is written only when it changed
 const BACK_MIN = 35;            // ask for departures from this long ago: vehicles that already passed the hub
 const ARR_BACK_MIN = 10;        // …and for arrivals from this long ago: a late vehicle is still on its way
 // Minutes an answer should reach ahead, [at least, at most]. Departures: a
@@ -151,13 +159,14 @@ function parseStops(xml) {
 function stopKey(ref) { return String(ref).split(':').slice(0, 3).join(':'); }
 
 // ---- where a vehicle is ----
+// the best time known for a stop: live, else timetable
+function arrOf(k) { return k.ae != null ? k.ae : k.at != null ? k.at : k.de != null ? k.de : k.dt; }
+function depOf(k) { return k.de != null ? k.de : k.dt != null ? k.dt : k.ae != null ? k.ae : k.at; }
 /** Where journey j is at time t (epoch ms), from the best times known: live, else timetable.
  *  -> { state: 'not started' | 'at stop' | 'moving' | 'finished', i: index of the stop it is at
  *  or left last, frac: 0..1 of the way to stop i + 1, live: whether a live time was used } */
 function whereAt(j, t) {
-  const c = j.calls;
-  const arr = k => k.ae != null ? k.ae : k.at != null ? k.at : k.de != null ? k.de : k.dt;
-  const dep = k => k.de != null ? k.de : k.dt != null ? k.dt : k.ae != null ? k.ae : k.at;
+  const c = j.calls, arr = arrOf, dep = depOf;
   if (t < dep(c[0])) return { state: 'not started' };
   if (t >= arr(c[c.length - 1])) return { state: 'finished' };
   for (let i = c.length - 2; i >= 0; i--) {          // from the back: the latest stop already left
@@ -341,6 +350,61 @@ function hafasClock(ms, day) {
   const dd = Math.round((Date.parse(date) - Date.parse(day)) / 86400000);
   return dd > 0 ? String(dd).padStart(2, '0') + s : s;
 }
+/** The drive plan the client animates by, as feed_poller.js ships it: seg = the
+ *  street path from the stop the vehicle is at or left last to the stop after
+ *  next ([[lat, lng] in microdegrees]), st = the stops on it ({ d: metres along
+ *  seg, a / p: arrival / departure as a HAFAS clock, live when known }), sp =
+ *  where the vehicle is now, metres along seg. null without a path to the next stop. */
+function drivePlan(j, w, paths) {
+  const c = j.calls, seg = [], st = [];
+  let d = 0, first = 0;
+  for (let k = w.i; k < c.length && k <= w.i + 2; k++) {
+    if (k > w.i) {
+      const p = paths.get(c[k - 1].ref + '>' + c[k].ref);
+      if (!p) break;
+      for (let n = seg.length ? 1 : 0; n < p.pts.length; n++) seg.push([Math.round(p.pts[n][0] * 1e6), Math.round(p.pts[n][1] * 1e6)]);
+      d += p.cum[p.cum.length - 1];
+      if (k === w.i + 1) first = d;
+    }
+    st.push({ d: Math.round(d), a: hafasClock(arrOf(c[k]), j.day), p: hafasClock(depOf(c[k]), j.day) });
+  }
+  return st.length < 2 ? null : { seg, st, sp: Math.round((w.state === 'at stop' ? 0 : w.frac) * first) };
+}
+/** A journey's name in the feed ('trias|' + this) and of its file in /api/run/ */
+function runId(key) { return String(key).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, ''); }
+/** A Google polyline (5 decimals): how HAFAS ships a route and the client decodes it */
+function encodePoly(pts) {
+  const enc = v => {
+    v = v < 0 ? ~(v << 1) : v << 1;
+    let s = '';
+    while (v >= 0x20) { s += String.fromCharCode((0x20 | (v & 0x1f)) + 63); v >>= 5; }
+    return s + String.fromCharCode(v + 63);
+  };
+  let out = '', pa = 0, pb = 0;
+  for (const p of pts) {
+    const a = Math.round(p[0] * 1e5), b = Math.round(p[1] * 1e5);
+    out += enc(a - pa) + enc(b - pb); pa = a; pb = b;
+  }
+  return out;
+}
+/** What the card of a tapped vehicle needs and the feed does not carry: every
+ *  stop of the run with its timetable times, and the route line (street paths
+ *  where known, straight between two stops where not), shaped like a HAFAS
+ *  JourneyDetails answer. Live times are left out on purpose: the feed has
+ *  them ("up"), and the file then only changes when the run itself does. */
+function runDetails(j, stops, paths) {
+  const c = j.calls, locL = [], stopL = [], pts = [];
+  const add = p => { const q = pts[pts.length - 1]; if (!q || q[0] !== p[0] || q[1] !== p[1]) pts.push(p); };
+  c.forEach((k, n) => {
+    locL.push({ name: k.name });
+    stopL.push({ locX: n, aTimeS: hafasClock(k.at, j.day), dTimeS: hafasClock(k.dt, j.day) });
+    if (!n) return;
+    const p = paths.get(c[n - 1].ref + '>' + k.ref);
+    if (p) for (const q of p.pts) add(q);
+    else for (const s of [stops.get(stopKey(c[n - 1].ref)), stops.get(stopKey(k.ref))]) if (s) add([s.lat, s.lng]);
+  });
+  return { common: { locL, polyL: pts.length >= 2 ? [{ crdEncYX: encodePoly(pts) }] : [] }, journey: { stopL } };
+}
 function toFeed(journeys, stops, now, paths) {
   const locL = [], locIx = new Map(), prodL = [], prodIx = new Map(), jnyL = [];
   const loc = name => { if (!locIx.has(name)) { locIx.set(name, locL.length); locL.push({ name }); } return locIx.get(name); };
@@ -353,11 +417,16 @@ function toFeed(journeys, stops, now, paths) {
     const stop = k => ({ locX: loc(c[k].name), aTimeS: hafasClock(c[k].at, j.day), aTimeR: hafasClock(c[k].ae, j.day),
       dTimeS: hafasClock(c[k].dt, j.day), dTimeR: hafasClock(c[k].de, j.day) });
     // stopL as the radar has it: [origin, previous, next, destination]
-    const o = { jid: 'trias|' + j.key, prodX: prodIx.get(pk), dirTxt: j.dest || c[last].name,
+    const o = { jid: 'trias|' + runId(j.key), prodX: prodIx.get(pk), dirTxt: j.dest || c[last].name,
       pos: { x: Math.round(p.lng * 1e6), y: Math.round(p.lat * 1e6) },
       stopL: [stop(0), stop(w.i), stop(Math.min(last, w.i + 1)), stop(last)], rt: w.live };
     // HAFAS's heading: 32 sectors, counterclockwise from east
     if (p.head != null) o.dirGeo = Math.round(((90 - p.head + 360) % 360) / 11.25) % 32;
+    const plan = paths ? drivePlan(j, w, paths) : null;
+    if (plan) Object.assign(o, plan);
+    // live times from the stop it is at or left last on, for the card: [index of that stop, clock | null, …]
+    o.up = [w.i];
+    for (let k = w.i; k <= last && k < w.i + 7; k++) o.up.push(hafasClock(c[k].ae != null ? c[k].ae : c[k].de, j.day) || null);
     jnyL.push(o);
   }
   return { common: { locL, prodL }, jnyL };
@@ -560,6 +629,29 @@ async function main(once) {
     try { writeAtomic(OUT, JSON.stringify({ t: now, src: 'trias', rect: RECT, res: toFeed([...journeys.values()], stops, now, paths) })); }
     catch (e) { console.error('write failed: ' + e.message); }
   };
+  // the per-vehicle files (see runDetails): written when new or changed, removed once the journey is forgotten
+  const written = new Map();     // run id -> the text last written
+  let runsWarned = false;
+  const writeRuns = () => {
+    const now = Date.now();
+    if (now - lastOk > STALE_S * 1000) return;
+    try {
+      fs.mkdirSync(RUNS, { recursive: true });
+      for (const { j } of onRoad([...journeys.values()], stops, now, paths)) {
+        const id = runId(j.key), text = JSON.stringify({ res: runDetails(j, stops, paths) });
+        if (written.get(id) === text) continue;
+        writeAtomic(path.join(RUNS, id + '.json'), text);
+        written.set(id, text);
+      }
+    } catch (e) { if (!runsWarned) { runsWarned = true; console.error('cannot write to ' + RUNS + ': ' + e.message); } }
+  };
+  const sweepRuns = () => {
+    if (Date.now() - lastOk > STALE_S * 1000) return;   // an outage is no reason to throw the files away
+    const keep = new Set([...journeys.keys()].map(runId));
+    for (const id of [...written.keys()]) if (!keep.has(id)) written.delete(id);
+    try { for (const f of fs.readdirSync(RUNS)) if (!keep.has(f.replace(/\.json$/, ''))) fs.unlinkSync(path.join(RUNS, f)); }
+    catch (e) { /* no directory yet */ }
+  };
   const compare = async () => {
     try {
       const feed = await readFeed(), now = Date.now();
@@ -572,6 +664,7 @@ async function main(once) {
   };
   if (!once) {
     setInterval(write, WRITE_S * 1000);
+    setInterval(writeRuns, RUN_S * 1000);
     // 61 s, not 60: the current feed moves its vehicles on to the next stop in
     // one-minute steps, so "same section" swings between 40 and 85 % with the
     // second of the minute. A drifting second gives every hour all of them.
@@ -583,6 +676,7 @@ async function main(once) {
         ', requests ' + reqs + ' (avg ' + (reqs ? Math.round(tookMs / reqs) : 0) + ' ms, ' + (chars / 1e6).toFixed(1) + ' MB), failed ' + fails +
         ', paths ' + paths.size + ' (' + pathReqs + ' asked for)');
       reqs = 0; tookMs = 0; chars = 0; fails = 0; pathReqs = 0;
+      sweepRuns();
       for (const [k, t] of tried) if (t && Date.now() - t > PATH_RETRY_H * 3600000) tried.delete(k);
     }, 600000);
   }

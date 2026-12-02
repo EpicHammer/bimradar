@@ -201,14 +201,15 @@ async function pushTests() {
 {
   const ctx = vm.createContext({ Math, Date, String, Number, JSON, console, Set, Map });
   vm.runInContext(
-    'let __view = null, __drawn = [], followJid = null;\n' +
+    'let __view = null, __drawn = [], followJid = null, feedSrc = "hafas";\n' +
     'const feed = { proxy: null, outer: null }, vehicles = new Map();\n' +
     'const map = { getBounds: () => __view && { getSouthWest: () => ({ lng: __view[0], lat: __view[1] }), getNorthEast: () => ({ lng: __view[2], lat: __view[3] }) } };\n' +
     'const ingest = parts => { __drawn = parts; }, retryLineRoute = () => {};\n' +
     ['PROXY_RECT', 'PROXY_MAX_AGE', 'VIEW_PAD', 'proxyHolds', 'inProxyRect', 'freshFeed', 'feedCovers', 'showFeed'].map(n => lift(script, n)).join('\n') +
     '\nthis.run = (view, proxy, outer) => { __view = view; feed.proxy = proxy; feed.outer = outer; __drawn = null; showFeed();' +
     ' return { covers: feedCovers(), parts: __drawn && __drawn.map(p => ({ stamp: p.stamp, jids: p.res.jnyL.map(j => j.jid) })) }; };' +
-    '\nthis.drawAt = (jid, lng, lat) => vehicles.set(jid, { marker: { getPosition: () => ({ lng, lat }) } });', ctx);
+    '\nthis.drawAt = (jid, lng, lat) => vehicles.set(jid, { marker: { getPosition: () => ({ lng, lat }) } });' +
+    '\nthis.src = s => { feedSrc = s; vehicles.clear(); };', ctx);
   const j = (jid, lng, lat) => ({ jid, pos: { x: Math.round(lng * 1e6), y: Math.round(lat * 1e6) } });
   const now = Date.now();
   const proxy = { t: now, stamp: 'p1', res: { common: {}, jnyL: [j('hbf', 15.41, 47.07), j('puntigam', 15.43, 47.01)] } };
@@ -229,6 +230,21 @@ async function pushTests() {
   ctx.drawAt('puntigam', 15.43, 47.07);
   r = ctx.run(city, proxy, null);
   ok(r.parts[0].jids.join() === 'hbf,puntigam', 'feed: a vehicle drawn in view stays, even if its report is outside');
+  // the test switch: only what the chosen source said is drawn, and nothing from HAFAS is mixed in
+  ctx.src('trias');
+  const test = { t: now, stamp: 't1', src: 'trias', res: { common: {}, jnyL: [j('trias|a', 15.41, 47.07)] } };
+  r = ctx.run(city, proxy, null);
+  ok(!r.covers && r.parts === null, 'test switch: a report held from the current source is not drawn once the switch is on');
+  r = ctx.run(styria, test, outer);
+  ok(r.parts.length === 1 && r.parts[0].stamp === 't1' && r.parts[0].jids.join() === 'trias|a', 'test switch: past Graz nothing is added from HAFAS');
+  ctx.src('hafas');
+  r = ctx.run(city, test, null);
+  ok(!r.covers && r.parts === null, 'test switch: …and switched off again, the test source\'s report is dropped');
+  // the vehicle card: the test source's stop list has timetable times, the feed's live times are filled in
+  const F = box(script, ['fillLive']);
+  const det = F.fillLive({ journey: { stopL: [{ aTimeS: '120000' }, { aTimeS: '120200' }, { aTimeS: '120400' }, { aTimeS: '120600' }] } }, [1, '120230', null, '120710', '120900']);
+  ok(det.journey.stopL.map(s => s.aTimeR || '-').join() === '-,120230,-,120710' && F.fillLive({ journey: { stopL: [{}] } }, null).journey.stopL.length === 1,
+    'test switch: live times go to the stops they belong to; none known leaves the timetable');
 }
 {
   // ingest(): the first part to report a journey draws it, and a redraw from
@@ -403,7 +419,8 @@ async function pushTests() {
   ok((src.match(/https?:\/\/[^\s'"<>]+/g) || []).every(u => /^http:\/\/www\.(vdv\.de\/trias|siri\.org\.uk\/siri)$/.test(u)) && /process\.env\.TRIAS_URL/.test(src),
     'trias: the access URL is not in the source');
   const P = box(src, ['RECT', 'VIENNA', 'xmlTag', 'xmlAll', 'xmlText', 'xmlPlain', 'own', 'parseCall', 'parseStopEvents', 'parseStops', 'stopKey',
-    'whereAt', 'bearing', 'metres', 'placeAt', 'inRect', 'onRoad', 'hafasClock', 'toFeed', 'normStop', 'normLineName', 'compareFeeds',
+    'arrOf', 'depOf', 'whereAt', 'bearing', 'metres', 'placeAt', 'inRect', 'onRoad', 'hafasClock', 'drivePlan', 'runId', 'encodePoly', 'runDetails', 'toFeed',
+    'normStop', 'normLineName', 'compareFeeds',
     'AHEAD_DEP', 'AHEAD_ARR', 'nextCount', 'HUBS', 'resolveHubs', 'stopEventRequest', 'learn',
     'PATH_RETRY_H', 'PATH_OFF_M', 'cumOf', 'mkPath', 'nearestOn', 'slicePath', 'simplify', 'splitLeg', 'pointAt', 'pathJob', 'retrySoon', 'tripRequest', 'parseTripLegs']);
   const C = box(script, ['lineName', 'kindOf', 'hafasMins', 'delayOf']);
@@ -449,7 +466,7 @@ async function pushTests() {
   ok(P.hafasClock(at('20:22:05')) === '212205' && P.hafasClock(at('23:15:00'), '2026-11-30') === '01001500' && P.hafasClock(null) === undefined &&
     P.hafasClock(Date.parse('2026-07-01T10:00:00Z')) === '120000', 'trias: HAFAS clock strings in Vienna time, past midnight and in summer');
   const feed = P.toFeed(js, stops, at('20:22:30')), v = feed.jnyL[0], names = v.stopL.map(s => feed.common.locL[s.locX].name);
-  ok(feed.jnyL.length === 1 && v.pos.y === 47075000 && v.pos.x === 15440000 && v.dirGeo === 8 && v.jid === 'trias|j1|2026-11-30' && v.rt === true,
+  ok(feed.jnyL.length === 1 && v.pos.y === 47075000 && v.pos.x === 15440000 && v.dirGeo === 8 && v.jid === 'trias|j1-2026-11-30' && v.rt === true && !v.seg,
     'trias feed: only placeable vehicles, position in microdegrees, HAFAS heading');
   ok(names.join('|') === 'Astop|Astop|Graz Bstop (Platz)|Cstop' && v.stopL[2].aTimeS === '212300' && v.stopL[2].aTimeR === '212330' && v.stopL[3].aTimeS === '01001000',
     'trias feed: stopL is origin, previous, next, destination');
@@ -567,6 +584,45 @@ async function pushTests() {
   const late = { ...jr, calls: jr.calls.map(c => ({ ...c, at: c.at && c.at + 600000, dt: c.dt && c.dt + 600000 })) };
   ok(P.pathJob([late], stops4, new Map(), failedAt, nowP + 9 * 60000) === null && P.pathJob([late], stops4, new Map(), failedAt, nowP + 10 * 60000) !== null,
     'trias paths: …but ten minutes later, not twelve hours');
+
+  // ---- what the app needs to draw from this feed: the drive plan, and the card of a tapped vehicle ----
+  // A -> B is 813 m, B -> C 1816 m. Half a minute out of A: the plan runs A, B, C
+  const plan = P.drivePlan(jr, P.whereAt(jr, at('20:00:30')), table4);
+  ok(plan.st.length === 3 && plan.st[0].d === 0 && near(plan.st[1].d, 813, 3) && near(plan.st[2].d, 813 + 1816, 8) && near(plan.sp, 813 / 4, 2) &&
+    plan.st[0].p === '210000' && plan.st[1].a === '210200' && plan.st[1].p === '210200' && plan.st[2].a === '210600',
+    'trias plan: last stop, next stop and the one after, with metres along the path and clock times');
+  ok(plan.seg.length === 4 && plan.seg[0].join() === '47070000,15440000' && plan.seg[3].join() === '47080000,15460000' && near(plan.seg[1][0], 47077300, 2),
+    'trias plan: the two street paths joined, in microdegrees, the shared stop once');
+  // …and the client's own motion model, given that plan, puts the vehicle where the poller does
+  {
+    const ctx = vm.createContext({ Math, String });
+    vm.runInContext('let __now = 0; const secNow = () => __now;\n' + ['hafasSec', 'relSec2', 'easeSS', 'modelTargetD'].map(n => lift(script, n)).join('\n') +
+      '\nthis.at = (s, m) => { __now = s; return modelTargetD(m); };', ctx);
+    const H = 21 * 3600;
+    ok(near(ctx.at(H + 60, plan), 813 / 2, 3) && near(ctx.at(H + 120 + 120, plan), 813 + 1816 / 2, 6) && near(ctx.at(H + 400, plan), 813 + 1816, 8),
+      'trias plan: the client\'s clock model follows it from stop to stop');
+  }
+  const lastLeg = P.drivePlan(jr, P.whereAt(jr, at('20:04:00')), table4);
+  ok(lastLeg.st.length === 2 && lastLeg.seg.length === 3 && near(lastLeg.sp, 908, 4) && P.drivePlan(jr, P.whereAt(jr, at('20:04:00')), new Map()) === null &&
+    P.drivePlan(jr, P.whereAt(jr, at('20:00:30')), new Map([['at:46:1:0:1>at:46:4:0:1', table4.get('at:46:1:0:1>at:46:4:0:1')]])).st.length === 2,
+    'trias plan: it ends where the run or the known paths end; no path ahead, no plan');
+  ok(fd.seg && fd.st.length === 2 && fd.sp === lastLeg.sp && fd.up.join() === '1,,' && v.up.join() === '0,212130,212330,' && JSON.stringify(fd).indexOf('undefined') < 0,
+    'trias feed: carries the plan, and the live times of the next stops for the card');
+  // the card: every stop and the route line, in the shape of the answer the client already reads
+  const enc2 = P.encodePoly([[38.5, -120.2], [40.7, -120.95], [43.252, -126.453]]);
+  ok(enc2 === enc && D.decodePath(P.encodePoly([[47.07, 15.44], [47.0773, 15.44], [47.08, 15.46]])).map(q => q.lat + ',' + q.lng).join(' ') === '47.07,15.44 47.0773,15.44 47.08,15.46',
+    'trias card: the route line is encoded the way the client decodes it');
+  const det = P.runDetails(jr, stops4, table4), line = D.decodePath(det.common.polyL[0].crdEncYX);
+  ok(det.journey.stopL.length === 3 && det.common.locL.map(l => l.name).join('') === 'ABC' && det.journey.stopL[1].locX === 1 && det.journey.stopL[1].aTimeS === '210200' &&
+    det.journey.stopL[0].aTimeS === undefined && det.journey.stopL[0].dTimeS === '210000' && !/TimeR/.test(JSON.stringify(det)),
+    'trias card: all stops with their timetable times, no live times (those change, the file should not)');
+  ok(line.length === 4 && near(line[0].lat, 47.07) && near(line[1].lat, 47.0773) && near(line[2].lng, 15.44) && near(line[3].lng, 15.46),
+    'trias card: the route line follows the street paths');
+  const bare = D.decodePath(P.runDetails(jr, stops4, new Map()).common.polyL[0].crdEncYX);
+  ok(bare.length === 3 && near(bare[1].lng, 15.4403) && P.runDetails(jr, new Map(), new Map()).common.polyL.length === 0,
+    'trias card: without paths the line runs straight from stop to stop; without coordinates there is none');
+  ok(P.runId('j1|2026-11-30') === 'j1-2026-11-30' && P.runId('stv:33004::R:j26:12|2026-12-02') === 'stv-33004-R-j26-12-2026-12-02' && /^[A-Za-z0-9-]+$/.test(P.runId('../a b?c#')),
+    'trias card: a journey\'s file name is made of letters, digits and dashes only');
 }
 
 pushTests().catch(e => ok(false, 'push tests threw: ' + e.message)).then(() => {
