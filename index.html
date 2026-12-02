@@ -582,6 +582,12 @@
       font: inherit; font-size: .82rem; font-weight: 600; padding: .4rem .95rem; }
     .nearask svg { width: 15px; height: 15px; }
     .nearask:disabled { opacity: .6; }
+    /* the list's way out: an x in its heading, a full touch target that does not make the heading taller */
+    .sechead.withx { display: flex; align-items: center; justify-content: space-between; }
+    .nearx { flex: none; width: 40px; height: 40px; margin: -12px -8px -12px 0; border: 0; border-radius: 50%;
+      background: transparent; color: var(--muted); cursor: pointer; display: grid; place-items: center; }
+    .nearx svg { width: 14px; height: 14px; display: block; }
+    .nearx:hover { color: var(--fg); }
 
     /* locate FAB: pulse while waiting for the first GPS fix */
     @keyframes fabwait { 50% { opacity: .35; } }
@@ -745,6 +751,7 @@
       "My location":"Mein Standort",
       "Near ":"Nahe ",
       "Nearby":"In der Nähe",
+      "Hide departures near me":"Abfahrten in meiner Nähe ausblenden",
       "Next: ":"Nächster Halt: ",
       "No connections found (":"Keine Verbindungen gefunden (",
       "No connections found.":"Keine Verbindungen gefunden.",
@@ -4616,15 +4623,35 @@
     // On a phone the list is opt-in per visit: a fresh start shows the button,
     // a tap shows departures until the tab/app is closed (sessionStorage
     // survives reloads, not a new start). Desktop keeps loading it right away.
-    let nearWanted = false;
-    try { nearWanted = sessionStorage.getItem('bm_near') === '1'; } catch (e) {}
+    // Either way the list has an x that puts the button back: nearWanted is
+    // then false, and stays so for the visit until the button is tapped again.
+    let nearWanted = null;         // true: asked for · false: closed · null: not said yet
+    try { const s = sessionStorage.getItem('bm_near'); nearWanted = s === '1' ? true : s === '0' ? false : null; } catch (e) {}
+    const nearOn = () => nearWanted != null ? nearWanted : !MOBILE_MQ.matches;
     function wantNearby() { nearWanted = true; try { sessionStorage.setItem('bm_near', '1'); } catch (e) {} }
+    function closeNearby() {
+      nearWanted = false; NEAR.t = 0;
+      try { sessionStorage.setItem('bm_near', '0'); } catch (e) {}
+      renderNearbyAsk();
+    }
+    function nearHead(closable) {
+      const head = document.createElement('div');
+      head.className = 'sechead'; head.textContent = i18('Nearby');
+      if (closable) {
+        const x = document.createElement('button');
+        x.type = 'button'; x.className = 'nearx'; x.title = i18('Hide departures near me'); x.setAttribute('aria-label', x.title);
+        x.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+        x.addEventListener('click', closeNearby);
+        head.classList.add('withx'); head.appendChild(x);
+      }
+      return head;
+    }
     async function refreshNearby(force) {
       const row = $('nearrow');
       if (NEAR.busy || document.hidden || !map) return;
       if (document.body.classList.contains('panel-peek') ||
           document.body.classList.contains('card-mode')) return;
-      if (MOBILE_MQ.matches && !nearWanted) {
+      if (!nearOn()) {
         let state = 'prompt';
         try { state = (await navigator.permissions.query({ name: 'geolocation' })).state; } catch (e) {}
         if (state === 'denied') { row.hidden = true; return; }
@@ -4694,10 +4721,8 @@
           block.append(srow, rows);
           blocks.push(block);
         }
-        if (blocks.length) {
-          const head = document.createElement('div');
-          head.className = 'sechead'; head.textContent = i18('Nearby');
-          row.replaceChildren(head, ...blocks);
+        if (blocks.length && nearOn()) {         // (closed while this was loading: stay closed)
+          row.replaceChildren(nearHead(true), ...blocks);
           row.hidden = false;
         }
         NEAR.t = Date.now();
@@ -4706,8 +4731,7 @@
     }
     function renderNearbyAsk() {
       const row = $('nearrow');
-      const head = document.createElement('div');
-      head.className = 'sechead'; head.textContent = i18('Nearby');
+      const head = nearHead(false);
       const b = document.createElement('button');
       b.className = 'nearask';
       b.innerHTML =
