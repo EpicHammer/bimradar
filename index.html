@@ -273,7 +273,9 @@
 
     .opt { border: 1px solid var(--line); border-radius: 12px; padding: .6rem .7rem;
       margin-top: .6rem; cursor: pointer; transition: border-color .12s ease; }
-    .opt:hover, .opt.sel { border-color: var(--accent); }
+    /* hovering is not selecting: the open connection keeps the full accent to itself */
+    .opt:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
+    .opt.sel, .opt.sel:hover { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
     .opt .times { display: flex; align-items: baseline; gap: .5rem; font-weight: 700; font-size: .98rem; }
     .opt .times .dur { margin-left: auto; font-weight: 600; font-size: .8rem; color: var(--muted); }
     .opt .chain { display: flex; align-items: center; gap: .25rem; flex-wrap: wrap; margin-top: .4rem; }
@@ -5426,6 +5428,7 @@
           card.addEventListener('click', () => {
             document.querySelectorAll('.opt.sel').forEach(e2 => e2.classList.remove('sel'));
             card.classList.add('sel'); trip.sel = -1;
+            if (lineFocus) setLineFocus(null);
             setTripWatch(null);
             clearTripLine();
             const pth = walkPath || [wA, wB];
@@ -5534,6 +5537,9 @@
       document.querySelectorAll('.opt.sel').forEach(e => e.classList.remove('sel'));
       card.classList.add('sel');
       trip.sel = idx;
+      // a line picked earlier ("show this line") steps aside: its route would lie on the map
+      // next to this connection's, in nearly the same blue, and it fades every other vehicle
+      if (lineFocus) setLineFocus(null);
       setTripWatch(trip.opts[idx]);
       // draw the whole journey on the map: transit legs solid, walk legs dashed
       clearTripLine();
