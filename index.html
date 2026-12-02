@@ -765,7 +765,6 @@
       "Test: new data source":"Test: neue Datenquelle",
       "on":"ein",
       "off":"aus",
-      " · test source":" · Testquelle",
       "the new data source is not answering":"die neue Datenquelle antwortet nicht",
       "Leave in ":"Los in ",
       "Go now":"Jetzt losgehen",
@@ -4801,7 +4800,7 @@
       if (!fresh) {
         $('livetxt').textContent = lastOk ? i18('reconnecting to the live feed…') : i18('connecting…');
       } else if (n > 0) {
-        $('livetxt').textContent = n + i18(' vehicles moving in view · tap one for its line') + (feedSrc === 'trias' ? i18(' · test source') : '');
+        $('livetxt').textContent = n + i18(' vehicles moving in view · tap one for its line');
       } else {
         $('livetxt').textContent = i18('Nothing moving in this view — zoom out, or it may simply be a quiet hour');
       }
