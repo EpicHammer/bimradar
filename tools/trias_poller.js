@@ -343,12 +343,28 @@ const VIENNA = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Vienna', hou
  *  lies dd days after the operating day ('2026-11-30') */
 function hafasClock(ms, day) {
   if (ms == null) return undefined;
-  const p = {};
-  for (const x of VIENNA.formatToParts(new Date(ms))) p[x.type] = x.value;
-  const s = p.hour + p.minute + p.second, date = p.year + '-' + p.month + '-' + p.day;
-  if (!day || date === day) return s;
-  const dd = Math.round((Date.parse(date) - Date.parse(day)) / 86400000);
-  return dd > 0 ? String(dd).padStart(2, '0') + s : s;
+  const t = ms + viennaOffset(ms), s = Math.floor(t / 1000) % 86400;
+  const two = n => (n < 10 ? '0' : '') + n;
+  const clock = two(Math.floor(s / 3600)) + two(Math.floor(s / 60) % 60) + two(s % 60);
+  if (!day) return clock;
+  const dd = Math.floor(t / 86400000) - Math.round(Date.parse(day) / 86400000);
+  return dd > 0 ? two(dd) + clock : clock;
+}
+// Vienna's offset from UTC in ms, per hour of the epoch (summer time changes on
+// the hour). Asked of Intl once an hour, not for each of the thousands of
+// clock strings a minute: that alone was most of the poller's garbage.
+const VIENNA_OFF = new Map();
+function viennaOffset(ms) {
+  const h = Math.floor(ms / 3600000);
+  let off = VIENNA_OFF.get(h);
+  if (off === undefined) {
+    const p = {};
+    for (const x of VIENNA.formatToParts(new Date(ms))) p[x.type] = x.value;
+    off = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - Math.floor(ms / 1000) * 1000;
+    if (VIENNA_OFF.size > 500) VIENNA_OFF.clear();
+    VIENNA_OFF.set(h, off);
+  }
+  return off;
 }
 /** The drive plan the client animates by, as feed_poller.js ships it: seg = the
  *  street path from the stop the vehicle is at or left last to the stop after
@@ -557,17 +573,22 @@ function parseTripLegs(xml) {
 }
 /** Take a journey from an answer into the table. An arrivals answer has the
  *  run only up to its hub: it must not shorten a run already known further,
- *  but its times for the stops it does have are the newer ones. */
+ *  but its times for the stops it does have are the newer ones. And no answer
+ *  has every time of every stop: the hub's own stop comes without its arrival
+ *  in a departures answer, without its departure in an arrivals one. A time an
+ *  answer lacks is kept from before, whichever of the two is the longer. */
 function learn(journeys, j, now) {
   const old = journeys.get(j.key);
   j.seen = now;
-  if (!old || old.calls.length <= j.calls.length) { journeys.set(j.key, j); return; }
-  for (let k = 0; k < j.calls.length && stopKey(old.calls[k].ref) === stopKey(j.calls[k].ref); k++) {
-    const o = old.calls[k], c = j.calls[k];        // an arrival at the hub comes without its departure: keep that
-    old.calls[k] = { ref: c.ref, name: c.name, at: c.at != null ? c.at : o.at, ae: c.ae != null ? c.ae : o.ae,
+  if (!old) { journeys.set(j.key, j); return; }
+  const keep = j.calls.length >= old.calls.length ? j : old, n = Math.min(j.calls.length, old.calls.length);
+  for (let k = 0; k < n && stopKey(old.calls[k].ref) === stopKey(j.calls[k].ref); k++) {
+    const o = old.calls[k], c = j.calls[k];
+    keep.calls[k] = { ref: c.ref, name: c.name, at: c.at != null ? c.at : o.at, ae: c.ae != null ? c.ae : o.ae,
       dt: c.dt != null ? c.dt : o.dt, de: c.de != null ? c.de : o.de };
   }
-  old.seen = now; old.cancelled = j.cancelled;
+  if (keep === j) journeys.set(j.key, j);
+  else { old.seen = now; old.cancelled = j.cancelled; }
 }
 async function loadStops() {
   const lon = (RECT.minLon + RECT.maxLon) / 2, lat = (RECT.minLat + RECT.maxLat) / 2;

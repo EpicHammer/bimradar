@@ -419,7 +419,7 @@ async function pushTests() {
   ok((src.match(/https?:\/\/[^\s'"<>]+/g) || []).every(u => /^http:\/\/www\.(vdv\.de\/trias|siri\.org\.uk\/siri)$/.test(u)) && /process\.env\.TRIAS_URL/.test(src),
     'trias: the access URL is not in the source');
   const P = box(src, ['RECT', 'VIENNA', 'xmlTag', 'xmlAll', 'xmlText', 'xmlPlain', 'own', 'parseCall', 'parseStopEvents', 'parseStops', 'stopKey',
-    'arrOf', 'depOf', 'whereAt', 'bearing', 'metres', 'placeAt', 'inRect', 'onRoad', 'hafasClock', 'drivePlan', 'runId', 'encodePoly', 'runDetails', 'toFeed',
+    'arrOf', 'depOf', 'whereAt', 'bearing', 'metres', 'placeAt', 'inRect', 'onRoad', 'VIENNA_OFF', 'viennaOffset', 'hafasClock', 'drivePlan', 'runId', 'encodePoly', 'runDetails', 'toFeed',
     'normStop', 'normLineName', 'compareFeeds',
     'AHEAD_DEP', 'AHEAD_ARR', 'nextCount', 'HUBS', 'resolveHubs', 'stopEventRequest', 'learn',
     'PATH_RETRY_H', 'PATH_OFF_M', 'cumOf', 'mkPath', 'nearestOn', 'slicePath', 'simplify', 'splitLeg', 'pointAt', 'pathJob', 'retrySoon', 'tripRequest', 'parseTripLegs']);
@@ -508,6 +508,15 @@ async function pushTests() {
   const k = table.get('k');
   ok(k.calls.length === 3 && k.calls[1].ae === 80000 && k.calls[1].dt === 65000 && k.calls[2].ae === 130000 && k.seen === 3,
     'trias: a shorter answer refreshes the times it has, keeps the hub\'s departure and never shortens the run');
+  // a departures answer has the whole run, but its own stop without the arrival: that is kept from before too
+  const full = run(3, 30000); full.calls[1].at = null; full.calls[1].ae = null;
+  P.learn(table, full, 4);
+  const k4 = table.get('k');
+  ok(k4 === full && k4.calls[1].at === 60000 && k4.calls[1].ae === 80000 && k4.calls[2].ae === 150000 && k4.calls[0].ae === 30000 && k4.seen === 4,
+    'trias: a whole-run answer takes over, with the times it lacks kept from the one before');
+  ok(P.hafasClock(at('22:59:59'), '2026-11-30') === '235959' && P.hafasClock(at('23:00:00'), '2026-11-30') === '01000000' && P.hafasClock(Date.parse('2026-03-29T00:59:59Z')) === '015959' &&
+    P.hafasClock(Date.parse('2026-03-29T01:00:00Z')) === '030000' && P.hafasClock(Date.parse('2026-10-25T00:30:00Z')) === '023000' && P.hafasClock(Date.parse('2026-10-25T01:30:00Z')) === '023000',
+    'trias: clock strings across midnight and across both summer-time changes');
   // both directions of a line at one stop in the same minute: the feed's previous stop decides
   const mk = (key, names) => ({ key, day: '2026-11-30', line: '31', mode: 'Stadtbus', dest: '', cancelled: false, here: 0, calls: names.map((name, i) =>
     ({ ref: 'at:46:' + ({ A: 1, B: 2, C: 3 })[name[0]] + ':0:1', name, at: at('20:2' + (1 + 2 * i) + ':00'), ae: null, dt: at('20:2' + (1 + 2 * i) + ':00'), de: null })) });
