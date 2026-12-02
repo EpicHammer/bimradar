@@ -468,12 +468,21 @@
     @media not all and (max-width: 44rem) { body:not(.panel-hidden) .linepill { left: calc(50% + 170px); } }
     .ln.tap { cursor: pointer; }
     /* planner time */
-    .whenrow { display: flex; gap: .4rem; }
-    .whenrow select, .whenrow input { font: inherit; font-size: 16px; color: var(--fg); min-width: 0;
+    .whenrow { display: flex; flex-wrap: wrap; gap: .4rem; }
+    .whenrow input { font: inherit; font-size: 16px; color: var(--fg); min-width: 0; flex: 1 1 100%;
       background: color-mix(in srgb, var(--card) 80%, transparent); border: 1px solid var(--line);
       border-radius: 12px; padding: .45rem .6rem; }
-    .whenrow select { flex: none; } .whenrow input { flex: 1; }
     .whenrow input[hidden] { display: none; }
+    /* now / depart / arrive: three buttons in one frame, the chosen one filled */
+    .seg { display: flex; flex: 1 1 100%; gap: 3px; padding: 3px; border: 1px solid var(--line); border-radius: 12px;
+      background: color-mix(in srgb, var(--card) 80%, transparent); }
+    .seg button { flex: 1; min-width: 0; min-height: 36px; border: 0; border-radius: 9px; background: transparent;
+      color: var(--muted); font: inherit; font-size: .86rem; font-weight: 600; cursor: pointer;
+      transition: background-color .12s ease, color .12s ease; }
+    .seg button:hover { color: var(--fg); }
+    .seg button[aria-pressed="true"] { color: var(--fg); background: color-mix(in srgb, var(--accent) 18%, transparent);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 50%, transparent); }
+    .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
     /* your trip, live */
     .tripbar { display: flex; align-items: center; gap: .6rem; margin-top: .6rem; cursor: pointer;
       border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: 14px;
@@ -687,11 +696,11 @@
       </div>
       <p class="pickhint" id="pickhint" hidden></p>
       <div class="whenrow">
-        <select id="tmode" aria-label="When">
-          <option value="n" data-i18="Leave now">Leave now</option>
-          <option value="d" data-i18="Depart at">Depart at</option>
-          <option value="a" data-i18="Arrive by">Arrive by</option>
-        </select>
+        <div class="seg" id="tmode" role="group" aria-label="When">
+          <button type="button" data-v="n" aria-pressed="true" data-i18="Now">Now</button>
+          <button type="button" data-v="d" aria-pressed="false" data-i18="Depart">Depart</button>
+          <button type="button" data-v="a" aria-pressed="false" data-i18="Arrive">Arrive</button>
+        </div>
         <input id="twhen" type="datetime-local" aria-label="Date and time" hidden>
       </div>
       <div class="gorow">
@@ -796,9 +805,9 @@
       "Reminder set: ":"Erinnerung gesetzt: ",
       " min before it leaves":" min vor der Abfahrt",
       "Could not set the reminder":"Erinnerung konnte nicht gesetzt werden",
-      "Leave now":"Jetzt los",
-      "Depart at":"Abfahrt um",
-      "Arrive by":"Ankunft bis",
+      "Now":"Jetzt",
+      "Depart":"Abfahrt",
+      "Arrive":"Ankunft",
       "From — stop, address…":"Von — Haltestelle, Adresse…",
       "Where to?":"Wohin?",
       "towards ":"Richtung ",
@@ -5337,18 +5346,25 @@
     const locArg = o => o.lid ? { lid: o.lid } : { type: 'C', name: o.name, crd: o.crd };
 
     // "Depart at" / "Arrive by": HAFAS takes outDate/outTime plus a direction flag
-    function whenArgs() {
-      const mode = $('tmode').value, v = $('twhen').value;
-      if (mode === 'n' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(v)) return {};
-      return { outDate: v.slice(0, 10).replace(/-/g, ''), outTime: v.slice(11, 16).replace(':', '') + '00', outFrwd: mode === 'd' };
-    }
-    $('tmode').addEventListener('change', () => {
-      const on = $('tmode').value !== 'n';
+    let tmode = 'n';               // n: leave now · d: depart at · a: arrive by
+    function setTmode(v) {
+      tmode = v;
+      for (const b of $('tmode').children) b.setAttribute('aria-pressed', String(b.dataset.v === v));
+      const on = v !== 'n';
       $('twhen').hidden = !on;
       if (on && !$('twhen').value) {
         const d = new Date(Date.now() + 15 * 60000), p = n => String(n).padStart(2, '0');
         $('twhen').value = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes());
       }
+    }
+    function whenArgs() {
+      const mode = tmode, v = $('twhen').value;
+      if (mode === 'n' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(v)) return {};
+      return { outDate: v.slice(0, 10).replace(/-/g, ''), outTime: v.slice(11, 16).replace(':', '') + '00', outFrwd: mode === 'd' };
+    }
+    $('tmode').addEventListener('click', e => {
+      const b = e.target.closest('button[data-v]');
+      if (b) setTmode(b.dataset.v);
     });
     async function planTrip() {
       setTripWatch(null);
@@ -5381,7 +5397,7 @@
     function clearSearch() {
       for (const w of ['from', 'to']) stopSugg(w);
       trip.from = null; trip.to = null; trip.finalWalk = null; trip.opts = []; trip.sel = -1;
-      setTripWatch(null); $('tmode').value = 'n'; $('twhen').hidden = true;
+      setTripWatch(null); $('twhen').value = ''; setTmode('n');
       $('from').value = ''; $('to').value = '';
       $('sugg-from').hidden = true; $('sugg-to').hidden = true;
       $('results').replaceChildren();
