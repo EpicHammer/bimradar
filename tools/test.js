@@ -411,6 +411,16 @@ async function pushTests() {
   X.lang('en');
   ok(X.storyText(stories[0]) === stories[0], 'landmarks: English stays English');
 }
+
+// ---- 10b. nearby departures: on by default only on a desktop, and what the user said last wins ----
+{
+  const ctx = vm.createContext({});
+  vm.runInContext('let nearWanted = null, mob = true; const MOBILE_MQ = { get matches() { return mob; } };\n' + lift(script, 'nearOn') +
+    '\nthis.t = (w, m) => { nearWanted = w; mob = m; return nearOn(); };', ctx);
+  ok(ctx.t(null, true) === false && ctx.t(null, false) === true, 'nearby: a phone asks first, a desktop shows the list');
+  ok(ctx.t(true, true) === true && ctx.t(false, false) === false && ctx.t(false, true) === false, 'nearby: asked for it or closed it, on either');
+}
+
 // ---- 11. TRIAS poller: stop events -> journeys -> estimated positions -> a feed the client reads ----
 {
   const src = fs.readFileSync(path.join(root, 'tools/trias_poller.js'), 'utf8').replace(/\r\n/g, '\n');
