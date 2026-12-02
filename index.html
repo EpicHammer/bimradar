@@ -227,6 +227,15 @@
     .fieldwrap input:focus { outline: none; border-color: var(--accent);
       box-shadow: inset 0 1px 0 var(--glasshi), 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
     .fieldwrap input.armed { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+    /* A browser that fills a field itself, or offers to (Safari with an address from Contacts,
+       Chrome with a saved one), repaints it in its own yellow or pale blue and dark text. The
+       placeholder says "address", so it happens here. The repaint cannot be switched off, only
+       put off: a transition that never gets going keeps the field's own colours. Two rules,
+       because a browser that does not know one of the selectors would drop both. */
+    .fieldwrap input:-webkit-autofill { -webkit-text-fill-color: var(--fg); caret-color: var(--fg);
+      transition: background-color 600000s 0s, color 600000s 0s; }
+    .fieldwrap input:autofill { -webkit-text-fill-color: var(--fg); caret-color: var(--fg);
+      transition: background-color 600000s 0s, color 600000s 0s; }
     .pickhint { margin: -.15rem 0 0; font-size: .74rem; color: var(--accent); }
     .minis { position: absolute; right: 5px; top: 50%; transform: translateY(-50%);
       display: flex; gap: 2px; }
