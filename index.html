@@ -178,9 +178,11 @@
     /* card mode: a tapped vehicle/stop/landmark takes over the sheet (phone) */
     #cardpane { display: none; }
     body.card-mode #cardpane { display: block; }
-    body.card-mode .tripform, body.card-mode #results, body.card-mode #livetxt,
-    body.card-mode #triperr, body.card-mode #err, body.card-mode #favrow,
-    body.card-mode #nearrow, body.card-mode #himbar, body.card-mode #tripbar { display: none; }
+    /* settings take over the panel the same way, on every screen size */
+    #setpane { display: none; }
+    body.set-mode #setpane { display: block; }
+    :is(body.card-mode, body.set-mode) :is(.tripform, #results, #livetxt, #triperr, #err, #favrow,
+      #nearrow, #himbar, #tripbar, .instrow, .footrow) { display: none; }
     .cardback { display: inline-flex; align-items: center; gap: .25rem; border: 0;
       background: transparent; color: var(--accent); font: inherit; font-size: .92rem;
       font-weight: 650; padding: 0 .3rem .75rem 0; cursor: pointer; }
@@ -373,7 +375,7 @@
     #cardbody .iw .attr { font-size: .88rem; }
     #cardbody .iw .warnmsg { font-size: .85rem; padding: .5rem .65rem; border-radius: 10px; line-height: 1.35; }
     #cardbody .iw .dchip { font-size: .82rem; padding: .12rem .6rem; }
-    #cardpane:focus { outline: none; }
+    #cardpane:focus, #setpane:focus { outline: none; }
     .iw .strow { display: flex; gap: .5rem; font-size: .82rem; }
     .iw .tm { font-variant-numeric: tabular-nums; min-width: 2.8em; }
     .iw .tm.rt { font-weight: 650; }
@@ -420,7 +422,7 @@
       /* a card owns the sheet at a fixed height, so 'half' always shows the
          ~37dvh the fab/pill offsets assume, not 48% of however tall the card is */
       body.card-mode main { height: 78dvh; }
-      body.card-mode main > header { display: none; }
+      body.card-mode main > header, body.set-mode main > header { display: none; }
       /* On phones every control lives on the map (3D / locate / theme), so the
          sheet is nothing but title + search. */
       header .hright { display: none; }
@@ -507,7 +509,7 @@
     /* the offer to install: one quiet row under the status line, closable for good */
     .instrow { display: flex; align-items: center; gap: .4rem; margin: .1rem 0 .5rem; padding: .4rem .35rem .4rem .75rem;
       border: 1px solid var(--line); border-radius: 14px; background: color-mix(in srgb, var(--accent) 7%, transparent); }
-    .instrow[hidden], body.card-mode .instrow { display: none; }
+    .instrow[hidden] { display: none; }
     .insttx { flex: 1; min-width: 0; font-size: .82rem; line-height: 1.35; }
     .instgo { flex: none; min-height: 34px; border: 0; border-radius: 999px; padding: 0 .9rem; font: inherit; font-size: .82rem;
       font-weight: 600; cursor: pointer; color: var(--fg); background: color-mix(in srgb, var(--accent) 20%, transparent);
@@ -518,10 +520,31 @@
     .instx svg { width: 14px; height: 14px; display: block; }
     .instx:hover { color: var(--fg); }
     .instgo:focus-visible, .instx:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-    .langbtn { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: .74rem;
-      padding: .3rem 0; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
-    body.card-mode .langbtn, body.card-mode .about { display: none; }
-    .langbtn + .langbtn { margin-left: .9rem; }
+    /* the row under the form: settings on the left, the legal notice on the right */
+    .footrow { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+    .footbtn { display: inline-flex; align-items: center; gap: .4rem; min-height: 36px; border: 0; padding: 0;
+      background: transparent; color: var(--muted); font: inherit; font-size: .8rem; cursor: pointer;
+      transition: color .12s ease; }
+    .footbtn svg { flex: none; width: 16px; height: 16px; }
+    .footbtn:hover { color: var(--fg); }
+    /* settings: one framed list of rows, the legal notice underneath */
+    .sethead { font-size: 1.3rem; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 .7rem; }
+    .setgroup { border: 1px solid var(--line); border-radius: 14px; background: color-mix(in srgb, var(--card) 80%, transparent); }
+    .setrow { display: flex; align-items: center; gap: .8rem; padding: .7rem .8rem; }
+    .setrow + .setrow { border-top: 1px solid var(--line); }
+    .setrow[hidden] { display: none; }
+    .setrow.col { display: grid; gap: .45rem; }
+    .setlab { font-size: .9rem; font-weight: 600; }
+    .settx { flex: 1; min-width: 0; display: grid; gap: .1rem; }
+    .setsub { color: var(--muted); font-size: .76rem; line-height: 1.4; }
+    .setsub[hidden] { display: none; }
+    .switch { flex: none; position: relative; width: 46px; height: 28px; border: 0; border-radius: 999px; padding: 0;
+      cursor: pointer; background: color-mix(in srgb, var(--fg) 24%, transparent); transition: background-color .15s ease; }
+    .switch::after { content: ''; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%;
+      background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .15s ease; }
+    .switch[aria-checked="true"] { background: var(--accent); }
+    .switch[aria-checked="true"]::after { transform: translateX(18px); }
+    #setpane .sechead { margin: 1.1rem 0 .4rem; scroll-margin-top: .6rem; }
     .about { margin-top: .35rem; }
     .about p { margin: 0 0 .5rem; }
     .strow.tap { cursor: pointer; border-radius: 8px; margin: 0 -.35rem; padding: .1rem .35rem; transition: background .12s ease; }
@@ -738,15 +761,58 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
       </button>
     </div>
-    <button class="langbtn" id="langbtn" type="button">Deutsch</button>
-    <button class="langbtn" id="aboutbtn" type="button" aria-expanded="false" aria-controls="about" data-i18="Legal notice">Legal notice</button>
-    <button class="langbtn" id="srcbtn" type="button" aria-pressed="false">Test: new data source: off</button>
-    <div class="about note" id="about" hidden>
+    <div class="footrow">
+      <button class="footbtn" id="setbtn" type="button" aria-expanded="false" aria-controls="setpane">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg>
+        <span data-i18="Settings">Settings</span>
+      </button>
+      <button class="footbtn" id="aboutbtn" type="button" data-i18="Legal notice">Legal notice</button>
+    </div>
+
+    <section id="setpane" aria-label="Settings" tabindex="-1">
+      <button class="cardback" id="setback" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span data-i18="Back">Back</span>
+      </button>
+      <h2 class="sethead" data-i18="Settings">Settings</h2>
+      <div class="setgroup">
+        <div class="setrow col">
+          <span class="setlab" data-i18="Language">Language</span>
+          <div class="seg" id="setlang" role="group">
+            <button type="button" data-v="de" aria-pressed="false" lang="de">Deutsch</button>
+            <button type="button" data-v="en" aria-pressed="false" lang="en">English</button>
+          </div>
+        </div>
+        <div class="setrow col">
+          <span class="setlab" data-i18="Appearance">Appearance</span>
+          <div class="seg" id="settheme" role="group">
+            <button type="button" data-v="auto" aria-pressed="false" data-i18="Automatic">Automatic</button>
+            <button type="button" data-v="light" aria-pressed="false" data-i18="Light">Light</button>
+            <button type="button" data-v="dark" aria-pressed="false" data-i18="Dark">Dark</button>
+          </div>
+        </div>
+        <div class="setrow">
+          <span class="settx">
+            <span class="setlab" id="srclab" data-i18="New data source (test)">New data source (test)</span>
+            <span class="setsub" data-i18="Only the vehicles on the map. Departures and search stay as they are.">Only the vehicles on the map. Departures and search stay as they are.</span>
+          </span>
+          <button class="switch" id="srcbtn" type="button" role="switch" aria-checked="false" aria-labelledby="srclab"></button>
+        </div>
+        <div class="setrow" id="setinst" hidden>
+          <span class="settx">
+            <span class="setlab" data-i18="Install BimRadar as an app">Install BimRadar as an app</span>
+            <span class="setsub" id="setinsttx" hidden></span>
+          </span>
+          <button class="instgo" id="setinstgo" type="button" data-i18="Install">Install</button>
+        </div>
+      </div>
+      <h3 class="sechead" id="legal" data-i18="Legal notice">Legal notice</h3>
+    <div class="about note" id="about">
       <p data-i18="BimRadar is a private, non-commercial project by Elias Hammer, Graz.">BimRadar is a private, non-commercial project by Elias Hammer, Graz.</p>
       <p data-i18="Unofficial: not affiliated with Verbund Linie or Holding Graz. Timetable and live data come from Verbund Linie, the map from OpenStreetMap contributors and CARTO. All information without guarantee.">Unofficial: not affiliated with Verbund Linie or Holding Graz. Timetable and live data come from Verbund Linie, the map from OpenStreetMap contributors and CARTO. All information without guarantee.</p>
       <p data-i18="Privacy: no cookies, no tracking, no accounts. Favourites, recent places and settings stay on this device. Your location is sent only for what you ask for: nearby departures and routes from where you are.">Privacy: no cookies, no tracking, no accounts. Favourites, recent places and settings stay on this device. Your location is sent only for what you ask for: nearby departures and routes from where you are.</p>
       <p data-i18="The app loads departures, routes and searches from Verbund Linie, map tiles from CARTO, place search from Photon (Komoot) and walking routes from routing.openstreetmap.de; these services see your IP address. The server (Hetzner, Germany, behind Cloudflare) keeps its access log for 14 days, for troubleshooting and anonymous visit counts. A departure reminder is stored until it has been sent.">The app loads departures, routes and searches from Verbund Linie, map tiles from CARTO, place search from Photon (Komoot) and walking routes from routing.openstreetmap.de; these services see your IP address. The server (Hetzner, Germany, behind Cloudflare) keeps its access log for 14 days, for troubleshooting and anonymous visit counts. A departure reminder is stored until it has been sent.</p>
     </div>
+    </section>
 
   </main>
 
@@ -818,9 +884,16 @@
       "′ walk to ":"′ zu Fuß bis ",
       "direct":"direkt",
       "now":"jetzt",
-      "Test: new data source":"Test: neue Datenquelle",
-      "on":"ein",
-      "off":"aus",
+      "Settings":"Einstellungen",
+      "Back":"Zurück",
+      "Language":"Sprache",
+      "Appearance":"Darstellung",
+      "Automatic":"Automatisch",
+      "Light":"Hell",
+      "Dark":"Dunkel",
+      "New data source (test)":"Neue Datenquelle (Test)",
+      "Only the vehicles on the map. Departures and search stay as they are.":"Nur die Fahrzeuge auf der Karte. Abfahrten und Suche bleiben wie bisher.",
+      "Tap Share, then “Add to Home Screen”.":"Auf „Teilen“ tippen, dann „Zum Home-Bildschirm“.",
       "the new data source is not answering":"die neue Datenquelle antwortet nicht",
       "Leave in ":"Los in ",
       "Go now":"Jetzt losgehen",
@@ -1042,11 +1115,8 @@
     // a landmark text: the LKH buildings share one sentence, so one rule covers them
     const storyText = s => LANG === 'de' && DE[s] == null
       ? s.replace(/^(.+) of the LKH-Universit\u00e4tsklinikum Graz\.$/, '$1 des LKH-Universit\u00e4tsklinikums Graz.') : i18(s);
-    function paintSrcBtn() {
-      const on = feedSrc === 'trias';
-      $('srcbtn').textContent = i18('Test: new data source') + ': ' + (on ? i18('on') : i18('off'));
-      $('srcbtn').setAttribute('aria-pressed', String(on));
-    }
+    function paintSrcBtn() { $('srcbtn').setAttribute('aria-checked', String(feedSrc === 'trias')); }
+    const pressSeg = (id, v) => { for (const b of $(id).children) b.setAttribute('aria-pressed', String(b.dataset.v === v)); };
     function applyLang() {
       document.documentElement.lang = LANG;
       $('from').placeholder = i18('From \u2014 stop, address\u2026');
@@ -1055,7 +1125,10 @@
       if (!lastOk) $('livetxt').textContent = i18('connecting…');
       for (const o of document.querySelectorAll('[data-i18]')) o.textContent = i18(o.dataset.i18);
       const back = $('cardback'); if (back && back.lastChild && back.lastChild.nodeType === 3) back.lastChild.textContent = i18('Map');
-      $('langbtn').textContent = LANG === 'de' ? 'English' : 'Deutsch';
+      $('setpane').setAttribute('aria-label', i18('Settings'));
+      $('setlang').setAttribute('aria-label', i18('Language'));
+      $('settheme').setAttribute('aria-label', i18('Appearance'));
+      pressSeg('setlang', LANG);
       paintSrcBtn();
     }
     // Keyless MapLibre vector basemaps (CARTO): no API key, no per-load billing.
@@ -1292,6 +1365,7 @@
     function presentCard(node, pos) {
       if (MOBILE_MQ.matches) {
         info.close();
+        closeSettings();                       // the sheet shows one thing at a time
         cardReturnFocus = document.activeElement;
         // where "Map" goes back to: the stub (tapped on the map) or the open
         // sheet (tapped in a list). A card opened from a card keeps the first.
@@ -1324,8 +1398,27 @@
     }
     function cardSheetAfter(prev) { return prev === 'full' ? 'full' : 'peek'; }
     document.addEventListener('keydown', e => {
-      if (e.key === 'Escape' && document.body.classList.contains('card-mode')) closeCard();
+      if (e.key !== 'Escape') return;
+      if (document.body.classList.contains('card-mode')) closeCard(); else closeSettings();
     });
+    // Settings take over the panel like a card does: the form goes, the list
+    // of rows comes, "Back" returns. `at` scrolls to a part of it (the legal notice).
+    function openSettings(at) {
+      closeCard();
+      dismissKeyboard();
+      document.body.classList.add('set-mode');
+      $('setbtn').setAttribute('aria-expanded', 'true');
+      if (MOBILE_MQ.matches && sheetState() !== 'full') setSheet('full');
+      document.querySelector('main').scrollTop = 0;
+      if (at) at.scrollIntoView({ block: 'start' });
+      $('setpane').focus({ preventScroll: true });
+    }
+    function closeSettings() {
+      if (!document.body.classList.contains('set-mode')) return;
+      document.body.classList.remove('set-mode');
+      $('setbtn').setAttribute('aria-expanded', 'false');
+      document.querySelector('main').scrollTop = 0;
+    }
 
     // GeoJSON line layers stand in for google.maps.Polyline (route + trip overlays)
     function setLine(id, pts, paint) {
@@ -3649,7 +3742,7 @@
     // to HAFAS. Direct HAFAS stays as the fallback: used when the file is stale
     // (poller down) or the viewport leaves the cached Graz rect.
     //
-    // Test switch ("Test: new data source", under the form): the map's vehicles
+    // Test switch ("New data source (test)", in the settings): the map's vehicles
     // then come from ./api/trias.json instead, a second file the VPS builds
     // from the official stop-time interface, in the same shape. That source
     // has no "what is in this view" request, so past its box the map stays
@@ -5700,19 +5793,34 @@
       '<circle cx="13.2" cy="4.3" r="1.9" fill="currentColor" stroke="none"/>' +
       '<path d="M13 7.5l-1.8 5 2.8 2.7.8 4.6M11.2 12.5l-2.6 1.8-.9 3.9M13 7.5l2.8 1.8 2 2.6"/></svg>';
     try { const s = localStorage.getItem('bm_theme'); if (s) document.documentElement.dataset.theme = s; } catch (e) {}
-    $('themebtn').innerHTML = $('fabtheme').innerHTML = isDark() ? ICON_SUN : ICON_MOON;
+    // 'auto' follows the phone's own light/dark setting; 'light' and 'dark' pin it
+    const themePref = () => document.documentElement.dataset.theme || 'auto';
+    function paintTheme() {
+      $('themebtn').innerHTML = $('fabtheme').innerHTML = isDark() ? ICON_SUN : ICON_MOON;
+      pressSeg('settheme', themePref());
+    }
+    function setThemePref(v) {
+      const was = isDark();
+      if (v === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = v;
+      try { if (v === 'auto') localStorage.removeItem('bm_theme'); else localStorage.setItem('bm_theme', v); } catch (e) {}
+      paintTheme();
+      if (isDark() !== was) setTheme();        // the map style only changes when the look does
+    }
+    paintTheme();
+    // the phone switched between light and dark: follow it, unless one is pinned
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+      if (themePref() === 'auto') { paintTheme(); setTheme(); }
+    });
+    $('settheme').addEventListener('click', e => {
+      const b = e.target.closest('button[data-v]');
+      if (b) setThemePref(b.dataset.v);
+    });
     $('btn3d').addEventListener('click', () => {
       pitched = !pitched;
       try { localStorage.setItem('bm_3d', pitched ? '1' : '0'); } catch (e) {}
       apply3D();
     });
-    $('themebtn').addEventListener('click', () => {
-      const next = isDark() ? 'light' : 'dark';
-      document.documentElement.dataset.theme = next;
-      try { localStorage.setItem('bm_theme', next); } catch (e) {}
-      $('themebtn').innerHTML = $('fabtheme').innerHTML = next === 'dark' ? ICON_SUN : ICON_MOON;
-      setTheme();
-    });
+    $('themebtn').addEventListener('click', () => setThemePref(isDark() ? 'light' : 'dark'));
 
     // ---------- panel + boot ----------
     // Collapsing the sheet must dismiss the keyboard too: iOS keeps the input
@@ -5744,6 +5852,7 @@
       // closed: the stub reads "tap to plan a trip" and has to open the form,
       // not bring the card back. closeCard() comes back here without the card.
       if (state === 'peek' && document.body.classList.contains('card-mode')) { closeCard('peek'); return; }
+      if (state === 'peek') closeSettings();   // same for the settings: the stub opens the form
       const prev = sheetState();
       if (state !== 'full') dismissKeyboard();
       document.body.classList.remove('panel-hidden');
@@ -6068,6 +6177,7 @@
     const installed = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
     const instMode = (evt, ios, inApp, off) => inApp || off ? '' : evt ? 'ask' : ios ? 'ios' : '';
     function paintInstall() {
+      paintSetInstall();
       const mode = instMode(instEvt, IOS, installed(), instOff);
       $('instrow').hidden = !mode;
       if (!mode) return;
@@ -6076,26 +6186,44 @@
       $('instgo').hidden = mode !== 'ask';
       $('instx').setAttribute('aria-label', i18('Not now'));
     }
+    // the same offer as a row in the settings, where closing the other one does not hide it
+    function paintSetInstall() {
+      const mode = instMode(instEvt, IOS, installed(), false);
+      $('setinst').hidden = !mode;
+      $('setinstgo').hidden = mode !== 'ask';
+      $('setinsttx').hidden = mode !== 'ios';
+      $('setinsttx').textContent = mode === 'ios' ? i18('Tap Share, then “Add to Home Screen”.') : '';
+    }
     paintInstall();
     window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); instEvt = e; paintInstall(); });
     window.addEventListener('appinstalled', () => { instEvt = null; instOff = true; paintInstall(); });
-    $('instgo').addEventListener('click', async () => {
+    async function askInstall() {
       const e = instEvt;
       if (!e) return;
       instEvt = null;                          // a prompt can be shown once
       try { e.prompt(); await e.userChoice; } catch (err) {}
       paintInstall();
-    });
+    }
+    $('instgo').addEventListener('click', askInstall);
+    $('setinstgo').addEventListener('click', askInstall);
     $('instx').addEventListener('click', () => {
       instOff = true;
       try { localStorage.setItem('bm_inst', '0'); } catch (e) {}
       paintInstall();
     });
-    $('langbtn').addEventListener('click', () => {
-      LANG = LANG === 'de' ? 'en' : 'de';
-      try { localStorage.setItem('bm_lang', LANG); } catch (e) {}
+    // ---------- settings ----------
+    $('setbtn').addEventListener('click', () => openSettings());
+    $('setback').addEventListener('click', closeSettings);
+    // the legal notice is the last part of the settings; its own link opens them there
+    $('aboutbtn').addEventListener('click', () => openSettings($('legal')));
+    $('setlang').addEventListener('click', e => {
+      const b = e.target.closest('button[data-v]');
+      if (!b || b.dataset.v === LANG) return;
+      try { localStorage.setItem('bm_lang', b.dataset.v); sessionStorage.setItem('bm_set', '1'); } catch (err) {}
       location.reload();                       // every built string re-renders in the new language
     });
+    // ...and the reload comes back to where the language was changed
+    try { if (sessionStorage.getItem('bm_set') === '1') { sessionStorage.removeItem('bm_set'); openSettings(); } } catch (e) {}
     // the test switch: flip, remember, and ask at once. The two sources name
     // their vehicles differently, so the next report replaces every marker.
     $('srcbtn').addEventListener('click', () => {
@@ -6105,13 +6233,6 @@
       try { info.close(); } catch (e) {}
       clearRoute();
       poll(true);
-    });
-    // legal notice (who runs this, privacy): a few lines under the form, on request
-    $('aboutbtn').addEventListener('click', () => {
-      const open = $('about').hidden;
-      $('about').hidden = !open;
-      $('aboutbtn').setAttribute('aria-expanded', String(open));
-      if (open) $('about').scrollIntoView({ block: 'nearest', behavior: REDUCED ? 'auto' : 'smooth' });
     });
     // the connection went or came back: say so at once, and ask again the moment it is back
     window.addEventListener('offline', () => { updateLive(); updatePeekText(); if (MOBILE_MQ.matches) toast(i18('No internet connection')); });

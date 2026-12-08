@@ -20,7 +20,7 @@ to querying HAFAS directly when the `/api/vehicles.json` feed isn't there).
 - `tools/feed_poller.js` — the production feed proxy (zero npm deps).
 - `tools/trias_poller.js` — a trial feed from the official TRIAS interface; it
   runs beside the feed proxy and logs a comparison. The app reads its feed only
-  with the test switch on ("Test: new data source", under the trip form). Its
+  with the test switch on ("New data source (test)", in the settings). Its
   access URL is not in the repo and must never be committed (`TRIAS_URL` in
   the environment).
 - `tools/make_icons.js` — renders every icon + iOS launch screen from `tools/icon-art.webp` (needs Chrome/Edge, zero npm deps).
