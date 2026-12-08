@@ -742,6 +742,7 @@
       " vehicles moving in view · tap one for its line":" Fahrzeuge im Bild · tippe eines an",
       " vehicles moving · ":" Fahrzeuge unterwegs · ",
       " · then ":" · dann ",
+      "No internet connection":"Keine Internetverbindung",
       "Could not get your location — type a start instead.":"Standort nicht verfügbar — bitte einen Start eingeben.",
       "Departures unavailable.":"Abfahrten nicht verfügbar.",
       "Destination":"Ziel",
@@ -1151,6 +1152,8 @@
     const LMK_OCC = [];           // landmark occluders, filled once by the 3D layer's onAdd
     const filters = { tram: true, bus: true, regio: true, night: true, train: true };
     let pollTimer = null, lastOk = 0, inFlight = false;
+    // no connection at all gets its own plain sentence instead of a browser's error text
+    const offline = () => navigator.onLine === false;
     const stops = new Map();          // extId -> marker
     let stopsOn = true, stopsBusy = false, lastStopKey = '';
     const STOP_MIN_ZOOM = 13;
@@ -3735,7 +3738,9 @@
         lastOk = Date.now();
         $('err').hidden = true;
       } catch (e) {
-        showErr(i18('Live feed hiccup (') + e.message + ') — retrying…');
+        // offline: the status line under the form says it already, so only the map gets the toast
+        if (offline()) { $('err').hidden = true; if (MOBILE_MQ.matches) toast(i18('No internet connection')); }
+        else showErr(i18('Live feed hiccup (') + e.message + ') — retrying…');
       } finally {
         inFlight = false;
         updateLive();
@@ -4842,7 +4847,8 @@
       const n = [...vehicles.values()].filter(v => filters[chipOf(v.kind)]).length;
       if (document.body.classList.contains('panel-peek')) updatePeek();
       if (!fresh) {
-        $('livetxt').textContent = lastOk ? i18('reconnecting to the live feed…') : i18('connecting…');
+        $('livetxt').textContent = offline() ? i18('No internet connection')
+          : lastOk ? i18('reconnecting to the live feed…') : i18('connecting…');
       } else if (n > 0) {
         $('livetxt').textContent = n + i18(' vehicles moving in view · tap one for its line');
       } else {
@@ -5384,7 +5390,7 @@
         renderTrips();
         updateClearBtn();
       } catch (e) {
-        showTripErr(i18('No connections found (') + e.message + ').');
+        showTripErr(offline() ? i18('No internet connection') : i18('No connections found (') + e.message + ').');
         $('results').replaceChildren();
       } finally {
         $('go').disabled = false; $('go').textContent = i18('Find connections');
@@ -5732,6 +5738,7 @@
       updatePeekText();
     }
     function updatePeekText() {
+      if (offline()) { $('peek').textContent = i18('No internet connection'); return; }
       if (tripWatch && tripWatch.txt) { $('peek').textContent = tripWatch.txt; return; }
       const n = [...vehicles.values()].filter(v => filters[chipOf(v.kind)]).length;
       const where = trip.from || trip.to ? i18('tap to finish planning') : i18('tap to plan a trip');
@@ -6045,8 +6052,11 @@
       $('aboutbtn').setAttribute('aria-expanded', String(open));
       if (open) $('about').scrollIntoView({ block: 'nearest', behavior: REDUCED ? 'auto' : 'smooth' });
     });
+    // the connection went or came back: say so at once, and ask again the moment it is back
+    window.addEventListener('offline', () => { updateLive(); updatePeekText(); if (MOBILE_MQ.matches) toast(i18('No internet connection')); });
+    window.addEventListener('online', () => { updateLive(); updatePeekText(); poll(true); });
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+      window.addEventListener('load',() => navigator.serviceWorker.register('./sw.js').catch(() => {}));
     }
   })();
   </script>
