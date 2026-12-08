@@ -66,7 +66,7 @@ for (const s of [192, 512]) {
   shoot(masked(s), s, s, path.join(outDir, `icon-${s}-maskable.png`));
 }
 // iOS launch screens: app background, the icon centred
-for (const [w, h, dpr] of [[1290, 2796, 3], [1179, 2556, 3], [1170, 2532, 3], [1284, 2778, 3], [1125, 2436, 3], [1242, 2688, 3], [828, 1792, 2], [750, 1334, 2]]) {
+for (const [w, h, dpr] of [[1320, 2868, 3], [1260, 2736, 3], [1206, 2622, 3], [1290, 2796, 3], [1179, 2556, 3], [1170, 2532, 3], [1284, 2778, 3], [1125, 2436, 3], [1242, 2688, 3], [828, 1792, 2], [750, 1334, 2]]) {
   const s = Math.round(120 * dpr);
   shoot(`<div style="width:${w}px;height:${h}px;background:#0d0f12;display:flex;align-items:center;justify-content:center">${img(s, 'border-radius:' + Math.round(s * 0.225) + 'px')}</div>`, w, h, path.join(outDir, `splash-${w}x${h}.png`), '#0d0f12');
 }
