@@ -501,6 +501,20 @@
     .bell:hover, .bell.on { color: var(--accent); }
     .bell.on { background: color-mix(in srgb, var(--accent) 16%, transparent); }
     .strow .bell { width: 28px; height: 28px; margin: -.2rem 0; align-self: center; }
+    /* the offer to install: one quiet row under the status line, closable for good */
+    .instrow { display: flex; align-items: center; gap: .4rem; margin: .1rem 0 .5rem; padding: .4rem .35rem .4rem .75rem;
+      border: 1px solid var(--line); border-radius: 14px; background: color-mix(in srgb, var(--accent) 7%, transparent); }
+    .instrow[hidden], body.card-mode .instrow { display: none; }
+    .insttx { flex: 1; min-width: 0; font-size: .82rem; line-height: 1.35; }
+    .instgo { flex: none; min-height: 34px; border: 0; border-radius: 999px; padding: 0 .9rem; font: inherit; font-size: .82rem;
+      font-weight: 600; cursor: pointer; color: var(--fg); background: color-mix(in srgb, var(--accent) 20%, transparent);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 50%, transparent); }
+    .instgo[hidden] { display: none; }
+    .instx { flex: none; width: 34px; height: 34px; border: 0; border-radius: 50%; background: transparent;
+      color: var(--muted); cursor: pointer; display: grid; place-items: center; padding: 0; }
+    .instx svg { width: 14px; height: 14px; display: block; }
+    .instx:hover { color: var(--fg); }
+    .instgo:focus-visible, .instx:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
     .langbtn { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: .74rem;
       padding: .3rem 0; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
     body.card-mode .langbtn, body.card-mode .about { display: none; }
@@ -714,6 +728,13 @@
     <div class="tripbar" id="tripbar" role="button" tabindex="0" hidden></div>
     <div id="results"></div>
     <p class="note" id="livetxt" aria-live="polite">connecting…</p>
+    <div class="instrow" id="instrow" hidden>
+      <span class="insttx" id="insttx"></span>
+      <button class="instgo" id="instgo" type="button" data-i18="Install">Install</button>
+      <button class="instx" id="instx" type="button" aria-label="Not now">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
     <button class="langbtn" id="langbtn" type="button">Deutsch</button>
     <button class="langbtn" id="aboutbtn" type="button" aria-expanded="false" aria-controls="about" data-i18="Legal notice">Legal notice</button>
     <button class="langbtn" id="srcbtn" type="button" aria-pressed="false">Test: new data source: off</button>
@@ -743,6 +764,10 @@
       " vehicles moving · ":" Fahrzeuge unterwegs · ",
       " · then ":" · dann ",
       "No internet connection":"Keine Internetverbindung",
+      "Install":"Installieren",
+      "Not now":"Nicht jetzt",
+      "Install BimRadar as an app":"BimRadar als App installieren",
+      "To install BimRadar as an app: tap Share, then “Add to Home Screen”.":"BimRadar als App installieren: „Teilen“ antippen, dann „Zum Home-Bildschirm“.",
       "Could not get your location — type a start instead.":"Standort nicht verfügbar — bitte einen Start eingeben.",
       "Departures unavailable.":"Abfahrten nicht verfügbar.",
       "Destination":"Ziel",
@@ -6030,6 +6055,39 @@
 
     // PWA: cache the shell for instant, installable loads (live data stays online)
     applyLang();
+    // ---------- the offer to install ----------
+    // Chrome and Edge hand over their install prompt to show on a tap. Safari on
+    // the iPhone has none: there the row names the two taps in the Share menu.
+    // Never shown inside the installed app, and closing it is remembered.
+    let instEvt = null, instOff = false;
+    try { instOff = localStorage.getItem('bm_inst') === '0'; } catch (e) {}
+    const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const installed = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    const instMode = (evt, ios, inApp, off) => inApp || off ? '' : evt ? 'ask' : ios ? 'ios' : '';
+    function paintInstall() {
+      const mode = instMode(instEvt, IOS, installed(), instOff);
+      $('instrow').hidden = !mode;
+      if (!mode) return;
+      $('insttx').textContent = mode === 'ask' ? i18('Install BimRadar as an app')
+        : i18('To install BimRadar as an app: tap Share, then “Add to Home Screen”.');
+      $('instgo').hidden = mode !== 'ask';
+      $('instx').setAttribute('aria-label', i18('Not now'));
+    }
+    paintInstall();
+    window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); instEvt = e; paintInstall(); });
+    window.addEventListener('appinstalled', () => { instEvt = null; instOff = true; paintInstall(); });
+    $('instgo').addEventListener('click', async () => {
+      const e = instEvt;
+      if (!e) return;
+      instEvt = null;                          // a prompt can be shown once
+      try { e.prompt(); await e.userChoice; } catch (err) {}
+      paintInstall();
+    });
+    $('instx').addEventListener('click', () => {
+      instOff = true;
+      try { localStorage.setItem('bm_inst', '0'); } catch (e) {}
+      paintInstall();
+    });
     $('langbtn').addEventListener('click', () => {
       LANG = LANG === 'de' ? 'en' : 'de';
       try { localStorage.setItem('bm_lang', LANG); } catch (e) {}

@@ -421,6 +421,15 @@ async function pushTests() {
   ok(ctx.t(true, true) === true && ctx.t(false, false) === false && ctx.t(false, true) === false, 'nearby: asked for it or closed it, on either');
 }
 
+// ---- 10c. the offer to install: only in a browser that can, never in the app, never after "not now" ----
+{
+  const { instMode } = box(script, ['instMode']);
+  ok(instMode({}, false, false, false) === 'ask' && instMode(null, true, false, false) === 'ios' && instMode({}, true, false, false) === 'ask',
+    'install: a browser with a prompt gets the button, an iPhone the two taps');
+  ok(instMode(null, false, false, false) === '' && instMode({}, true, true, false) === '' && instMode({}, true, false, true) === '',
+    'install: nothing to offer, already the app, or closed before: no row');
+}
+
 // ---- 11. TRIAS poller: stop events -> journeys -> estimated positions -> a feed the client reads ----
 {
   const src = fs.readFileSync(path.join(root, 'tools/trias_poller.js'), 'utf8').replace(/\r\n/g, '\n');
