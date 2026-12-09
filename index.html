@@ -793,7 +793,7 @@
         <div class="setrow">
           <span class="settx">
             <span class="setlab" id="srclab" data-i18="New data source (test)">New data source (test)</span>
-            <span class="setsub" data-i18="Only the vehicles on the map. Departures and search stay as they are.">Only the vehicles on the map. Departures and search stay as they are.</span>
+            <span class="setsub" data-i18="The vehicles on the map and the departures. Search and trip planning stay as they are.">The vehicles on the map and the departures. Search and trip planning stay as they are.</span>
           </span>
           <button class="switch" id="srcbtn" type="button" role="switch" aria-checked="false" aria-labelledby="srclab"></button>
         </div>
@@ -892,7 +892,7 @@
       "Light":"Hell",
       "Dark":"Dunkel",
       "New data source (test)":"Neue Datenquelle (Test)",
-      "Only the vehicles on the map. Departures and search stay as they are.":"Nur die Fahrzeuge auf der Karte. Abfahrten und Suche bleiben wie bisher.",
+      "The vehicles on the map and the departures. Search and trip planning stay as they are.":"Die Fahrzeuge auf der Karte und die Abfahrten. Suche und Routenplanung bleiben wie bisher.",
       "Tap Share, then “Add to Home Screen”.":"Auf „Teilen“ tippen, dann „Zum Home-Bildschirm“.",
       "the new data source is not answering":"die neue Datenquelle antwortet nicht",
       "Leave in ":"Los in ",
@@ -3919,7 +3919,8 @@
       const clk = document.createElement('span');
       clk.className = 'clk'; clk.textContent = hafasTime(t) || '';
       row.append(tm, ln, dir, clk);
-      if (stop && stop.lid && j.jid) row.appendChild(bellBtn({ lid: stop.lid, jid: j.jid, line: lineName(prod), dir: j.dirTxt || '', stop: stop.name, lead: 3 }));
+      // (no reminder for a departure from the test source: the reminder service looks journeys up in HAFAS)
+      if (stop && stop.lid && j.jid && String(j.jid).indexOf('trias|') !== 0) row.appendChild(bellBtn({ lid: stop.lid, jid: j.jid, line: lineName(prod), dir: j.dirTxt || '', stop: stop.name, lead: 3 }));
       if (j.jid) {                                   // the row = this journey, like tapping the Bim
         row.classList.add('tap'); row.setAttribute('role', 'button'); row.title = i18('Show this journey');
         row.addEventListener('click', () => showJourney(j, prod));
@@ -4387,7 +4388,25 @@
     }
     // cached departure boards: the VPS poller writes /api/board/<extId>.json for
     // the busy stops; anything else (or stale) goes to HAFAS directly
+    // With the test switch on, departures come from the new source through our
+    // server (/api/dep/, see tools/trias_poller.js) and from nowhere else. Its
+    // stop ids ride along in the HAFAS ones ("…@L=460304700@i=A×at:46:3047@");
+    // where that part is missing the number itself gives it away (46 03047 00).
+    function triasRef(lid) {
+      const m = /@i=A.(at:\d+:\d+)/.exec(lid || '');
+      if (m) return m[1];
+      const n = /@L=(\d{2})(\d{5})\d{2}@/.exec(lid || '');
+      return n ? 'at:' + n[1] + ':' + (+n[2]) : null;
+    }
     async function boardFetch(lid, maxJny) {
+      if (feedSrc === 'trias') {
+        const ref = triasRef(lid);
+        if (!ref) throw new Error('no stop id');
+        const r = await fetch('./api/dep/' + ref + '.json', { cache: 'no-store', signal: withTimeout(9000) });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const res = (await r.json()).res;
+        return { ...res, jnyL: (res.jnyL || []).slice(0, maxJny) };
+      }
       const m = /L=(\d+)/.exec(lid || '');
       if (m) try {
         const r = await fetch('./api/board/' + m[1] + '.json', { cache: 'no-store', signal: withTimeout(4000) });
@@ -6233,6 +6252,9 @@
       try { info.close(); } catch (e) {}
       clearRoute();
       poll(true);
+      // departures shown or remembered are the other source's
+      favDep.t = 0; favDep.txt = ''; NEAR.t = 0;
+      updatePeek(); refreshNearby(true);
     });
     // the connection went or came back: say so at once, and ask again the moment it is back
     window.addEventListener('offline', () => { updateLive(); updatePeekText(); if (MOBILE_MQ.matches) toast(i18('No internet connection')); });
