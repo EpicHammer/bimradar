@@ -20,9 +20,12 @@ to querying HAFAS directly when the `/api/vehicles.json` feed isn't there).
 - `tools/feed_poller.js` — the production feed proxy (zero npm deps).
 - `tools/trias_poller.js` — a trial feed from the official TRIAS interface; it
   runs beside the feed proxy and logs a comparison. The app reads its feed only
-  with the test switch on ("New data source (test)", in the settings). Its
-  access URL is not in the repo and must never be committed (`TRIAS_URL` in
-  the environment).
+  with the test switch on ("New data source (test)", in the settings). With
+  the switch on it also answers the app's departure boards: it listens on
+  `127.0.0.1:9093`, and the web server has to hand `/api/dep/` to that port
+  (nginx: `location /api/dep/ { proxy_pass http://127.0.0.1:9093; }`, placed
+  before the static `location /api/`). Its access URL is not in the repo and
+  must never be committed (`TRIAS_URL` in the environment).
 - `tools/make_icons.js` — renders every icon + iOS launch screen from `tools/icon-art.webp` (needs Chrome/Edge, zero npm deps).
 - Everything is JavaScript. Please keep it that way, and keep tools free of
   npm dependencies.

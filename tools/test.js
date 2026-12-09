@@ -449,7 +449,7 @@ async function pushTests() {
   const P = box(src, ['RECT', 'VIENNA', 'xmlTag', 'xmlAll', 'xmlText', 'xmlPlain', 'own', 'parseCall', 'parseStopEvents', 'parseStops', 'stopKey',
     'arrOf', 'depOf', 'whereAt', 'bearing', 'metres', 'placeAt', 'inRect', 'onRoad', 'VIENNA_OFF', 'viennaOffset', 'hafasClock', 'drivePlan', 'runId', 'encodePoly', 'runDetails', 'toFeed',
     'normStop', 'normLineName', 'compareFeeds',
-    'AHEAD_DEP', 'AHEAD_ARR', 'nextCount', 'HUBS', 'resolveHubs', 'stopEventRequest', 'learn',
+    'AHEAD_DEP', 'AHEAD_ARR', 'nextCount', 'HUBS', 'resolveHubs', 'stopEventRequest', 'learn', 'boardRef', 'boardRequest', 'parseBoard', 'toBoard',
     'PATH_RETRY_H', 'PATH_OFF_M', 'cumOf', 'mkPath', 'nearestOn', 'slicePath', 'simplify', 'splitLeg', 'pointAt', 'pathJob', 'retrySoon', 'tripRequest', 'parseTripLegs']);
   const C = box(script, ['lineName', 'kindOf', 'hafasMins', 'delayOf']);
   // one tram, three stops: left A at 20:21:30Z (30 s late), due at B 20:23:00Z (live 20:23:30Z), ends at C
@@ -478,6 +478,30 @@ async function pushTests() {
   ok(j.calls.length === 3 && j.here === 1 && j.calls[0].de === at('20:21:30') && j.calls[0].at === null && j.calls[2].ae === null && j.calls[1].ref === 'at:46:2:0:1',
     'trias: all stops of the run, timetabled and live times');
   ok(P.whereAt(j, at('20:21:10')).state === 'not started' && P.whereAt(j, at('23:10:00')).state === 'finished', 'trias: before the first departure / after the last arrival');
+  // departure boards, asked for by the app
+  ok(P.boardRef('/api/dep/at:46:3047.json') === 'at:46:3047' && P.boardRef('/api/dep/at%3A46%3A3047.json?x=1') === 'at:46:3047', 'board: the stop id from the request path');
+  ok(['/api/dep/at:46:3047:0:1.json', '/api/dep/at:46:1</x>.json', '/api/dep/../trias.json', '/api/dep/%E0.json', '/api/dep/at:46:.json', '/api/vehicles.json']
+    .every(u => P.boardRef(u) === null), 'board: anything that is not exactly a stop id is refused');
+  const breq = P.boardRequest('at:46:3047', at('20:00:00'), 30);
+  ok(/<StopPointRef>at:46:3047<\/StopPointRef>/.test(breq) && /<IncludeOnwardCalls>false</.test(breq) && /<IncludeRealtimeData>true</.test(breq) &&
+    /<DepArrTime>2026-11-30T20:00:00/.test(breq) && /<NumberOfResults>30</.test(breq), 'board: the departures of one stop, live, without the runs\' other stops');
+  const rows = P.parseBoard(xml);
+  ok(rows.length === 2 && rows[0].key === 'j1|2026-11-30' && rows[0].dt === at('20:23:00') && rows[0].de === at('20:24:00') && rows[1].de === null &&
+    rows[0].dest === 'Krenngasse & mehr' && rows[0].mode === 'Straßenbahn', 'board: one row per departure, timetabled and live time');
+  // at 20:21: j2 (20:20, no live time) has left, j3 is cancelled, j4 leaves before j1 (live 20:24)
+  const more = [...rows, { ...rows[1], key: 'j3|2026-11-30', line: '7', dt: at('20:22:00'), cancelled: true }, { ...rows[1], key: 'j4|2026-11-30', line: '7', dt: at('20:22:30') }];
+  const bd = P.toBoard(more, at('20:21:00'), 12);
+  ok(bd.jnyL.length === 2 && bd.jnyL[0].jid === 'trias|j4-2026-11-30' && bd.jnyL[1].jid === 'trias|j1-2026-11-30', 'board: in the order they leave, without what has left or is cancelled');
+  ok(bd.jnyL[0].stbStop.dTimeS === '212230' && bd.jnyL[0].stbStop.dTimeR === undefined && bd.jnyL[1].stbStop.dTimeS === '212300' && bd.jnyL[1].stbStop.dTimeR === '212400',
+    'board: Vienna clock times, a live one only where there is one');
+  ok(C.lineName(bd.common.prodL[bd.jnyL[1].prodX]) === '5' && C.kindOf(bd.common.prodL[bd.jnyL[1].prodX]) === 'tram' && bd.jnyL[1].dirTxt === 'Krenngasse & mehr' &&
+    P.toBoard(more, at('20:21:00'), 1).jnyL.length === 1, 'board: the client reads line, kind and direction; no more rows than asked for');
+  const { triasRef } = box(script, ['triasRef']);
+  ok(triasRef('A=1@O=Graz Jakominiplatz@X=15442083@Y=47067267@U=81@L=460304700@i=A×at:46:3047@') === 'at:46:3047' &&
+    triasRef('A=1@O=Graz Jakominiplatz@l=x (Gleis/Steig E)@X=1@Y=2@U=81@L=460304718@i=A×at:46:3047:0:18@') === 'at:46:3047',
+    'board: the app finds the stop id inside its own (a platform asks for its stop)');
+  ok(triasRef('A=1@O=Graz Hauptbahnhof@X=1@Y=2@U=81@L=460304000@') === 'at:46:3040' && triasRef('A=2@O=Herrengasse 1@X=1@Y=2@') === null && triasRef(null) === null,
+    'board: …or works it out from the number; an address has none');
   const w = P.whereAt(j, at('20:22:30'));
   ok(w.state === 'moving' && w.i === 0 && near(w.frac, 0.5) && w.live, 'trias: halfway between two stops by the live times, not the timetable');
   const dwell = P.whereAt(j, at('20:23:45'));

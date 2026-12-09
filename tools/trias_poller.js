@@ -12,10 +12,17 @@ last and its next stop.
 It writes /api/trias.json in the same shape as /api/vehicles.json (a HAFAS
 JourneyGeoPos answer, with the same drive plan "seg"/"st"/"sp" per vehicle),
 so the client ingests it unchanged. The app reads that file only when its
-test switch is on ("Test: new data source", under the form). For the card of
+test switch is on ("New data source (test)", in the settings). For the card of
 a tapped vehicle it also writes /api/run/<id>.json per vehicle on the road:
 every stop of the run and its route line, shaped like a HAFAS JourneyDetails
 answer.
+
+With the switch on, the app's departure boards come from here as well. They
+cannot be files: any stop may be asked for. So the poller listens on a local
+port (BM_TRIAS_PORT, 9093) and nginx hands /api/dep/ to it; a request for
+/api/dep/<stop id>.json is one StopEventRequest for that stop, answered in the
+shape of a HAFAS StationBoard and kept for 20 s. The stop ids are the
+interface's own ("at:46:3047"); the app finds them inside its HAFAS stop ids.
 
 Once a minute the poller compares its positions with the current feed and
 appends one line to a log, and
@@ -44,6 +51,7 @@ Zero npm dependencies — global fetch + node:fs only (Node >= 18). */
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
+const http = require('node:http');
 
 const TRIAS_URL = process.env.TRIAS_URL || '';
 const OUT = process.env.BM_TRIAS_OUT || '/var/apps/eliashammer/bimradar/api/trias.json';
@@ -64,7 +72,13 @@ const REQ_GAP_S = 4;            // one request every 4 s: 15 a minute, a round o
 const IDLE_GAP_S = 15;          // …and every 15 s while nothing is on the road (night)
 const WRITE_S = 5;              // the file is recomputed from the clock, no request needed
 const RUN_S = 15;               // the per-vehicle files are looked over this often; one is written only when it changed
-const BACK_MIN = 35;            // ask for departures from this long ago: vehicles that already passed the hub
+const API_PORT = process.env.BM_TRIAS_PORT === undefined ? 9093 : +process.env.BM_TRIAS_PORT;   // departure boards on request; 0 = none
+const BOARD_TTL_S = 20;         // one stop is asked for at most this often, however many people look at it
+const BOARD_PER_MIN = 20;       // …and all stops together at most this often: the app cannot multiply the load on the interface
+const BOARD_N = 30;             // departures asked for; the app gets the next BOARD_MAX of them
+const BOARD_MAX = 12;
+const BOARD_BACK_MIN = 10;      // asked from this long ago: a late run is still to come
+const BACK_MIN = 35;           // ask for departures from this long ago: vehicles that already passed the hub
 const ARR_BACK_MIN = 10;        // …and for arrivals from this long ago: a late vehicle is still on its way
 // Minutes an answer should reach ahead, [at least, at most]. Departures: a
 // quarter of an hour. Arrivals: whatever ends here within the hour is on the road now.
@@ -546,6 +560,56 @@ function stopEventRequest(ref, fromMs, n, type = 'departure') {
     // the default is false: timetable only
     '<IncludeRealtimeData>true</IncludeRealtimeData></Params></StopEventRequest>';
 }
+// ---- departure boards, asked for by the app (see serveBoards in main) ----
+/** The stop a board is asked for, from the request path "/api/dep/at:46:3047.json";
+ *  null for anything that is not exactly a stop id (it goes into a request). */
+function boardRef(url) {
+  let p; try { p = decodeURIComponent(String(url).split('?')[0]); } catch (e) { return null; }
+  const m = /^\/api\/dep\/(at:\d{1,3}:\d{1,7})\.json$/.exec(p);
+  return m ? m[1] : null;
+}
+/** Departures only, without the runs' other stops: a board needs none of them, and the answer stays small. */
+function boardRequest(ref, fromMs, n) {
+  return '<StopEventRequest><Location><LocationRef><StopPointRef>' + ref + '</StopPointRef></LocationRef><DepArrTime>' + new Date(fromMs).toISOString() +
+    '</DepArrTime></Location><Params><NumberOfResults>' + n + '</NumberOfResults><StopEventType>departure</StopEventType>' +
+    '<IncludePreviousCalls>false</IncludePreviousCalls><IncludeOnwardCalls>false</IncludeOnwardCalls>' +
+    '<IncludeRealtimeData>true</IncludeRealtimeData></Params></StopEventRequest>';
+}
+/** StopEventResponse -> one row per departure: { key, day, line, mode, dest, dt, de, cancelled } */
+function parseBoard(xml) {
+  const out = [];
+  for (const e of xmlAll(xmlPlain(xml), 'StopEventResult')) {
+    const svc = xmlTag(e, 'Service') || '', jref = xmlTag(svc, 'JourneyRef'), tc = xmlTag(e, 'ThisCall');
+    if (!jref || !tc) continue;
+    const c = parseCall(tc);
+    if (c.dt == null && c.de == null) continue;
+    const day = own(xmlTag(svc, 'OperatingDayRef') || '');
+    out.push({ key: own(jref + '|' + day), day, line: own(xmlText(xmlTag(svc, 'PublishedLineName')) || '?'),
+      mode: own(xmlText(xmlTag(xmlTag(svc, 'Mode') || '', 'Name')) || ''), dest: own(xmlText(xmlTag(svc, 'DestinationText')) || ''),
+      dt: c.dt, de: c.de, cancelled: xmlTag(svc, 'Cancelled') === 'true' });
+  }
+  return out;
+}
+/** Rows -> what the app's departure list reads, shaped like a HAFAS StationBoard
+ *  answer: the next `max` departures in the order they leave. A run that has
+ *  left is dropped (30 s of grace), and so is a cancelled one: the list has no
+ *  way to show it as cancelled, and shown as running it would be wrong. The
+ *  journey id is the feed's, so a row finds its vehicle on the map. */
+function toBoard(rows, now, max) {
+  const prodL = [], prodIx = new Map(), jnyL = [];
+  const when = r => r.de != null ? r.de : r.dt;
+  for (const r of rows.filter(r => !r.cancelled && when(r) >= now - 30000).sort((a, b) => when(a) - when(b)).slice(0, max)) {
+    const pk = r.line + '|' + r.mode;
+    if (!prodIx.has(pk)) {
+      prodIx.set(pk, prodL.length);
+      prodL.push({ name: (r.mode + ' ' + r.line).trim(), nameS: r.line, prodCtx: { line: r.line, catOutL: r.mode } });
+    }
+    const st = { dTimeS: hafasClock(r.dt != null ? r.dt : r.de, r.day) };
+    if (r.de != null) st.dTimeR = hafasClock(r.de, r.day);
+    jnyL.push({ jid: 'trias|' + runId(r.key), prodX: prodIx.get(pk), dirTxt: r.dest, stbStop: st });
+  }
+  return { common: { prodL }, jnyL };
+}
 /** The trip from one stop of a run to another, with the track it takes. The
  *  line filter matters: without it the planner answers with whatever line gets
  *  there first, which need not take the same streets. */
@@ -683,7 +747,39 @@ async function main(once) {
       return row;
     } catch (e) { return null; }
   };
+  // Departure boards for the app, on request: GET /api/dep/<stop id>.json (nginx
+  // hands that path on to this port). The answer for a stop is kept for
+  // BOARD_TTL_S, a second caller waits for the request already under way, and
+  // past BOARD_PER_MIN a minute an older answer (up to 90 s) is given or none.
+  const boards = new Map();      // stop id -> { t, body, wait }
+  let boardTimes = [], boardReqs = 0;
+  const board = ref => {
+    const now = Date.now(), b = boards.get(ref) || {};
+    if (b.body && now - b.t < BOARD_TTL_S * 1000) return Promise.resolve(b.body);
+    if (b.wait) return b.wait;
+    boardTimes = boardTimes.filter(t => now - t < 60000);
+    if (boardTimes.length >= BOARD_PER_MIN) return b.body && now - b.t < 90000 ? Promise.resolve(b.body) : Promise.reject(new Error('busy'));
+    boardTimes.push(now);
+    b.wait = (async () => {
+      try {
+        const xml = await trias(boardRequest(ref, now - BOARD_BACK_MIN * 60000, BOARD_N), 8000);
+        reqs++; boardReqs++; tookMs += Date.now() - now; chars += xml.length;
+        b.t = Date.now();
+        b.body = JSON.stringify({ t: b.t, src: 'trias', res: toBoard(parseBoard(xml), b.t, BOARD_MAX) });
+        return b.body;
+      } finally { b.wait = null; }
+    })();
+    boards.set(ref, b);
+    return b.wait;
+  };
+  const serveBoards = () => http.createServer((req, res) => {
+    const ref = req.method === 'GET' ? boardRef(req.url) : null;
+    const send = (code, body) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(body); };
+    if (!ref) return send(404, '{}');
+    board(ref).then(body => send(200, body), e => send(e.message === 'busy' ? 503 : 502, '{}'));
+  }).on('error', e => console.error('boards: ' + e.message)).listen(API_PORT, '127.0.0.1', () => console.log('boards on 127.0.0.1:' + API_PORT));
   if (!once) {
+    if (API_PORT) serveBoards();
     setInterval(write, WRITE_S * 1000);
     setInterval(writeRuns, RUN_S * 1000);
     // 61 s, not 60: the current feed moves its vehicles on to the next stop in
@@ -695,9 +791,10 @@ async function main(once) {
       const road = onRoad([...journeys.values()], stops, Date.now(), paths);
       console.log('journeys ' + journeys.size + ', on the road ' + road.length + ' (' + road.filter(o => o.p.road).length + ' on a street path)' +
         ', requests ' + reqs + ' (avg ' + (reqs ? Math.round(tookMs / reqs) : 0) + ' ms, ' + (chars / 1e6).toFixed(1) + ' MB), failed ' + fails +
-        ', paths ' + paths.size + ' (' + pathReqs + ' asked for)');
-      reqs = 0; tookMs = 0; chars = 0; fails = 0; pathReqs = 0;
+        ', paths ' + paths.size + ' (' + pathReqs + ' asked for), boards ' + boardReqs);
+      reqs = 0; tookMs = 0; chars = 0; fails = 0; pathReqs = 0; boardReqs = 0;
       sweepRuns();
+      for (const [k, b] of boards) if (!b.wait && !(Date.now() - b.t < 300000)) boards.delete(k);   // also those that never got an answer
       for (const [k, t] of tried) if (t && Date.now() - t > PATH_RETRY_H * 3600000) tried.delete(k);
     }, 600000);
   }
