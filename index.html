@@ -793,7 +793,7 @@
         <div class="setrow">
           <span class="settx">
             <span class="setlab" id="srclab" data-i18="New data source (test)">New data source (test)</span>
-            <span class="setsub" data-i18="The vehicles on the map, the departures, the stops and the stop search. Trip planning stays as it is.">The vehicles on the map, the departures, the stops and the stop search. Trip planning stays as it is.</span>
+            <span class="setsub" data-i18="The vehicles on the map, the departures, the stops, the stop search and the trip planner.">The vehicles on the map, the departures, the stops, the stop search and the trip planner.</span>
           </span>
           <button class="switch" id="srcbtn" type="button" role="switch" aria-checked="false" aria-labelledby="srclab"></button>
         </div>
@@ -892,7 +892,8 @@
       "Light":"Hell",
       "Dark":"Dunkel",
       "New data source (test)":"Neue Datenquelle (Test)",
-      "The vehicles on the map, the departures, the stops and the stop search. Trip planning stays as it is.":"Die Fahrzeuge auf der Karte, die Abfahrten, die Haltestellen und die Haltestellensuche. Die Routenplanung bleibt wie bisher.",
+      "The vehicles on the map, the departures, the stops, the stop search and the trip planner.":"Die Fahrzeuge auf der Karte, die Abfahrten, die Haltestellen, die Haltestellensuche und der Routenplaner.",
+      "too many searches right now, try again in a minute":"gerade zu viele Suchen, bitte in einer Minute noch einmal",
       "Tap Share, then “Add to Home Screen”.":"Auf „Teilen“ tippen, dann „Zum Home-Bildschirm“.",
       "the new data source is not answering":"die neue Datenquelle antwortet nicht",
       "Leave in ":"Los in ",
@@ -5592,6 +5593,43 @@
       const b = e.target.closest('button[data-v]');
       if (b) setTmode(b.dataset.v);
     });
+    // With the test switch on the connections come from the new source too:
+    // the question is posted to our server (/api/trip, see tools/trias_poller.js),
+    // which answers in the shape TripSearch does. An end of the trip is a stop
+    // id or a point; what the user called the point stays here and is written
+    // back into the answer.
+    function tripEndArg(o) {
+      const ref = o.lid ? triasRef(o.lid) : null;
+      if (ref) return ref;
+      const m = o.crd ? [0, o.crd.x, o.crd.y] : /@X=(-?\d+)@Y=(-?\d+)@/.exec(o.lid || '');
+      return m ? [m[2] / 1e6, m[1] / 1e6] : null;
+    }
+    function tripQuestion(from, to, when) {
+      const q = { from: tripEndArg(from), to: tripEndArg(to) };
+      if (!q.from || !q.to) return null;
+      if (when.outDate) {
+        const d = when.outDate, c = when.outTime;
+        q.t = new Date(+d.slice(0, 4), d.slice(4, 6) - 1, +d.slice(6, 8), +c.slice(0, 2), +c.slice(2, 4)).getTime();
+        if (!when.outFrwd) q.arr = true;
+      }
+      return q;
+    }
+    async function tripSearch(from, to, when) {
+      if (feedSrc !== 'trias') return hafas('TripSearch', {
+        depLocL: [locArg(from)], arrLocL: [locArg(to)],
+        getPolyline: true, getPasslist: true, maxChg: 3, numF: 5,
+        ...when
+      });
+      const q = tripQuestion(from, to, when);
+      if (!q) throw new Error('no place');
+      const r = await fetch('./api/trip', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(q),
+        cache: 'no-store', signal: withTimeout(25000) });
+      if (r.status === 503) throw new Error(i18('too many searches right now, try again in a minute'));
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const res = (await r.json()).res;
+      for (const l of (res.common && res.common.locL) || []) if (l.end) l.name = (l.end === 'from' ? from : to).name;
+      return res;
+    }
     async function planTrip() {
       setTripWatch(null);
       if (!trip.from || !trip.to) return showTripErr(i18('Pick a start and a destination from the suggestions.'));
@@ -5600,11 +5638,7 @@
       $('go').disabled = true; $('go').textContent = i18('Searching…');
       clearTripLine();
       try {
-        const res = await hafas('TripSearch', {
-          depLocL: [locArg(trip.from)], arrLocL: [locArg(trip.to)],
-          getPolyline: true, getPasslist: true, maxChg: 3, numF: 5,
-          ...whenArgs()
-        });
+        const res = await tripSearch(trip.from, trip.to, whenArgs());
         trip.opts = res.outConL || [];
         trip.common = res.common || {};
         renderTrips();

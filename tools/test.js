@@ -449,7 +449,7 @@ async function pushTests() {
   const P = box(src, ['RECT', 'VIENNA', 'xmlTag', 'xmlAll', 'xmlText', 'xmlPlain', 'own', 'parseCall', 'parseStopEvents', 'parseStops', 'stopKey',
     'arrOf', 'depOf', 'whereAt', 'bearing', 'metres', 'placeAt', 'inRect', 'onRoad', 'VIENNA_OFF', 'viennaOffset', 'hafasClock', 'drivePlan', 'runId', 'encodePoly', 'runDetails', 'toFeed',
     'normStop', 'normLineName', 'compareFeeds',
-    'AHEAD_DEP', 'AHEAD_ARR', 'nextCount', 'HUBS', 'resolveHubs', 'stopEventRequest', 'learn', 'boardRef', 'boardRequest', 'parseBoard', 'toBoard', 'stopsFile',
+    'AHEAD_DEP', 'AHEAD_ARR', 'nextCount', 'HUBS', 'resolveHubs', 'stopEventRequest', 'learn', 'boardRef', 'boardRequest', 'parseBoard', 'toBoard', 'stopsFile', 'TRIP_N', 'TRIP_MAX', 'TRIP_CHANGES', 'tripEnd', 'tripQuery', 'planRequest', 'parseTrips', 'stopName', 'toTrips',
     'PATH_RETRY_H', 'PATH_OFF_M', 'cumOf', 'mkPath', 'nearestOn', 'slicePath', 'simplify', 'splitLeg', 'pointAt', 'pathJob', 'retrySoon', 'tripRequest', 'parseTripLegs']);
   const C = box(script, ['lineName', 'kindOf', 'hafasMins', 'delayOf']);
   // one tram, three stops: left A at 20:21:30Z (30 s late), due at B 20:23:00Z (live 20:23:30Z), ends at C
@@ -551,6 +551,80 @@ async function pushTests() {
       'Address Herrengasse 3 · 8010 Graz|Shop Schullin · Herrengasse 3, Graz|Café Zeitlos · Herrengasse 3, Graz|Address Herrengasse 3 · 8230 Hartberg|Address Herrengasse · 8010 Graz' &&
       withAddr[0].isAddr && !withAddr[0].isStop && A.photonItems(feats, 'Schullin', true).filter(x => x.isAddr).map(x => x.sub).join('|') === '8230 Hartberg|8010 Graz',
       'place search: with the switch on, streets and house numbers are offered as addresses, each once');
+  }
+  {
+    // trip planning from the new source: the question, the request, and the answer in TripSearch shape
+    const now = Date.parse('2026-12-09T07:40:30Z'), T = s => '2026-12-09T' + s + 'Z';
+    const q = P.tripQuery('{"from":"at:46:3047","to":[47.03970001,15.4634]}', now);
+    ok(q && q.from.ref === 'at:46:3047' && q.to.lat === 47.0397 && q.to.lng === 15.4634 && q.t === Date.parse(T('07:40:00')) && q.arr === false,
+      'trips: a question from a stop to a point, leaving now');
+    ok(P.tripQuery('{"from":"at:46:3047","to":"at:46:982","t":' + (now + 3600000) + ',"arr":true}', now).arr === true &&
+      P.tripQuery('{"from":"at:46:3047</x>","to":"at:46:982"}', now) === null && P.tripQuery('{"from":[47,15],"to":[0,0]}', now) === null &&
+      P.tripQuery('{"from":["47","15"],"to":"at:46:1"}', now) === null && P.tripQuery('{"from":"at:46:1","to":"at:46:2","t":"now"}', now) === null &&
+      P.tripQuery('{"from":"at:46:1"}', now) === null && P.tripQuery('nonsense', now) === null && P.tripQuery('null', now) === null,
+      'trips: anything that is not a stop id or a point near here is refused');
+    const rq = P.planRequest(q), rqa = P.planRequest({ ...q, arr: true });
+    ok(rq.indexOf('<Origin><LocationRef><StopPointRef>at:46:3047</StopPointRef></LocationRef><DepArrTime>2026-12-09T07:40:00.000Z</DepArrTime></Origin>') > 0 &&
+      rq.indexOf('<Destination><LocationRef><GeoPosition><Longitude>15.4634</Longitude><Latitude>47.0397</Latitude></GeoPosition>') > 0 &&
+      rq.indexOf('<IncludeRealtimeData>true<') > 0 && rqa.indexOf('</LocationRef></Origin>') > 0 && /<\/LocationRef><DepArrTime>[^<]+<\/DepArrTime><\/Destination>/.test(rqa),
+      'trips: the request asks from a stop or a point, with the time at the end it belongs to');
+    const tx = (tag, v) => '<trias:' + tag + '>' + v + '</trias:' + tag + '>', name = (tag, v) => tx(tag, tx('Text', v));
+    const track = pts => tx('LegTrack', tx('TrackSection', tx('Projection', pts.map(p => tx('Position', tx('Longitude', p[1]) + tx('Latitude', p[0]))).join(''))));
+    const ride = (o) => tx('TripLeg', tx('TimedLeg',
+      tx('LegBoard', tx('StopPointRef', o.a) + name('StopPointName', o.an) + tx('ServiceDeparture', tx('TimetabledTime', T(o.dt)) + (o.de ? tx('EstimatedTime', T(o.de)) : ''))) +
+      tx('LegAlight', tx('StopPointRef', o.b) + name('StopPointName', o.bn) + tx('ServiceArrival', tx('TimetabledTime', T(o.at)))) +
+      tx('Service', tx('OperatingDayRef', '2026-12-09') + tx('JourneyRef', o.j) + tx('ServiceSection', tx('Mode', tx('PtMode', 'bus') + name('Name', o.mode)) + name('PublishedLineName', o.line)) +
+        (o.cancelled ? tx('Cancelled', 'true') : '') + name('DestinationText', o.dest)) + track(o.pts)));
+    const sp = (ref, n) => tx('StopPointRef', ref) + name('LocationName', n), gp = (lat, lng, n) => tx('GeoPosition', tx('Longitude', lng) + tx('Latitude', lat)) + name('LocationName', n);
+    const walk = (tag, a, b, from, to, dur, mode) => tx('TripLeg', tx(tag, (mode ? tx('InterchangeMode', mode) : '') + tx('LegStart', a) + tx('LegEnd', b) +
+      (from ? tx('TimeWindowStart', T(from)) + tx('TimeWindowEnd', T(to)) : '') + tx('Duration', dur)));
+    const tripX = legs => tx('TripResult', tx('Trip', tx('Duration', 'PT38M') + legs.join('')));
+    const gone = tripX([ride({ a: 'at:46:3047:0:3', an: 'Jakominiplatz', dt: '07:30:00', b: 'at:46:3024:0:2', bn: 'Liebenau Postamt', at: '07:50:00', j: 'stv:64:1', mode: 'Stadtbus', line: '64', dest: 'Puntigam', pts: [[47.067, 15.442], [47.039, 15.46]] })]);
+    const seated = tripX([
+      ride({ a: 'at:46:3047:0:3', an: 'Jakominiplatz', dt: '07:45:00', de: '07:47:00', b: 'at:46:4040:0:1', bn: 'Schulzentrum St.Peter', at: '07:55:00', j: 'stv:64:2', mode: 'Stadtbus', line: '64', dest: 'Schulzentrum St. Peter', pts: [[47.067, 15.442], [47.065, 15.45], [47.06, 15.464]] }),
+      walk('InterchangeLeg', sp('at:46:4040:0:1', 'Graz Schulzentrum St.Peter'), sp('at:46:4040:0:1', 'Graz Schulzentrum St.Peter'), null, null, 'PT2M', 'remainInVehicle'),
+      ride({ a: 'at:46:4040:0:1', an: 'Schulzentrum St.Peter', dt: '07:57:00', b: 'at:46:3024:0:2', bn: 'Liebenau Postamt', at: '08:06:00', j: 'stv:64:3', mode: 'Stadtbus', line: '64', dest: 'Puntigam', pts: [[47.06, 15.464], [47.039, 15.46]] }),
+      walk('ContinuousLeg', sp('at:46:3024:0:2', 'Graz Liebenau Postamt'), gp(47.0397, 15.4634, 'Graz, Ziel'), '08:06:00', '08:11:00', 'PT5M')]);
+    const off = tripX([ride({ a: 'at:46:3047:0:1', an: 'Jakominiplatz', dt: '07:50:00', b: 'at:46:3024:0:2', bn: 'Liebenau Postamt', at: '08:10:00', j: 'stv:74:1', mode: 'Stadtbus', line: '74', dest: 'Thondorf', cancelled: true, pts: [[47.067, 15.442], [47.039, 15.46]] })]);
+    const change = tripX([
+      ride({ a: 'at:46:3047:0:5', an: 'Graz Jakominiplatz', dt: '07:42:00', b: 'at:46:5001:0:1', bn: 'Steyrergasse', at: '07:46:00', j: 'stv:4:1', mode: 'Straßenbahn', line: '4', dest: 'Liebenau', pts: [[47.067, 15.442], [47.061, 15.444]] }),
+      walk('InterchangeLeg', sp('at:46:5001:0:1', 'Graz Steyrergasse'), sp('at:46:5002:0:1', 'Graz Steyrergasse Remise'), null, null, 'PT4M', 'walk'),
+      ride({ a: 'at:46:5002:0:1', an: 'Steyrergasse Remise', dt: '07:52:00', b: 'at:46:9999:0:1', bn: 'Weit Weg Ort', at: '08:20:00', j: 'stv:72:1', mode: 'Stadtbus', line: '72', dest: 'Weit Weg', pts: [[47.061, 15.4441], [47.0, 15.6]] })]);
+    const afoot = tripX([walk('ContinuousLeg', sp('at:46:3047', 'Graz, Jakominiplatz'), gp(47.0397, 15.4634, 'Graz, Ziel'), '07:40:00', '08:30:00', 'PT50M')]);
+    const trips = P.parseTrips(gone + seated + off + change + afoot);
+    ok(trips.length === 4 && trips[1].legs.length === 4 && trips[1].legs[0].ride && trips[1].legs[0].de === Date.parse(T('07:47:00')) && trips[1].legs[0].pts.length === 3 &&
+      !trips[1].legs[1].ride && trips[1].legs[1].secs === 120 && trips[1].legs[1].dt === null && trips[1].legs[1].stay && !trips[3].legs[1].stay && trips[1].legs[3].to.lat === 47.0397 && trips[1].legs[3].at === Date.parse(T('08:11:00')) &&
+      trips[2].legs[0].cancelled && trips[3].legs[0].mode === 'Straßenbahn' && trips[3].legs[0].key === 'stv:4:1|2026-12-09',
+      'trips: rides and walks are read from the answer; a trip all on foot is left out');
+    const stopsT = new Map([['at:46:3047', { name: 'Jakominiplatz', town: 'Graz', lat: 47.06727, lng: 15.44208 }], ['at:46:3024', { name: 'Liebenau Postamt', town: 'Graz', lat: 47.03923, lng: 15.4602 }],
+      ['at:46:4040', { name: 'Schulzentrum St.Peter', town: 'Graz', lat: 47.06024, lng: 15.46388 }], ['at:46:5001', { name: 'Steyrergasse', town: 'Graz', lat: 47.0612, lng: 15.4439 }],
+      ['at:46:5002', { name: 'Remise', town: 'Steyrergasse (Graz)', lat: 47.06107, lng: 15.44406 }]]);
+    const r = JSON.parse(JSON.stringify(P.toTrips(trips, q, stopsT))), L = r.common.locL, c0 = r.outConL[0], c1 = r.outConL[1];
+    ok(r.outConL.length === 2 && c0.dep.dTimeS === '084200' && c1.dep.dTimeS === '084500', 'trips: connections that have left or have a cancelled ride are left out, the rest in the order they leave');
+    ok(c1.secL.length === 2 && c1.chg === 0 && c1.secL[0].type === 'JNY' && c1.secL[0].jny.jid === 'trias|stv-64-2-2026-12-09' && c1.secL[0].jny.dirTxt === 'Puntigam' &&
+      L[c1.secL[0].arr.locX].name === 'Graz Liebenau Postamt' && c1.secL[0].arr.aTimeS === '090600' && C.lineName(r.common.prodL[c1.secL[0].jny.prodX]) === '64' &&
+      P.encodePoly([[47.067, 15.442], [47.065, 15.45], [47.06, 15.464], [47.06, 15.464], [47.039, 15.46]]).indexOf(r.common.polyL[c1.secL[0].jny.polyG.polyXL[0]].crdEncYX.slice(0, 8)) === 0,
+      'trips: a vehicle that runs on under its line number is one ride, with one track');
+    ok(c1.date === '20261209' && c1.dep.dTimeR === '084700' && c1.arr.aTimeS === '091100' && c1.dur === '002400' && c1.secL[1].type === 'WALK' && c1.secL[1].gis.dur === '000500' &&
+      L[c1.dep.locX].name === 'Graz Jakominiplatz' && L[c1.dep.locX].crd.x === 15442080 && L[c1.arr.locX].end === 'to' && L[c1.arr.locX].name === '' &&
+      L[c1.arr.locX].crd.y === 47039700 && L[c1.dep.locX].lid === undefined,
+      'trips: Vienna clock times, live where there is one; the point at the end is the one asked for and has no name here');
+    ok(c0.chg === 1 && c0.secL.map(s => s.type).join() === 'JNY,WALK,JNY' && c0.secL[1].gis.dur === '000400' && c0.secL[1].dep.dTimeS === '084600' && c0.secL[1].arr.aTimeS === '085000' &&
+      L[c0.secL[1].arr.locX].name === 'Steyrergasse Remise' && L[c0.arr.locX].name === 'Weit Weg Ort' && L[c0.arr.locX].crd.x === 15600000 && c0.dep.locX === c1.dep.locX &&
+      C.kindOf(r.common.prodL[c0.secL[0].jny.prodX]) === 'tram' && r.common.polyL.length === 3,
+      'trips: a change on foot between two stops is a walk with its minutes; a stop the list lacks sits where its ride ends');
+    const byArr = t => P.toTrips(trips, { ...q, arr: true, t: Date.parse(T(t)) }, stopsT).outConL.map(c => c.arr.aTimeS).join();
+    ok(byArr('08:10:00') === '085000' && byArr('08:11:00') === '085000,091100', 'trips: asked by arrival, what comes too late is left out');
+    const { tripEndArg, tripQuestion } = box(script, ['triasRef', 'tripEndArg', 'tripQuestion']);
+    const jako = { lid: 'A=1@O=Graz Jakominiplatz@X=15442083@Y=47067267@U=81@L=460304718@i=A×at:46:3047:0:18@', name: 'Graz Jakominiplatz' };
+    ok(tripEndArg(jako) === 'at:46:3047' && tripEndArg({ crd: { x: 15450000, y: 47075500 }, name: 'My location' }).join() === '47.0755,15.45' &&
+      tripEndArg({ lid: 'A=2@O=Herrengasse 3, 8010 Graz@X=15439100@Y=47071200@U=103@', name: 'x' }).join() === '47.0712,15.4391' && tripEndArg({ name: 'x' }) === null,
+      'trips: the app asks with a stop id where it has one, else with the point');
+    const q2 = tripQuestion(jako, { crd: { x: 15463400, y: 47039700 }, name: 'Herrengasse 3' }, { outDate: '20261209', outTime: '084500', outFrwd: false });
+    ok(JSON.stringify(tripQuestion(jako, jako, {})) === '{"from":"at:46:3047","to":"at:46:3047"}' && q2.t === new Date(2026, 11, 9, 8, 45).getTime() && q2.arr === true &&
+      JSON.stringify(q2).indexOf('Herrengasse') < 0 && tripQuestion(jako, jako, { outDate: '20261209', outTime: '084500', outFrwd: true }).arr === undefined &&
+      tripQuestion(jako, { name: 'x' }, {}) === null && P.tripQuery(JSON.stringify(q2), q2.t) !== null,
+      'trips: the question carries places and time, and no name the user typed');
   }
   const w = P.whereAt(j, at('20:22:30'));
   ok(w.state === 'moving' && w.i === 0 && near(w.frac, 0.5) && w.live, 'trias: halfway between two stops by the live times, not the timetable');

@@ -23,6 +23,10 @@ port (BM_TRIAS_PORT, 9093) and nginx hands /api/dep/ to it; a request for
 /api/dep/<stop id>.json is one StopEventRequest for that stop, answered in the
 shape of a HAFAS StationBoard and kept for 20 s. The stop ids are the
 interface's own ("at:46:3047"); the app finds them inside its HAFAS stop ids.
+Trip searches come the same way: the app posts its question to /api/trip, the
+poller asks one TripRequest and answers in the shape of a HAFAS TripSearch,
+with the track of every ride. Both are rationed, so the app cannot multiply
+the load on the interface.
 
 The stops themselves are a file: /api/stops.json, every stop within 40 km of
 Graz with its place, position and whether trams or trains call there. The
@@ -85,6 +89,12 @@ const BOARD_PER_MIN = 20;       // …and all stops together at most this often:
 const BOARD_N = 30;             // departures asked for; the app gets the next BOARD_MAX of them
 const BOARD_MAX = 12;
 const BOARD_BACK_MIN = 10;      // asked from this long ago: a late run is still to come
+const TRIP_PER_MIN = 10;        // trip searches a minute, all users together: each is one request, and a large answer
+const TRIP_TTL_S = 30;          // the same question again within this time gets the same answer
+// connections asked for (the first is often one that has just left), how many the app gets, and changes at most
+const TRIP_N = 6;
+const TRIP_MAX = 5;
+const TRIP_CHANGES = 3;
 const BACK_MIN = 35;           // ask for departures from this long ago: vehicles that already passed the hub
 const ARR_BACK_MIN = 10;        // …and for arrivals from this long ago: a late vehicle is still on its way
 // Minutes an answer should reach ahead, [at least, at most]. Departures: a
@@ -568,7 +578,7 @@ function stopEventRequest(ref, fromMs, n, type = 'departure') {
     // the default is false: timetable only
     '<IncludeRealtimeData>true</IncludeRealtimeData></Params></StopEventRequest>';
 }
-// ---- departure boards, asked for by the app (see serveBoards in main) ----
+// ---- departure boards, asked for by the app (see serveApi in main) ----
 /** The stop a board is asked for, from the request path "/api/dep/at:46:3047.json";
  *  null for anything that is not exactly a stop id (it goes into a request). */
 function boardRef(url) {
@@ -642,6 +652,148 @@ function parseTripLegs(xml) {
     if (refs.every(Boolean) && pts.length >= 2) out.push({ refs, pts });
   }
   return out;
+}
+// ---- trip planning, asked for by the app (see serveApi in main) ----
+/** One end of a trip as the app sends it: a stop id ("at:46:3047") or [lat, lng].
+ *  null for anything else: it goes into a request. */
+function tripEnd(v) {
+  if (typeof v === 'string') return /^at:\d{1,3}:\d{1,7}$/.test(v) ? { ref: v } : null;
+  if (!Array.isArray(v) || v.length !== 2 || typeof v[0] !== 'number' || typeof v[1] !== 'number') return null;
+  const lat = Math.round(v[0] * 1e5) / 1e5, lng = Math.round(v[1] * 1e5) / 1e5;
+  return lat > 45 && lat < 50 && lng > 9 && lng < 18 ? { lat, lng } : null;
+}
+/** The app's question, checked: { from, to, t: epoch ms to the minute, arr: t is
+ *  when to arrive }. The body is JSON: {"from": …, "to": …, "t": …, "arr": true},
+ *  t and arr optional (leave now). No text of the app's reaches the interface. */
+function tripQuery(text, now) {
+  let q; try { q = JSON.parse(text); } catch (e) { return null; }
+  if (!q || typeof q !== 'object') return null;
+  const from = tripEnd(q.from), to = tripEnd(q.to), t = q.t == null ? now : q.t;
+  if (!from || !to || typeof t !== 'number' || !(Math.abs(t - now) < 370 * 86400000)) return null;
+  return { from, to, t: Math.floor(t / 60000) * 60000, arr: q.arr === true };
+}
+function planRequest(q) {
+  const end = (e, name) => '<LocationRef>' + (e.ref ? '<StopPointRef>' + e.ref + '</StopPointRef>'
+    : '<GeoPosition><Longitude>' + e.lng + '</Longitude><Latitude>' + e.lat + '</Latitude></GeoPosition><LocationName><Text>' + name + '</Text></LocationName>') + '</LocationRef>';
+  const when = '<DepArrTime>' + new Date(q.t).toISOString() + '</DepArrTime>';
+  return '<TripRequest><Origin>' + end(q.from, 'Start') + (q.arr ? '' : when) + '</Origin><Destination>' + end(q.to, 'Ziel') + (q.arr ? when : '') + '</Destination><Params>' +
+    '<NumberOfResults>' + TRIP_N + '</NumberOfResults><InterchangeLimit>' + TRIP_CHANGES + '</InterchangeLimit><IncludeTrackSections>true</IncludeTrackSections>' +
+    '<IncludeLegProjection>true</IncludeLegProjection><IncludeIntermediateStops>false</IncludeIntermediateStops><IncludeRealtimeData>true</IncludeRealtimeData></Params></TripRequest>';
+}
+/** TripResponse -> trips: { legs: [ride or walk] }. A ride: { ride: true, from, to
+ *  ({ ref, name }), dt/de (leaves: timetable/live), at/ae (arrives), key, day,
+ *  line, mode, dest, cancelled, pts (its track) }. A walk, also the one between
+ *  two platforms: { ride: false, from, to ({ ref, name, lat, lng }), dt, at, secs,
+ *  stay: no walk at all, the vehicle runs on }. */
+function parseTrips(xml) {
+  const ms = s => { const v = s ? Date.parse(s) : NaN; return isNaN(v) ? null : v; };
+  const span = s => { const m = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(s || ''); return m ? (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0) : null; };
+  const place = s => {
+    const g = xmlTag(s, 'GeoPosition');
+    return { ref: own(xmlTag(s, 'StopPointRef') || ''), name: own(xmlText(xmlTag(s, 'StopPointName') || xmlTag(s, 'LocationName')) || ''),
+      lat: g ? +xmlTag(g, 'Latitude') : null, lng: g ? +xmlTag(g, 'Longitude') : null };
+  };
+  const out = [];
+  for (const t of xmlAll(xmlPlain(xml), 'TripResult')) {
+    const legs = [];
+    for (const l of xmlAll(t, 'TripLeg')) {
+      const tl = xmlTag(l, 'TimedLeg');
+      if (tl) {
+        const b = parseCall(xmlTag(tl, 'LegBoard') || ''), a = parseCall(xmlTag(tl, 'LegAlight') || ''), svc = xmlTag(tl, 'Service') || '';
+        const day = own(xmlTag(svc, 'OperatingDayRef') || ''), pts = [];
+        for (const p of xmlAll(tl, 'Position')) { const lat = +xmlTag(p, 'Latitude'), lng = +xmlTag(p, 'Longitude'); if (lat && lng) pts.push([lat, lng]); }
+        legs.push({ ride: true, from: { ref: b.ref, name: b.name }, to: { ref: a.ref, name: a.name }, dt: b.dt, de: b.de, at: a.at, ae: a.ae,
+          key: own((xmlTag(svc, 'JourneyRef') || '') + '|' + day), day, line: own(xmlText(xmlTag(svc, 'PublishedLineName')) || '?'),
+          mode: own(xmlText(xmlTag(xmlTag(svc, 'Mode') || '', 'Name')) || ''), dest: own(xmlText(xmlTag(svc, 'DestinationText')) || ''),
+          cancelled: xmlTag(svc, 'Cancelled') === 'true', pts });
+        continue;
+      }
+      const wl = xmlTag(l, 'ContinuousLeg') || xmlTag(l, 'InterchangeLeg');
+      if (wl) legs.push({ ride: false, from: place(xmlTag(wl, 'LegStart') || ''), to: place(xmlTag(wl, 'LegEnd') || ''),
+        dt: ms(xmlTag(wl, 'TimeWindowStart')), at: ms(xmlTag(wl, 'TimeWindowEnd')), secs: span(xmlTag(wl, 'Duration')),
+        stay: xmlTag(wl, 'InterchangeMode') === 'remainInVehicle' });
+    }
+    if (legs.some(l => l.ride)) out.push({ legs });      // a trip all on foot is the app's own "just walk" card
+  }
+  return out;
+}
+/** A stop's name as the app shows it: the place in front, once ("Graz Jakominiplatz") */
+function stopName(s) {
+  const t = (s.town || '').replace(/\s*\(.*$/, '');
+  return !t || s.name === t || s.name.indexOf(t + ' ') === 0 ? s.name : t + ' ' + s.name;
+}
+/** Trips -> what the app's trip planner reads, shaped like a HAFAS TripSearch
+ *  answer: the next TRIP_MAX connections in the order they leave. Left out: a
+ *  connection that has already left (or, asked by arrival, comes too late), one
+ *  with a cancelled ride, and the "walk" from one platform of a stop to another
+ *  (so a change at one stop is a change, no more).
+ *  An end that is a point, not a stop, has no name here ("end" says which end
+ *  it is; the app knows what the user called it). The journey ids are the
+ *  feed's, so the app finds the vehicle to board on its map. */
+function toTrips(trips, q, stops) {
+  const two = n => (n < 10 ? '0' : '') + n, hms = s => two(Math.floor(s / 3600)) + two(Math.floor(s / 60) % 60) + two(Math.floor(s % 60));
+  const dep = l => l.de != null ? l.de : l.dt, arr = l => l.ae != null ? l.ae : l.at;
+  const picked = [];
+  for (const t of trips) {
+    if (t.legs.some(l => l.ride && l.cancelled)) continue;
+    const L = [];
+    let stay = false;
+    for (const l of t.legs) {
+      // A vehicle that runs on under its line number comes as two rides with
+      // "remain in the vehicle" between them: that is one ride.
+      const p = L[L.length - 1], seated = stay && l.ride && p && p.ride && p.line === l.line && p.mode === l.mode;
+      stay = !l.ride && l.stay;
+      if (!l.ride && (l.stay || (l.from.ref && l.to.ref && stopKey(l.from.ref) === stopKey(l.to.ref)))) continue;
+      if (seated) L[L.length - 1] = { ...p, to: l.to, at: l.at, ae: l.ae, dest: l.dest, pts: p.pts.concat(l.pts) };
+      else L.push({ ...l });
+    }
+    // a walk without its own times takes them from the rides around it
+    L.forEach((l, i) => {
+      if (l.ride) return;
+      if (l.dt == null) l.dt = i ? arr(L[i - 1]) : l.at != null && l.secs != null ? l.at - l.secs * 1000 : null;
+      if (l.at == null) l.at = l.dt != null && l.secs != null ? l.dt + l.secs * 1000 : i < L.length - 1 ? dep(L[i + 1]) : null;
+      if (l.secs == null && l.dt != null && l.at != null) l.secs = Math.round((l.at - l.dt) / 1000);
+    });
+    if (!L.length || L.some(l => l.dt == null || l.at == null)) continue;
+    const start = dep(L[0]), end = arr(L[L.length - 1]);
+    if (q.arr ? end > q.t + 59000 : start < q.t) continue;
+    picked.push({ L, start, end });
+  }
+  const locL = [], locIx = new Map(), prodL = [], prodIx = new Map(), polyL = [];
+  // end: 'from' / 'to' for the two ends of the trip; pt: where the ride's track
+  // starts or stops, for a stop the list does not have
+  const loc = (p, end, pt) => {
+    const e = end && !p.ref ? q[end] : null, ref = p.ref || (e && e.ref) || '', s = ref ? stops.get(stopKey(ref)) : null;
+    const point = !ref && e ? end : null, k = ref ? stopKey(ref) : point || p.lat + ',' + p.lng;
+    if (locIx.has(k)) return locIx.get(k);
+    const at = s || (point ? e : p.lat ? p : pt ? { lat: pt[0], lng: pt[1] } : { lat: 0, lng: 0 });
+    const l = { name: s ? stopName(s) : point ? '' : p.name, crd: { x: Math.round(at.lng * 1e6), y: Math.round(at.lat * 1e6) } };
+    if (point) l.end = point;
+    locIx.set(k, locL.length); locL.push(l);
+    return locL.length - 1;
+  };
+  const outConL = picked.sort((a, b) => a.start - b.start).slice(0, TRIP_MAX).map(({ L, start, end }) => {
+    const day = new Date(L[0].dt + viennaOffset(L[0].dt)).toISOString().slice(0, 10);
+    const secL = L.map((l, i) => {
+      const sec = { type: l.ride ? 'JNY' : 'WALK',
+        dep: { locX: loc(l.from, i === 0 ? 'from' : null, l.pts && l.pts[0]), dTimeS: hafasClock(l.dt, day) },
+        arr: { locX: loc(l.to, i === L.length - 1 ? 'to' : null, l.pts && l.pts[l.pts.length - 1]), aTimeS: hafasClock(l.at, day) } };
+      if (!l.ride) { sec.gis = { dur: hms(l.secs || 0) }; return sec; }
+      if (l.de != null) sec.dep.dTimeR = hafasClock(l.de, day);
+      if (l.ae != null) sec.arr.aTimeR = hafasClock(l.ae, day);
+      const pk = l.line + '|' + l.mode;
+      if (!prodIx.has(pk)) {
+        prodIx.set(pk, prodL.length);
+        prodL.push({ name: (l.mode + ' ' + l.line).trim(), nameS: l.line, prodCtx: { line: l.line, catOutL: l.mode } });
+      }
+      sec.jny = { jid: 'trias|' + runId(l.key), prodX: prodIx.get(pk), dirTxt: l.dest };
+      if (l.pts.length >= 2) { sec.jny.polyG = { polyXL: [polyL.length] }; polyL.push({ crdEncYX: encodePoly(simplify(l.pts, 2)) }); }
+      return sec;
+    });
+    return { date: day.replace(/-/g, ''), dur: hms(Math.max(0, (end - start) / 1000)), chg: L.filter(l => l.ride).length - 1,
+      dep: { ...secL[0].dep }, arr: { ...secL[secL.length - 1].arr }, secL };
+  });
+  return { common: { locL, prodL, polyL }, outConL };
 }
 /** Take a journey from an answer into the table. An arrivals answer has the
  *  run only up to its hub: it must not shorten a run already known further,
@@ -790,14 +942,54 @@ async function main(once) {
     boards.set(ref, b);
     return b.wait;
   };
-  const serveBoards = () => http.createServer((req, res) => {
-    const ref = req.method === 'GET' ? boardRef(req.url) : null;
+  // Trip searches for the app: POST /api/trip with the question as JSON (see
+  // tripQuery; a POST, so nobody's start and destination end up in a log).
+  // One request to the interface each, and a large answer, so they are
+  // counted too: TRIP_PER_MIN a minute for everybody together, and the same
+  // question within TRIP_TTL_S is answered from memory.
+  const plans = new Map();       // the question -> { t, body, wait }
+  let planTimes = [], planReqs = 0;
+  const plan = q => {
+    const now = Date.now(), key = JSON.stringify(q), p = plans.get(key) || {};
+    if (p.body && now - p.t < TRIP_TTL_S * 1000) return Promise.resolve(p.body);
+    if (p.wait) return p.wait;
+    planTimes = planTimes.filter(t => now - t < 60000);
+    if (planTimes.length >= TRIP_PER_MIN) return Promise.reject(new Error('busy'));
+    planTimes.push(now);
+    if (plans.size > 20) for (const [k, o] of plans) if (!o.wait && !(now - o.t < TRIP_TTL_S * 1000)) plans.delete(k);
+    p.wait = (async () => {
+      try {
+        const xml = await trias(planRequest(q), 20000);
+        reqs++; planReqs++; tookMs += Date.now() - now; chars += xml.length;
+        p.t = Date.now();
+        p.body = JSON.stringify({ t: p.t, src: 'trias', res: toTrips(parseTrips(xml), q, stops) });
+        return p.body;
+      } finally { p.wait = null; }
+    })();
+    plans.set(key, p);
+    return p.wait;
+  };
+  const serveApi = () => http.createServer((req, res) => {
     const send = (code, body) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(body); };
+    const fail = e => send(e.message === 'busy' ? 503 : 502, '{}');
+    if (req.method === 'POST' && req.url.split('?')[0] === '/api/trip') {
+      let text = '', over = false;
+      req.setEncoding('utf8');
+      req.on('data', d => { if (text.length + d.length > 600) over = true; else text += d; });
+      req.on('error', () => {});
+      req.on('end', () => {
+        const q = over ? null : tripQuery(text, Date.now());
+        if (!q) return send(400, '{}');
+        plan(q).then(body => send(200, body), fail);
+      });
+      return;
+    }
+    const ref = req.method === 'GET' ? boardRef(req.url) : null;
     if (!ref) return send(404, '{}');
-    board(ref).then(body => send(200, body), e => send(e.message === 'busy' ? 503 : 502, '{}'));
-  }).on('error', e => console.error('boards: ' + e.message)).listen(API_PORT, '127.0.0.1', () => console.log('boards on 127.0.0.1:' + API_PORT));
+    board(ref).then(body => send(200, body), fail);
+  }).on('error', e => console.error('api: ' + e.message)).listen(API_PORT, '127.0.0.1', () => console.log('boards and trips on 127.0.0.1:' + API_PORT));
   if (!once) {
-    if (API_PORT) serveBoards();
+    if (API_PORT) serveApi();
     setInterval(write, WRITE_S * 1000);
     setInterval(writeRuns, RUN_S * 1000);
     // 61 s, not 60: the current feed moves its vehicles on to the next stop in
@@ -809,10 +1001,11 @@ async function main(once) {
       const road = onRoad([...journeys.values()], stops, Date.now(), paths);
       console.log('journeys ' + journeys.size + ', on the road ' + road.length + ' (' + road.filter(o => o.p.road).length + ' on a street path)' +
         ', requests ' + reqs + ' (avg ' + (reqs ? Math.round(tookMs / reqs) : 0) + ' ms, ' + (chars / 1e6).toFixed(1) + ' MB), failed ' + fails +
-        ', paths ' + paths.size + ' (' + pathReqs + ' asked for), boards ' + boardReqs);
-      reqs = 0; tookMs = 0; chars = 0; fails = 0; pathReqs = 0; boardReqs = 0;
+        ', paths ' + paths.size + ' (' + pathReqs + ' asked for), boards ' + boardReqs + ', trips ' + planReqs);
+      reqs = 0; tookMs = 0; chars = 0; fails = 0; pathReqs = 0; boardReqs = 0; planReqs = 0;
       sweepRuns();
       for (const [k, b] of boards) if (!b.wait && !(Date.now() - b.t < 300000)) boards.delete(k);   // also those that never got an answer
+      for (const [k, p] of plans) if (!p.wait && !(Date.now() - p.t < 60000)) plans.delete(k);
       for (const [k, t] of tried) if (t && Date.now() - t > PATH_RETRY_H * 3600000) tried.delete(k);
     }, 600000);
   }

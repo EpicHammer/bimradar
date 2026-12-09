@@ -21,9 +21,10 @@ to querying HAFAS directly when the `/api/vehicles.json` feed isn't there).
 - `tools/trias_poller.js` — a trial feed from the official TRIAS interface; it
   runs beside the feed proxy and logs a comparison. The app reads its feed only
   with the test switch on ("New data source (test)", in the settings). With
-  the switch on it also answers the app's departure boards: it listens on
-  `127.0.0.1:9093`, and the web server has to hand `/api/dep/` to that port
-  (nginx: `location /api/dep/ { proxy_pass http://127.0.0.1:9093; }`, placed
+  the switch on it also answers the app's departure boards and trip searches:
+  it listens on `127.0.0.1:9093`, and the web server has to hand `/api/dep/`
+  and `/api/trip` to that port (nginx: `location /api/dep/ { proxy_pass
+  http://127.0.0.1:9093; }` and the same for `location = /api/trip`, placed
   before the static `location /api/`). It also writes the stop list the app
   looks stops up in and searches (`/api/stops.json`). Its access URL is not in the repo and
   must never be committed (`TRIAS_URL` in the environment).
