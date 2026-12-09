@@ -26,7 +26,9 @@ interface's own ("at:46:3047"); the app finds them inside its HAFAS stop ids.
 Trip searches come the same way: the app posts its question to /api/trip, the
 poller asks one TripRequest and answers in the shape of a HAFAS TripSearch,
 with the track of every ride. Both are rationed, so the app cannot multiply
-the load on the interface.
+the load on the interface. The reminder service (push_server.js) asks here
+too, for a watched run's live departure: /watch/<stop id>.json?t=<when>, a
+path only this machine can reach.
 
 The stops themselves are a file: /api/stops.json, every stop within 40 km of
 Graz with its place, position and whether trams or trains call there. The
@@ -94,6 +96,13 @@ const BOARD_PER_MIN = 20;       // …and all stops together at most this often:
 const BOARD_N = 50;
 const BOARD_MAX = 12;
 const BOARD_BACK_MIN = 5;
+// The reminder service (push_server.js) asks for the departures of a stop
+// around the time a watched run is due there, at most this often altogether,
+// from this long before that time, and this many: enough to reach the run at
+// the busiest stop (about four departures a minute).
+const WATCH_PER_MIN = 10;
+const WATCH_BACK_MIN = 2;
+const WATCH_N = 40;
 const TRIP_PER_MIN = 10;        // trip searches a minute, all users together: each is one request, and a large answer
 const TRIP_TTL_S = 30;          // the same question again within this time gets the same answer
 // connections asked for (the first is often one that has just left), how many the app gets, and changes at most
@@ -591,6 +600,13 @@ function boardRef(url) {
   const m = /^\/api\/dep\/(at:\d{1,3}:\d{1,7})\.json$/.exec(p);
   return m ? m[1] : null;
 }
+/** What the reminder service asks, from the path "/watch/at:46:3047.json?t=<epoch ms>":
+ *  the stop and the minute a run is due there; null for anything else. nginx
+ *  does not hand this path on, so it can only be asked from this machine. */
+function watchAsk(url, now) {
+  const m = /^\/watch\/(at:\d{1,3}:\d{1,7})\.json\?t=(\d{12,14})$/.exec(String(url)), t = m ? +m[2] : NaN;
+  return m && Math.abs(t - now) < 24 * 3600000 ? { ref: m[1], t: Math.floor(t / 60000) * 60000 } : null;
+}
 /** Departures only, without the runs' other stops: a board needs none of them, and the answer stays small. */
 function boardRequest(ref, fromMs, n) {
   return '<StopEventRequest><Location><LocationRef><StopPointRef>' + ref + '</StopPointRef></LocationRef><DepArrTime>' + new Date(fromMs).toISOString() +
@@ -733,7 +749,8 @@ function stopName(s) {
  *  with a cancelled ride, and the "walk" from one platform of a stop to another
  *  (so a change at one stop is a change, no more).
  *  An end that is a point, not a stop, has no name here ("end" says which end
- *  it is; the app knows what the user called it). The journey ids are the
+ *  it is; the app knows what the user called it), a stop its id ("ref": a
+ *  reminder is set for a run at a stop). The journey ids are the
  *  feed's, so the app finds the vehicle to board on its map. */
 function toTrips(trips, q, stops) {
   const two = n => (n < 10 ? '0' : '') + n, hms = s => two(Math.floor(s / 3600)) + two(Math.floor(s / 60) % 60) + two(Math.floor(s % 60));
@@ -774,6 +791,7 @@ function toTrips(trips, q, stops) {
     const at = s || (point ? e : p.lat ? p : pt ? { lat: pt[0], lng: pt[1] } : { lat: 0, lng: 0 });
     const l = { name: s ? stopName(s) : point ? '' : p.name, crd: { x: Math.round(at.lng * 1e6), y: Math.round(at.lat * 1e6) } };
     if (point) l.end = point;
+    else if (ref) l.ref = stopKey(ref);
     locIx.set(k, locL.length); locL.push(l);
     return locL.length - 1;
   };
@@ -974,6 +992,32 @@ async function main(once) {
     plans.set(key, p);
     return p.wait;
   };
+  // Departures around a given time for the reminder service: GET
+  // /watch/<stop id>.json?t=<epoch ms>, the same shape as a board but with
+  // every run of those minutes, also the ones that have left. Counted on its
+  // own (WATCH_PER_MIN), so reminders cannot use up the boards' share.
+  const arounds = new Map();     // 'stop id|minute' -> { t, body, wait }
+  let aroundTimes = [], aroundReqs = 0;
+  const around = a => {
+    const now = Date.now(), key = a.ref + '|' + a.t, o = arounds.get(key) || {};
+    if (o.body && now - o.t < BOARD_TTL_S * 1000) return Promise.resolve(o.body);
+    if (o.wait) return o.wait;
+    aroundTimes = aroundTimes.filter(t => now - t < 60000);
+    if (aroundTimes.length >= WATCH_PER_MIN) return Promise.reject(new Error('busy'));
+    aroundTimes.push(now);
+    if (arounds.size > 50) for (const [k, x] of arounds) if (!x.wait && !(now - x.t < BOARD_TTL_S * 1000)) arounds.delete(k);
+    o.wait = (async () => {
+      try {
+        const xml = await trias(boardRequest(a.ref, a.t - WATCH_BACK_MIN * 60000, WATCH_N), 8000);
+        reqs++; aroundReqs++; tookMs += Date.now() - now; chars += xml.length;
+        o.t = Date.now();
+        o.body = JSON.stringify({ t: o.t, src: 'trias', res: toBoard(parseBoard(xml), 0, WATCH_N) });
+        return o.body;
+      } finally { o.wait = null; }
+    })();
+    arounds.set(key, o);
+    return o.wait;
+  };
   const serveApi = () => http.createServer((req, res) => {
     const send = (code, body) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(body); };
     const fail = e => send(e.message === 'busy' ? 503 : 502, '{}');
@@ -989,6 +1033,8 @@ async function main(once) {
       });
       return;
     }
+    const ask = req.method === 'GET' ? watchAsk(req.url, Date.now()) : null;
+    if (ask) return void around(ask).then(body => send(200, body), fail);
     const ref = req.method === 'GET' ? boardRef(req.url) : null;
     if (!ref) return send(404, '{}');
     board(ref).then(body => send(200, body), fail);
@@ -1006,11 +1052,12 @@ async function main(once) {
       const road = onRoad([...journeys.values()], stops, Date.now(), paths);
       console.log('journeys ' + journeys.size + ', on the road ' + road.length + ' (' + road.filter(o => o.p.road).length + ' on a street path)' +
         ', requests ' + reqs + ' (avg ' + (reqs ? Math.round(tookMs / reqs) : 0) + ' ms, ' + (chars / 1e6).toFixed(1) + ' MB), failed ' + fails +
-        ', paths ' + paths.size + ' (' + pathReqs + ' asked for), boards ' + boardReqs + ', trips ' + planReqs);
-      reqs = 0; tookMs = 0; chars = 0; fails = 0; pathReqs = 0; boardReqs = 0; planReqs = 0;
+        ', paths ' + paths.size + ' (' + pathReqs + ' asked for), boards ' + boardReqs + ', trips ' + planReqs + ', reminders ' + aroundReqs);
+      reqs = 0; tookMs = 0; chars = 0; fails = 0; pathReqs = 0; boardReqs = 0; planReqs = 0; aroundReqs = 0;
       sweepRuns();
       for (const [k, b] of boards) if (!b.wait && !(Date.now() - b.t < 300000)) boards.delete(k);   // also those that never got an answer
       for (const [k, p] of plans) if (!p.wait && !(Date.now() - p.t < 60000)) plans.delete(k);
+      for (const [k, o] of arounds) if (!o.wait && !(Date.now() - o.t < 60000)) arounds.delete(k);
       for (const [k, t] of tried) if (t && Date.now() - t > PATH_RETRY_H * 3600000) tried.delete(k);
     }, 600000);
   }
