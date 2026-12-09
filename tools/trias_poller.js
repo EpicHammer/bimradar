@@ -86,9 +86,14 @@ const RUN_S = 15;               // the per-vehicle files are looked over this of
 const API_PORT = process.env.BM_TRIAS_PORT === undefined ? 9093 : +process.env.BM_TRIAS_PORT;   // departure boards on request; 0 = none
 const BOARD_TTL_S = 20;         // one stop is asked for at most this often, however many people look at it
 const BOARD_PER_MIN = 20;       // …and all stops together at most this often: the app cannot multiply the load on the interface
-const BOARD_N = 30;             // departures asked for; the app gets the next BOARD_MAX of them
+// Departures are asked for from BOARD_BACK_MIN ago (a late run is still to
+// come) and the app gets the next BOARD_MAX that have not left. The busiest
+// stop has about four departures a minute in rush hour, so the number asked
+// for has to reach past the minutes asked back: 30 from ten minutes ago were
+// all gone by the time they arrived.
+const BOARD_N = 50;
 const BOARD_MAX = 12;
-const BOARD_BACK_MIN = 10;      // asked from this long ago: a late run is still to come
+const BOARD_BACK_MIN = 5;
 const TRIP_PER_MIN = 10;        // trip searches a minute, all users together: each is one request, and a large answer
 const TRIP_TTL_S = 30;          // the same question again within this time gets the same answer
 // connections asked for (the first is often one that has just left), how many the app gets, and changes at most

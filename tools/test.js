@@ -449,7 +449,7 @@ async function pushTests() {
   const P = box(src, ['RECT', 'VIENNA', 'xmlTag', 'xmlAll', 'xmlText', 'xmlPlain', 'own', 'parseCall', 'parseStopEvents', 'parseStops', 'stopKey',
     'arrOf', 'depOf', 'whereAt', 'bearing', 'metres', 'placeAt', 'inRect', 'onRoad', 'VIENNA_OFF', 'viennaOffset', 'hafasClock', 'drivePlan', 'runId', 'encodePoly', 'runDetails', 'toFeed',
     'normStop', 'normLineName', 'compareFeeds',
-    'AHEAD_DEP', 'AHEAD_ARR', 'nextCount', 'HUBS', 'resolveHubs', 'stopEventRequest', 'learn', 'boardRef', 'boardRequest', 'parseBoard', 'toBoard', 'stopsFile', 'TRIP_N', 'TRIP_MAX', 'TRIP_CHANGES', 'tripEnd', 'tripQuery', 'planRequest', 'parseTrips', 'stopName', 'toTrips',
+    'AHEAD_DEP', 'AHEAD_ARR', 'nextCount', 'HUBS', 'resolveHubs', 'stopEventRequest', 'learn', 'BOARD_N', 'BOARD_MAX', 'BOARD_BACK_MIN', 'boardRef', 'boardRequest', 'parseBoard', 'toBoard', 'stopsFile', 'TRIP_N', 'TRIP_MAX', 'TRIP_CHANGES', 'tripEnd', 'tripQuery', 'planRequest', 'parseTrips', 'stopName', 'toTrips',
     'PATH_RETRY_H', 'PATH_OFF_M', 'cumOf', 'mkPath', 'nearestOn', 'slicePath', 'simplify', 'splitLeg', 'pointAt', 'pathJob', 'retrySoon', 'tripRequest', 'parseTripLegs']);
   const C = box(script, ['lineName', 'kindOf', 'hafasMins', 'delayOf']);
   // one tram, three stops: left A at 20:21:30Z (30 s late), due at B 20:23:00Z (live 20:23:30Z), ends at C
@@ -496,6 +496,7 @@ async function pushTests() {
     'board: Vienna clock times, a live one only where there is one');
   ok(C.lineName(bd.common.prodL[bd.jnyL[1].prodX]) === '5' && C.kindOf(bd.common.prodL[bd.jnyL[1].prodX]) === 'tram' && bd.jnyL[1].dirTxt === 'Krenngasse & mehr' &&
     P.toBoard(more, at('20:21:00'), 1).jnyL.length === 1, 'board: the client reads line, kind and direction; no more rows than asked for');
+  ok(P.BOARD_N >= 4 * P.BOARD_BACK_MIN + 2 * P.BOARD_MAX, 'board: at four departures a minute the request still reaches the ones to come');
   const { triasRef } = box(script, ['triasRef']);
   ok(triasRef('A=1@O=Graz Jakominiplatz@X=15442083@Y=47067267@U=81@L=460304700@i=A×at:46:3047@') === 'at:46:3047' &&
     triasRef('A=1@O=Graz Jakominiplatz@l=x (Gleis/Steig E)@X=1@Y=2@U=81@L=460304718@i=A×at:46:3047:0:18@') === 'at:46:3047',
