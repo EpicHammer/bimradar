@@ -24,6 +24,12 @@ port (BM_TRIAS_PORT, 9093) and nginx hands /api/dep/ to it; a request for
 shape of a HAFAS StationBoard and kept for 20 s. The stop ids are the
 interface's own ("at:46:3047"); the app finds them inside its HAFAS stop ids.
 
+The stops themselves are a file: /api/stops.json, every stop within 40 km of
+Graz with its place, position and whether trams or trains call there. The
+poller loads that list once a day anyway (to place vehicles) and writes it
+out; with the switch on the app draws its stop badges from it and searches
+it, without asking anyone per pan or per key.
+
 Once a minute the poller compares its positions with the current feed and
 appends one line to a log, and
 
@@ -59,6 +65,7 @@ const FEED = process.env.BM_OUT || '/var/apps/eliashammer/bimradar/api/vehicles.
 const LOG = process.env.BM_TRIAS_LOG || '/var/apps/_trias/compare.jsonl';
 const PATHS = process.env.BM_TRIAS_PATHS || '/var/apps/_trias/paths.json';
 const RUNS = process.env.BM_TRIAS_RUNS || path.join(path.dirname(OUT), 'run');
+const STOPS_OUT = process.env.BM_TRIAS_STOPS || path.join(path.dirname(OUT), 'stops.json');
 // Street paths. While a run on the road has a stretch without one, every
 // PATH_EVERY-th request asks for it instead of a hub; a run whose path could
 // not be had is asked again after PATH_RETRY_H hours. A stop further than
@@ -86,7 +93,7 @@ const AHEAD_DEP = [8, 25];
 const AHEAD_ARR = [45, 70];
 const STALE_S = 150;            // no answer for this long: stop writing, the file's "t" then shows it
 const EVICT_MIN = 45;           // forget a journey no hub has reported for this long (it stays until it ends)
-const STOPS_RADIUS_M = 30000;   // well past RECT: a vehicle leaving the box is placed towards a stop outside it
+const STOPS_RADIUS_M = 40000;   // well past RECT: a vehicle leaving the box is placed towards a stop outside it; also how far the app's stop search reaches
 const STOPS_REFRESH_H = 24;
 // Stops that between them see every line in the box, as [name, what to ask].
 // 'd' asks for departures: every run through the stop, both directions. A run
@@ -160,12 +167,13 @@ function parseStopEvents(xml) {
   }
   return out;
 }
-/** LocationInformationResponse -> Map(stop id -> { name, town, lat, lng }) */
+/** LocationInformationResponse -> Map(stop id -> { name, town, lat, lng, tram, rail }) */
 function parseStops(xml) {
   const m = new Map();
   for (const l of xmlAll(xmlPlain(xml), 'LocationResult')) {
     const ref = xmlTag(l, 'StopPointRef'), lat = +xmlTag(l, 'Latitude'), lng = +xmlTag(l, 'Longitude');
-    if (ref && lat && lng) m.set(own(stopKey(ref)), { name: own(xmlText(xmlTag(l, 'StopPointName')) || ''), town: own(xmlText(xmlTag(l, 'LocationName')) || ''), lat, lng });
+    if (ref && lat && lng) m.set(own(stopKey(ref)), { name: own(xmlText(xmlTag(l, 'StopPointName')) || ''), town: own(xmlText(xmlTag(l, 'LocationName')) || ''), lat, lng,
+      tram: l.indexOf('<PtMode>tram</PtMode>') >= 0, rail: l.indexOf('<PtMode>rail</PtMode>') >= 0 });
   }
   return m;
 }
@@ -658,7 +666,17 @@ async function loadStops() {
   const lon = (RECT.minLon + RECT.maxLon) / 2, lat = (RECT.minLat + RECT.maxLat) / 2;
   return parseStops(await trias('<LocationInformationRequest><InitialInput><GeoRestriction><Circle><Center><Longitude>' + lon + '</Longitude><Latitude>' + lat +
     '</Latitude></Center><Radius>' + STOPS_RADIUS_M + '</Radius></Circle></GeoRestriction></InitialInput>' +
-    '<Restrictions><Type>stop</Type><NumberOfResults>8000</NumberOfResults></Restrictions></LocationInformationRequest>', 40000));
+    '<Restrictions><Type>stop</Type><NumberOfResults>8000</NumberOfResults><IncludePtModes>true</IncludePtModes></Restrictions></LocationInformationRequest>', 40000));
+}
+/** The stop list as the app reads it (/api/stops.json): one row per stop,
+ *  [id, name, town, lat, lng, kinds] with kinds 1 = trams stop here, 2 = trains.
+ *  The app looks stops up in it (map, nearby, search) while its test switch is
+ *  on, so none of that costs the interface a request. Sorted, so the file only
+ *  changes when the stops do. */
+function stopsFile(stops) {
+  const r5 = x => Math.round(x * 1e5) / 1e5;
+  return [...stops].sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)
+    .map(([ref, s]) => [ref, s.name, s.town, r5(s.lat), r5(s.lng), (s.tram ? 1 : 0) | (s.rail ? 2 : 0)]);
 }
 /** HUBS -> the round of requests: one entry per stop and kind of question. */
 function resolveHubs(stops) {
@@ -805,7 +823,10 @@ async function main(once) {
     if (!stops.size || t0 - stopsAt > STOPS_REFRESH_H * 3600000) {
       try {
         const s = await loadStops(), h = resolveHubs(s);
-        if (s.size && h.length) { stops = s; hubs = h; stopsAt = Date.now(); console.log('stops ' + s.size + ', hubs ' + h.length + ', paths ' + paths.size); }
+        if (s.size && h.length) {
+          stops = s; hubs = h; stopsAt = Date.now(); console.log('stops ' + s.size + ', hubs ' + h.length + ', paths ' + paths.size);
+          try { writeAtomic(STOPS_OUT, JSON.stringify({ t: stopsAt, stops: stopsFile(s) })); } catch (e) { console.error('cannot write ' + STOPS_OUT + ': ' + e.message); }
+        }
       } catch (e) { console.error('stops failed: ' + e.message); }
       if (!stops.size) { if (once) process.exit(1); await sleep(30000); continue; }
     }

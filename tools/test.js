@@ -449,7 +449,7 @@ async function pushTests() {
   const P = box(src, ['RECT', 'VIENNA', 'xmlTag', 'xmlAll', 'xmlText', 'xmlPlain', 'own', 'parseCall', 'parseStopEvents', 'parseStops', 'stopKey',
     'arrOf', 'depOf', 'whereAt', 'bearing', 'metres', 'placeAt', 'inRect', 'onRoad', 'VIENNA_OFF', 'viennaOffset', 'hafasClock', 'drivePlan', 'runId', 'encodePoly', 'runDetails', 'toFeed',
     'normStop', 'normLineName', 'compareFeeds',
-    'AHEAD_DEP', 'AHEAD_ARR', 'nextCount', 'HUBS', 'resolveHubs', 'stopEventRequest', 'learn', 'boardRef', 'boardRequest', 'parseBoard', 'toBoard',
+    'AHEAD_DEP', 'AHEAD_ARR', 'nextCount', 'HUBS', 'resolveHubs', 'stopEventRequest', 'learn', 'boardRef', 'boardRequest', 'parseBoard', 'toBoard', 'stopsFile',
     'PATH_RETRY_H', 'PATH_OFF_M', 'cumOf', 'mkPath', 'nearestOn', 'slicePath', 'simplify', 'splitLeg', 'pointAt', 'pathJob', 'retrySoon', 'tripRequest', 'parseTripLegs']);
   const C = box(script, ['lineName', 'kindOf', 'hafasMins', 'delayOf']);
   // one tram, three stops: left A at 20:21:30Z (30 s late), due at B 20:23:00Z (live 20:23:30Z), ends at C
@@ -502,6 +502,56 @@ async function pushTests() {
     'board: the app finds the stop id inside its own (a platform asks for its stop)');
   ok(triasRef('A=1@O=Graz Hauptbahnhof@X=1@Y=2@U=81@L=460304000@') === 'at:46:3040' && triasRef('A=2@O=Herrengasse 1@X=1@Y=2@') === null && triasRef(null) === null,
     'board: …or works it out from the number; an address has none');
+  {
+    // the stop list the poller publishes, and what the app makes of it with the switch on
+    const loc = (ref, name, town, lon, lat, modes) => '<trias:LocationResult><trias:Location><trias:StopPoint><trias:StopPointRef>' + ref + '</trias:StopPointRef>' +
+      '<trias:StopPointName><trias:Text>' + name + '</trias:Text></trias:StopPointName></trias:StopPoint><trias:LocationName><trias:Text>' + town + '</trias:Text></trias:LocationName>' +
+      '<trias:GeoPosition><trias:Longitude>' + lon + '</trias:Longitude><trias:Latitude>' + lat + '</trias:Latitude></trias:GeoPosition></trias:Location><trias:Complete>true</trias:Complete>' +
+      modes.map(m => '<trias:Mode><trias:PtMode>' + m + '</trias:PtMode></trias:Mode>').join('') + '</trias:LocationResult>';
+    const parsed = P.parseStops(loc('at:46:3047', 'Jakominiplatz', 'Graz', '15.442081', '47.067274', ['tram', 'bus']) +
+      loc('at:46:3040', 'Hauptbahnhof', 'Graz', '15.41693', '47.07274', ['rail', 'tram', 'bus']) + loc('at:46:1000', 'Schwarzweg', 'Steinberg (Vasoldsberg)', '15.54073', '47.04663', ['bus']));
+    ok(parsed.get('at:46:3047').tram && !parsed.get('at:46:3047').rail && parsed.get('at:46:3040').rail && !parsed.get('at:46:1000').tram, 'stops: the list says where trams and trains stop');
+    const rows = JSON.parse(JSON.stringify(P.stopsFile(parsed)));
+    ok(rows.length === 3 && rows.map(r => r[0]).join() === 'at:46:1000,at:46:3040,at:46:3047' &&
+      JSON.stringify(rows[2]) === '["at:46:3047","Jakominiplatz","Graz",47.06727,15.44208,1]' && rows[1][5] === 3 && rows[0][5] === 0,
+      'stops: the published file has one short row per stop, in a fixed order');
+    const A = box(script, ['GRAZ', 'kmFromGraz', 'metresBetween', 'searchWords', 'stopWords', 'stopFullName', 'triasLid', 'triasStops', 'nearStops', 'matchStops',
+      'triasRef', 'POI_LABEL', 'poiKind', 'STREET', 'photonItems'], 'const i18 = s => s;');
+    ok(A.stopFullName('Jakominiplatz', 'Graz') === 'Graz Jakominiplatz' && A.stopFullName('Schwarzweg', 'Steinberg (Vasoldsberg)') === 'Steinberg Schwarzweg' &&
+      A.stopFullName('Altreiteregg', 'Altreiteregg') === 'Altreiteregg' && A.stopFullName('Großsulzer Straße', 'Großsulz') === 'Großsulz Großsulzer Straße' &&
+      A.stopFullName('Weiz Bahnhof', 'Weiz') === 'Weiz Bahnhof', 'stops: place and name read as one, the place never twice');
+    const lid = A.triasLid('at:46:3047', 'Graz Jakominiplatz', 47.06727, 15.44208);
+    ok(lid === 'A=1@O=Graz Jakominiplatz@X=15442080@Y=47067270@U=81@L=460304700@i=A\u00d7at:46:3047@' && A.triasRef(lid) === 'at:46:3047' &&
+      /@L=460000100@/.test(A.triasLid('at:46:1', 'Voitsberg Josefskirche', 47.05, 15.14)) && A.triasLid('at:46:3047:0:15', 'x', 1, 2) === null && A.triasLid('de:1:2', 'x', 1, 2) === null,
+      'stops: each gets the id the trip search and the departure board know it by');
+    const list = A.triasStops(rows.concat([['at:46:3046', 'Hauptplatz', 'Graz', 47.07093, 15.43823, 1], ['at:46:812', 'Hauptplatz', 'Weiz', 47.21791, 15.6238, 0],
+      ['at:46:5000', 'Bahnhofstraße', 'Lieboch', 46.9742, 15.3373, 0], ['at:46:6000', 'Mühlgasse', 'Gleisdorf', 47.105, 15.708, 0], ['nonsense', 'x', 'y', 47, 15, 0],
+      ['at:46:7000', 'Zentrum', 'Premstätten (Stmk)', 46.964, 15.403, 0]]));
+    ok(list.length === 8 && list[7].name === 'Premstätten Zentrum' && list[7].sub === '' && list[2].name === 'Graz Jakominiplatz' && list[2].tram && list[0].sub === 'Steinberg (Vasoldsberg)' && list[2].sub === '' &&
+      A.triasRef(list[1].lid) === 'at:46:3040', 'stops: the app reads the file, and leaves out what it cannot name');
+    const nearL = A.nearStops(list, 47.0700, 15.4400, 700, 12);
+    ok(nearL.map(l => l.name).join('|') === 'Graz Hauptplatz|Graz Jakominiplatz' && nearL[0].type === 'S' && nearL[0].pCls === 16 && nearL[0].globalIdL[0].id === 'at:46:3046' &&
+      nearL[1].crd.x === 15442080 && nearL[1].crd.y === 47067270 && A.nearStops(list, 47.07, 15.44, 700, 1).length === 1 && A.nearStops(list, 47.07, 15.44, 100, 5).length === 0,
+      'stops: the nearest ones first, within the distance asked, in the shape the app already reads');
+    const found = q => A.matchStops(list, q, 30).map(x => x.name).join('|');
+    ok(found('jako') === 'Graz Jakominiplatz' && found('Graz Jakominiplatz') === 'Graz Jakominiplatz' && found('hauptpl') === 'Graz Hauptplatz|Weiz Hauptplatz' &&
+      found('weiz haupt') === 'Weiz Hauptplatz' && found('xyz') === '' && found(' ') === '', 'stop search: every word typed is in the name, nearest to Graz first');
+    ok(found('bahnhof') === 'Graz Hauptbahnhof|Lieboch Bahnhofstraße' && found('muhlgasse') === 'Gleisdorf Mühlgasse' && found('Bahnhofstrasse') === 'Lieboch Bahnhofstraße' &&
+      A.matchStops(list, 'graz', 1).length === 1 && found('vasoldsberg schwarz') === 'Steinberg Schwarzweg' && found('stmk') === '', 'stop search: a word inside a name counts too; umlauts and ß may be typed plain; a village is found by its municipality');
+    const ft = (p, lon, lat) => ({ properties: p, geometry: { coordinates: [lon, lat] } });
+    const feats = [ft({ osm_key: 'shop', osm_value: 'jewelry', name: 'Schullin', street: 'Herrengasse', housenumber: '3', postcode: '8010', city: 'Graz' }, 15.4395, 47.0707),
+      ft({ osm_key: 'amenity', osm_value: 'cafe', name: 'Zeitlos', street: 'Herrengasse', housenumber: '3', postcode: '8010', city: 'Graz' }, 15.4395, 47.0707),
+      ft({ osm_key: 'building', osm_value: 'yes', street: 'Herrengasse', housenumber: '3', postcode: '8230', city: 'Hartberg' }, 15.97, 47.28),
+      ft({ osm_key: 'highway', osm_value: 'pedestrian', name: 'Herrengasse', postcode: '8010', city: 'Graz' }, 15.4393, 47.0700),
+      ft({ osm_key: 'highway', osm_value: 'footway', name: 'Murpromenade', city: 'Graz' }, 15.43, 47.07)];
+    const plain = A.photonItems(feats, 'Herrengasse 3', false), withAddr = A.photonItems(feats, 'Herrengasse 3', true);
+    ok(plain.map(x => x.name).join('|') === 'Schullin|Zeitlos' && plain[0].sub === 'Herrengasse 3, Graz' && plain[1].kind === 'Café',
+      'place search: as before with the switch off (named places only, no roads)');
+    ok(withAddr.map(x => x.kind + ' ' + x.name + ' · ' + x.sub).join('|') ===
+      'Address Herrengasse 3 · 8010 Graz|Shop Schullin · Herrengasse 3, Graz|Café Zeitlos · Herrengasse 3, Graz|Address Herrengasse 3 · 8230 Hartberg|Address Herrengasse · 8010 Graz' &&
+      withAddr[0].isAddr && !withAddr[0].isStop && A.photonItems(feats, 'Schullin', true).filter(x => x.isAddr).map(x => x.sub).join('|') === '8230 Hartberg|8010 Graz',
+      'place search: with the switch on, streets and house numbers are offered as addresses, each once');
+  }
   const w = P.whereAt(j, at('20:22:30'));
   ok(w.state === 'moving' && w.i === 0 && near(w.frac, 0.5) && w.live, 'trias: halfway between two stops by the live times, not the timetable');
   const dwell = P.whereAt(j, at('20:23:45'));

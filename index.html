@@ -793,7 +793,7 @@
         <div class="setrow">
           <span class="settx">
             <span class="setlab" id="srclab" data-i18="New data source (test)">New data source (test)</span>
-            <span class="setsub" data-i18="The vehicles on the map and the departures. Search and trip planning stay as they are.">The vehicles on the map and the departures. Search and trip planning stay as they are.</span>
+            <span class="setsub" data-i18="The vehicles on the map, the departures, the stops and the stop search. Trip planning stays as it is.">The vehicles on the map, the departures, the stops and the stop search. Trip planning stays as it is.</span>
           </span>
           <button class="switch" id="srcbtn" type="button" role="switch" aria-checked="false" aria-labelledby="srclab"></button>
         </div>
@@ -892,7 +892,7 @@
       "Light":"Hell",
       "Dark":"Dunkel",
       "New data source (test)":"Neue Datenquelle (Test)",
-      "The vehicles on the map and the departures. Search and trip planning stay as they are.":"Die Fahrzeuge auf der Karte und die Abfahrten. Suche und Routenplanung bleiben wie bisher.",
+      "The vehicles on the map, the departures, the stops and the stop search. Trip planning stays as it is.":"Die Fahrzeuge auf der Karte, die Abfahrten, die Haltestellen und die Haltestellensuche. Die Routenplanung bleibt wie bisher.",
       "Tap Share, then “Add to Home Screen”.":"Auf „Teilen“ tippen, dann „Zum Home-Bildschirm“.",
       "the new data source is not answering":"die neue Datenquelle antwortet nicht",
       "Leave in ":"Los in ",
@@ -3563,10 +3563,7 @@
       if (key === lastStopKey) return;      // viewport barely moved — keep what we have
       stopsBusy = true;
       try {
-        const res = await hafas('LocGeoPos', {
-          ring: { cCrd: { x: Math.round(c.lng * 1e6), y: Math.round(c.lat * 1e6) }, maxDist: radius, minDist: 0 },
-          getStops: true, getPOIs: false, maxLoc: 400
-        });
+        const res = await stopsNear(c.lat, c.lng, radius, 400);
         lastStopKey = key;
         const seen = new Set();
         const all = res.locL || [];
@@ -4414,6 +4411,86 @@
       } catch (e) {}
       return hafas('StationBoard', { type: 'DEP', stbLoc: { lid }, maxJny });
     }
+    // Stops with the test switch on: our server publishes every stop within
+    // SEARCH_RADIUS_KM of Graz as one file (/api/stops.json, rewritten daily
+    // by tools/trias_poller.js). It is fetched once, and the stop badges, the
+    // nearest stops and the stop search are all answered from it here, with
+    // no request per pan or per key.
+    // The source names a stop by place and name apart ("Graz" + "Jakominiplatz");
+    // the app shows them as one, the way it always has ("Graz Jakominiplatz").
+    function stopFullName(name, town) {
+      const t = (town || '').replace(/\s*\(.*$/, '');
+      return !t || name === t || name.indexOf(t + ' ') === 0 ? name : t + ' ' + name;
+    }
+    // Each stop gets an id in the shape the rest of the app knows (trip search,
+    // favourites, departure boards): the number is the stop's own, written the
+    // long way (at:46:3047 -> 460304700).
+    function triasLid(ref, name, lat, lng) {
+      const m = /^at:(\d\d):(\d{1,5})$/.exec(ref);
+      return m ? 'A=1@O=' + name + '@X=' + Math.round(lng * 1e6) + '@Y=' + Math.round(lat * 1e6) +
+        '@U=81@L=' + m[1] + m[2].padStart(5, '0') + '00@i=A\u00d7' + ref + '@' : null;
+    }
+    // the file's rows -> stops. A village is given with its municipality,
+    // "Pachern (Hart bei Graz)": that is shown beside the name and can be
+    // searched for; a bare "(Stmk)" says nothing. w is what the search compares.
+    function triasStops(rows) {
+      const out = [];
+      for (const r of rows || []) {
+        const name = stopFullName(r[1], r[2]), lid = triasLid(r[0], name, r[3], r[4]);
+        if (!lid || !isFinite(r[3]) || !isFinite(r[4])) continue;
+        const of = (/\(([^)]*)\)/.exec(r[2]) || [])[1] || '', sub = of && of !== 'Stmk' ? r[2] : '';
+        out.push({ ref: r[0], name, sub, lat: r[3], lng: r[4], tram: !!(r[5] & 1), lid,
+          w: stopWords('. ' + name + (sub ? ' ' + of : '')) });
+      }
+      return out;
+    }
+    function loadTriasStops() {
+      if (!loadTriasStops.p) {
+        loadTriasStops.p = fetch('./api/stops.json', { signal: withTimeout(12000) })
+          .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+          .then(d => { const l = triasStops(d.stops); if (!l.length) throw new Error('no stops'); return l; });
+        loadTriasStops.p.catch(() => { loadTriasStops.p = null; });   // ask again next time
+      }
+      return loadTriasStops.p;
+    }
+    // the stops within maxDist metres, nearest first, in the shape LocGeoPos answers in
+    function nearStops(list, lat, lng, maxDist, maxLoc) {
+      const dLat = maxDist / 111000, dLng = dLat / Math.cos(lat * Math.PI / 180), hits = [];
+      for (const s of list) {
+        if (Math.abs(s.lat - lat) > dLat || Math.abs(s.lng - lng) > dLng) continue;
+        const d = metresBetween({ lat, lng }, s);
+        if (d <= maxDist) hits.push({ s, d });
+      }
+      return hits.sort((a, b) => a.d - b.d).slice(0, maxLoc).map(h => ({
+        type: 'S', name: h.s.name, lid: h.s.lid, pCls: h.s.tram ? 16 : 0,
+        crd: { x: Math.round(h.s.lng * 1e6), y: Math.round(h.s.lat * 1e6) }, globalIdL: [{ id: h.s.ref }]
+      }));
+    }
+    async function stopsNear(lat, lng, maxDist, maxLoc) {
+      if (feedSrc === 'trias') return { locL: nearStops(await loadTriasStops(), lat, lng, maxDist, maxLoc) };
+      return hafas('LocGeoPos', {
+        ring: { cCrd: { x: Math.round(lng * 1e6), y: Math.round(lat * 1e6) }, maxDist, minDist: 0 },
+        getStops: true, getPOIs: false, maxLoc
+      });
+    }
+    // Stop search: every typed word has to be in the name, anywhere ("bahnhof"
+    // finds Hauptbahnhof). The nearest to Graz come first, which is also how
+    // the list is ordered in the end. Umlauts may be typed plain.
+    const stopWords = s => searchWords(s).replace(/ä/g, 'a').replace(/ö/g, 'o').replace(/ü/g, 'u');
+    function matchStops(list, q, max) {
+      const words = stopWords(q).split(' ').filter(Boolean);
+      if (!words.length) return [];
+      const hits = [];
+      for (const s of list) if (words.every(w => s.w.indexOf(w) >= 0)) hits.push({ s, d: kmFromGraz(s.lat, s.lng) });
+      return hits.sort((a, b) => a.d - b.d).slice(0, max).map(h => h.s);
+    }
+    async function searchTrias(q) {
+      try {
+        return matchStops(await loadTriasStops(), q, 30).map(s => ({
+          name: s.name, sub: s.sub, kind: i18('Stop'), isStop: true, isAddr: false, lid: s.lid, lat: s.lat, lon: s.lng
+        }));
+      } catch (e) { return []; }
+    }
     // line view: one line's route + vehicles stay bright, everything else dims
     let lineFocus = null;
     // The focused line is remembered across visits ("my Bim"), and a link
@@ -4671,10 +4748,7 @@
       // REAL walking time (OSM foot router) — route the transit trip there,
       // and carry the final walk separately (rendered + drawn by us).
       try {
-        const res = await hafas('LocGeoPos', {
-          ring: { cCrd: { x: Math.round(dest.lng * 1e6), y: Math.round(dest.lat * 1e6) }, maxDist: 600, minDist: 0 },
-          getStops: true, getPOIs: false, maxLoc: 8
-        });
+        const res = await stopsNear(dest.lat, dest.lng, 600, 8);
         const cands = [], seenK = new Set();
         for (const l of (res.locL || [])) {
           if (l.type !== 'S' || !l.crd || !l.lid) continue;
@@ -4736,10 +4810,7 @@
     // nearest stop + its next departures: how you actually GET to the building
     async function fillGetThere(slot, lat, lng) {
       try {
-        const res = await hafas('LocGeoPos', {
-          ring: { cCrd: { x: Math.round(lng * 1e6), y: Math.round(lat * 1e6) }, maxDist: 450, minDist: 0 },
-          getStops: true, getPOIs: false, maxLoc: 1
-        });
+        const res = await stopsNear(lat, lng, 450, 1);
         const near = (res.locL || []).find(l => l.type === 'S' && l.crd);
         if (!near) return;
         const nlat = near.crd.y / 1e6, nlng = near.crd.x / 1e6;
@@ -4827,10 +4898,7 @@
       }
       NEAR.busy = true;
       try {
-        const res = await hafas('LocGeoPos', {
-          ring: { cCrd: { x: Math.round(pos.lng * 1e6), y: Math.round(pos.lat * 1e6) }, maxDist: 700, minDist: 0 },
-          getStops: true, getPOIs: false, maxLoc: 12
-        });
+        const res = await stopsNear(pos.lat, pos.lng, 700, 12);
         // one entry per station, not per platform (same grouping as the map badges)
         const groups = new Map();
         for (const l of (res.locL || [])) {
@@ -5158,7 +5226,7 @@
     }
 
     // =====================================================================
-    // Trip planning: LocMatch for search, TripSearch for connections
+    // Trip planning: LocMatch (or our own stop list) for search, TripSearch for connections
     // =====================================================================
     const trip = { from: null, to: null, opts: [], sel: -1 };
     const mkEl = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
@@ -5229,9 +5297,7 @@
       const crd = { x: Math.round(latLng.lng * 1e6), y: Math.round(latLng.lat * 1e6) };
       let name = i18('Map point');
       try {
-        const res = await hafas('LocGeoPos', {
-          ring: { cCrd: crd, maxDist: 350, minDist: 0 }, getStops: true, getPOIs: false, maxLoc: 1
-        });
+        const res = await stopsNear(latLng.lat, latLng.lng, 350, 1);
         const near = (res.locL || []).find(l => l.type === 'S');
         if (near) name = i18('Near ') + shortStop(near.name);
       } catch (e) {}
@@ -5296,7 +5362,34 @@
         }));
       } catch (e) { return []; }
     }
-    async function searchPhoton(q) {
+    // With the test switch on nothing else knows addresses, so streets and
+    // house numbers are taken from here too: "Herrengasse 3" is offered as the
+    // address itself, beside the shops that sit at it.
+    const STREET = /^(residential|living_street|pedestrian|primary|secondary|tertiary|unclassified)$/;
+    function photonItems(features, q, addr) {
+      const out = [], seen = new Set(), num = /\d/.test(q || '');
+      for (const f of features || []) {
+        const p = f.properties, g = f.geometry;
+        if (!p || !g || !g.coordinates) continue;
+        const lat = g.coordinates[1], lon = g.coordinates[0];
+        const town = p.city || p.district || '';
+        const street = p.osm_key === 'highway';
+        if (addr) {
+          const a = street ? (STREET.test(p.osm_value) ? p.name : '')
+            : (p.street && p.housenumber && (num || !p.name)) ? p.street + ' ' + p.housenumber : '';
+          const k = a + '|' + town;
+          if (a && !seen.has(k)) {
+            seen.add(k);
+            out.push({ name: a, sub: [p.postcode, town].filter(Boolean).join(' '), kind: i18('Address'), isStop: false, isAddr: true, lat, lon });
+          }
+        }
+        if (!p.name || street) continue;                       // roads/footways aren't places
+        const bits = [p.street, p.housenumber].filter(Boolean).join(' ');
+        out.push({ name: p.name, sub: [bits, town].filter(Boolean).join(', '), kind: poiKind(p.osm_key, p.osm_value), isStop: false, lat, lon });
+      }
+      return out;
+    }
+    async function searchPhoton(q, addr) {
       try {
         const url = 'https://photon.komoot.io/api?q=' + encodeURIComponent(q) +
           '&lat=' + GRAZ.lat + '&lon=' + GRAZ.lng + '&limit=15&lang=de';
@@ -5305,21 +5398,7 @@
         const r = await fetch(url, { signal: withTimeout(8000) });
         if (!r.ok) return [];
         const d = await r.json();
-        return (d.features || [])
-          .filter(f => f.properties && f.properties.name && f.geometry)
-          .filter(f => f.properties.osm_key !== 'highway')   // roads/footways aren't destinations
-          .map(f => {
-            const p = f.properties, c = f.geometry.coordinates;
-            const bits = [p.street, p.housenumber].filter(Boolean).join(' ');
-            const kind = poiKind(p.osm_key, p.osm_value);
-            return {
-              name: p.name,
-              sub: [bits, p.city || p.district].filter(Boolean).join(', '),
-              kind: kind,
-              isStop: false,
-              lat: c[1], lon: c[0]
-            };
-          });
+        return photonItems(d.features, q, addr);
       } catch (e) { return []; }
     }
 
@@ -5390,16 +5469,17 @@
         const list = mergeSugg(a || [], b || [], q);
         if (list.length || (a !== null && b !== null)) renderSuggestions(which, list, box);
       };
-      searchHafas(q).then(r => {
+      const own = feedSrc === 'trias';      // the stop list we hold: nothing to ask twice
+      (own ? searchTrias(q) : searchHafas(q)).then(r => {
         a = r; draw();
-        if (!wantsCityRetry(q, r)) return;
+        if (own || !wantsCityRetry(q, r)) return;
         // (only once the typing has paused: one extra request per query, not per key)
         setTimeout(() => {
           if (seq !== suggSeq[which]) return;
           searchHafas('Graz ' + q).then(r2 => { a = a.concat(cityHits(q, r2)); draw(); });
         }, 200);
       });
-      searchPhoton(q).then(r => { b = r; draw(); });
+      searchPhoton(q, own).then(r => { b = r; draw(); });
     }
     function renderSuggestions(which, near, box) {
       suggState[which] = near;
@@ -6102,10 +6182,7 @@
           meDot(ll);
           if (map) map.easeTo({ center: [ll.lng, ll.lat], zoom: Math.max(map.getZoom(), 15.8), duration: REDUCED ? 0 : 700 });
           try {
-            const res = await hafas('LocGeoPos', {
-              ring: { cCrd: { x: Math.round(ll.lng * 1e6), y: Math.round(ll.lat * 1e6) }, maxDist: 600, minDist: 0 },
-              getStops: true, getPOIs: false, maxLoc: 1
-            });
+            const res = await stopsNear(ll.lat, ll.lng, 600, 1);
             const near = (res.locL || []).find(l => l.type === 'S' && l.crd);
             if (near) openStopData({ lid: near.lid, name: shortStop(near.name),
               lat: near.crd.y / 1e6, lng: near.crd.x / 1e6 });
@@ -6255,6 +6332,8 @@
       // departures shown or remembered are the other source's
       favDep.t = 0; favDep.txt = ''; NEAR.t = 0;
       updatePeek(); refreshNearby(true);
+      // ...and so are the stop badges
+      clearStops(); lastStopKey = ''; loadStops();
     });
     // the connection went or came back: say so at once, and ask again the moment it is back
     window.addEventListener('offline', () => { updateLive(); updatePeekText(); if (MOBILE_MQ.matches) toast(i18('No internet connection')); });
