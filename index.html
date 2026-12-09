@@ -3918,7 +3918,8 @@
       clk.className = 'clk'; clk.textContent = hafasTime(t) || '';
       row.append(tm, ln, dir, clk);
       // (no reminder for a departure from the test source: the reminder service looks journeys up in HAFAS)
-      if (stop && stop.lid && j.jid && String(j.jid).indexOf('trias|') !== 0) row.appendChild(bellBtn({ lid: stop.lid, jid: j.jid, line: lineName(prod), dir: j.dirTxt || '', stop: stop.name, lead: 3 }));
+      // sched: when it is due by the timetable (the reminder service looks the run up around that time)
+      if (stop && stop.lid && j.jid) row.appendChild(bellBtn({ lid: stop.lid, jid: j.jid, line: lineName(prod), dir: j.dirTxt || '', stop: stop.name, lead: 3, sched: st.dTimeS || st.dTimeR }));
       if (j.jid) {                                   // the row = this journey, like tapping the Bim
         row.classList.add('tap'); row.setAttribute('role', 'button'); row.title = i18('Show this journey');
         row.addEventListener('click', () => showJourney(j, prod));
@@ -4565,7 +4566,9 @@
       }
       const loc = locL[s.dep.locX] || {};
       tripWatch = { jid: s.jny.jid, line: lineName(prod), kind: kindOf(prod), dir: s.jny.dirTxt || '',
-        stop: shortStop(loc.name), lid: loc.lid || null, sched: s.dep.dTimeS, rt: s.dep.dTimeR || s.dep.dTimeS, walk };
+        stop: shortStop(loc.name), sched: s.dep.dTimeS, rt: s.dep.dTimeR || s.dep.dTimeS, walk,
+        // a stop from the new source comes with its id there, not with one of ours
+        lid: loc.lid || (loc.ref && loc.crd ? triasLid(loc.ref, loc.name, loc.crd.y / 1e6, loc.crd.x / 1e6) : null) };
       renderTripBar();
       tripTimer = setInterval(renderTripBar, 10000);
     }
@@ -4589,7 +4592,7 @@
         (w.walk ? ' \u00b7 ' + w.walk + i18('\u2032 walk') : '') + ' \u00b7 ' + (v ? i18('on the map') : i18('not on the map yet'));
       tx.append(b, sub);
       bar.append(ln, tx);
-      if (w.lid) bar.appendChild(bellBtn({ lid: w.lid, jid: w.jid, line: w.line, dir: w.dir, stop: w.stop, lead: Math.min(30, w.walk + 3) }));
+      if (w.lid) bar.appendChild(bellBtn({ lid: w.lid, jid: w.jid, line: w.line, dir: w.dir, stop: w.stop, lead: Math.min(30, w.walk + 3), sched: w.sched }));
       bar.hidden = false;
       updatePeekText();
     }

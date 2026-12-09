@@ -7,6 +7,11 @@ stop, lead}}; this service then watches that stop's departure board and, when
 the journey's REALTIME departure is <= lead minutes away, sends ONE push and
 forgets the watch. Watches also expire on their own (departure passed / 6 h).
 
+A watch set while the app runs on the new source (its test switch) names a
+journey of that source. Its departures are asked of the trial poller on this
+machine (tools/trias_poller.js), not of HAFAS, and only now and then: see
+nextLook.
+
 Pushes carry NO payload — that skips the whole aes128gcm encryption dance.
 The message text is written to <api>/pushmsg/<sha256(endpoint)>.json and the
 service worker fetches it when the empty push arrives. Auth is plain VAPID
@@ -30,6 +35,8 @@ const HAFAS_URL = 'https://verkehrsauskunft.verbundlinie.at/hamm/gate';
 const PUSH_HOSTS = [/(^|\.)googleapis\.com$/, /(^|\.)push\.apple\.com$/, /(^|\.)mozilla\.com$/,
                     /(^|\.)notify\.windows\.com$/, /(^|\.)push\.services\.mozilla\.com$/];
 const MAX_WATCHES = 500, MAX_PER_SUB = 5, CHECK_S = 20, MAX_STOPS = 60, NEW_PER_MIN = 20;
+// the trial poller's local port (tools/trias_poller.js): departures for watches set from the new source
+const TRIAS_API = 'http://127.0.0.1:' + (process.env.BM_TRIAS_PORT || 9093);
 
 const log = m => console.log(new Date().toISOString(), m);
 const b64u = buf => Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -85,6 +92,21 @@ async function board(lid, jids) {
   } catch (e) {}
   return gate('StationBoard', { type: 'DEP', stbLoc: { lid }, maxJny: 40 });
 }
+// A watch set while the app runs on the new source: its journey id is that
+// source's ('trias|…'), and so is the stop id inside the app's stop id
+// ("…@L=460304700@i=A×at:46:3047@", or worked out from the number).
+const isNew = w => String(w.jid).indexOf('trias|') === 0;
+function refOf(lid) {
+  const m = /@i=A.(at:\d{1,3}:\d{1,7})/.exec(lid);
+  if (m) return m[1];
+  const n = /(?:^|@)L=(\d{2})(\d{5})\d{2}@/.exec(lid);
+  return n ? 'at:' + n[1] + ':' + (+n[2]) : null;
+}
+async function newBoard(ref, when) {
+  const r = await fetch(TRIAS_API + '/watch/' + ref + '.json?t=' + when, { signal: AbortSignal.timeout(12000) });
+  if (!r.ok) throw new Error('poller ' + r.status);
+  return (await r.json()).res || {};
+}
 // HAFAS times are Vienna local [dd]HHMMSS; this box runs UTC
 function viennaSecNow() {
   const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Vienna', hour12: false,
@@ -99,11 +121,42 @@ function secsUntil(t) {
 }
 const hhmm = t => { const s = String(t), b = s.length === 8 ? s.slice(2) : s; return b.slice(0, 2) + ':' + b.slice(2, 4); };
 
+// A watch and the journey's row on its stop's board (or none) -> what to do:
+// 'done' (rung, or the run has left), 'missing' (the run is not on the board),
+// or the seconds still to go until it is time to ring.
+async function settle(w, j) {
+  const st = j && j.stbStop;
+  const t = st && (st.dTimeR || st.dTimeS);
+  if (!t) return 'missing';
+  w.seen = true;
+  const left = secsUntil(t);
+  if (left < -120) return 'done';
+  if (left > w.lead * 60 + 15) return left - w.lead * 60;
+  const mins = Math.max(0, Math.round(left / 60));
+  const de = w.lang === 'de';
+  const msg = {
+    title: (de ? 'Linie ' : 'Line ') + w.line + (w.dir ? ' → ' + w.dir : ''),
+    body: de ? (mins ? 'Fährt in ' + mins + ' min ab ' + w.stop + ' (' + hhmm(t) + ')' : 'Fährt jetzt ab ' + w.stop)
+             : (mins ? 'Leaves ' + w.stop + ' in ' + mins + ' min (' + hhmm(t) + ')' : 'Leaving ' + w.stop + ' now'),
+    t: Date.now()
+  };
+  try {
+    fs.writeFileSync(path.join(MSG_DIR, epHash(w.sub.endpoint) + '.json'), JSON.stringify(msg));
+    const code = await sendPush(w.sub.endpoint);
+    log('push ' + code + ' line ' + w.line + ' @ ' + w.stop);
+  } catch (e) { log('push failed: ' + e.message); }
+  return 'done';
+}
+// When to look at a new-source watch again: half the time still to go, so a
+// reminder costs a handful of requests however far ahead it was set, and the
+// last look comes within half a minute of the moment to ring.
+const nextLook = (now, secsToGo) => now + Math.max(30000, Math.min(20 * 60000, secsToGo * 500));
+
 async function check() {
   if (!watches.length) return;
+  const now = Date.now(), done = new Set();
   const byLid = new Map();
-  for (const w of watches) { if (!byLid.has(w.lid)) byLid.set(w.lid, []); byLid.get(w.lid).push(w); }
-  const done = new Set();
+  for (const w of watches) if (!isNew(w)) { if (!byLid.has(w.lid)) byLid.set(w.lid, []); byLid.get(w.lid).push(w); }
   for (const [lid, all] of byLid) {
     // expire before fetching: a stop whose board HAFAS rejects would otherwise
     // keep its watches (and a HAFAS request every CHECK_S) forever
@@ -118,31 +171,30 @@ async function check() {
       continue;
     }
     for (const w of list) {
-      const j = (res.jnyL || []).find(x => x.jid === w.jid);
-      const st = j && j.stbStop;
-      const t = st && (st.dTimeR || st.dTimeS);
-      if (!t) { if (Date.now() - w.at > 45 * 60e3 && !w.seen) done.add(w); continue; }
-      w.seen = true;
-      const left = secsUntil(t);
-      if (left < -120) { done.add(w); continue; }
-      if (left > w.lead * 60 + 15) continue;
-      const mins = Math.max(0, Math.round(left / 60));
-      const de = w.lang === 'de';
-      const msg = {
-        title: (de ? 'Linie ' : 'Line ') + w.line + (w.dir ? ' → ' + w.dir : ''),
-        body: de ? (mins ? 'Fährt in ' + mins + ' min ab ' + w.stop + ' (' + hhmm(t) + ')' : 'Fährt jetzt ab ' + w.stop)
-                 : (mins ? 'Leaves ' + w.stop + ' in ' + mins + ' min (' + hhmm(t) + ')' : 'Leaving ' + w.stop + ' now'),
-        t: Date.now()
-      };
-      try {
-        fs.writeFileSync(path.join(MSG_DIR, epHash(w.sub.endpoint) + '.json'), JSON.stringify(msg));
-        const code = await sendPush(w.sub.endpoint);
-        log('push ' + code + ' line ' + w.line + ' @ ' + w.stop);
-      } catch (e) { log('push failed: ' + e.message); }
-      done.add(w);
+      const r = await settle(w, (res.jnyL || []).find(x => x.jid === w.jid));
+      if (r === 'done' || (r === 'missing' && Date.now() - w.at > 45 * 60e3 && !w.seen)) done.add(w);
     }
   }
-  if (done.size) { watches = watches.filter(w => !done.has(w)); save(); }
+  // Watches from the new source: each is looked at when its turn comes (see
+  // nextLook), not every CHECK_S. The departures come from the trial poller,
+  // asked for around the minute the run is due at the stop, so the run is in
+  // the answer whether it is five minutes or five hours away.
+  let changed = false;
+  for (const w of watches) {
+    if (!isNew(w)) continue;
+    if (now - w.at > 6 * 3600e3) { done.add(w); continue; }
+    if (now < (w.next || 0)) continue;
+    changed = true;
+    let res = null;
+    try { res = await newBoard(w.ref, w.when); }
+    catch (e) { w.next = now + 30000; continue; }             // busy, or the poller is restarting
+    const r = await settle(w, (res.jnyL || []).find(x => x.jid === w.jid));
+    if (r === 'done') done.add(w);
+    else if (r === 'missing') { w.miss = (w.miss || 0) + 1; if (w.miss >= 3) done.add(w); else w.next = now + 60000; }
+    else { w.miss = 0; w.next = nextLook(now, r); }
+  }
+  if (done.size) watches = watches.filter(w => !done.has(w));
+  if (done.size || changed) save();
 }
 // A slow check (HAFAS or a push service timing out) must not overlap the next
 // one: both would hold the same due watch and push it twice.
@@ -182,15 +234,22 @@ http.createServer((req, res) => {
     if (!w || typeof w.lid !== 'string' || typeof w.jid !== 'string' || w.lid.length > 300 || w.jid.length > 200 ||
         !stopOf(w.lid))
       return send(res, 400, 'bad watch');
+    // from the new source: the stop's id there, and when the run is due (its
+    // timetable time as the app shows it), to ask for the right minutes
+    const fresh = isNew(w), ref = fresh ? refOf(w.lid) : null;
+    if (fresh && (!ref || !/^trias\|[A-Za-z0-9-]{1,150}$/.test(w.jid) || !/^\d{6}(\d\d)?$/.test(String(w.sched || ''))))
+      return send(res, 400, 'bad watch');
     const mine = watches.filter(x => x.sub.endpoint === sub.endpoint);
     if (mine.some(x => x.jid === w.jid && x.lid === w.lid)) return send(res, 200, 'already watching');
     if (mine.length >= MAX_PER_SUB || watches.length >= MAX_WATCHES) return send(res, 429, 'too many reminders');
     if (!watches.some(x => stopOf(x.lid) === stopOf(w.lid)) && new Set(watches.map(x => stopOf(x.lid))).size >= MAX_STOPS)
       return send(res, 429, 'too many reminders');
     if (!takeToken()) return send(res, 429, 'busy, try again in a minute');
-    watches.push({ sub: { endpoint: sub.endpoint }, lid: w.lid, jid: w.jid,
+    const nw = { sub: { endpoint: sub.endpoint }, lid: w.lid, jid: w.jid,
       line: String(w.line || '').slice(0, 12), dir: String(w.dir || '').slice(0, 60), stop: String(w.stop || '').slice(0, 60),
-      lead: Math.max(1, Math.min(30, +w.lead || 3)), lang: b.lang === 'de' ? 'de' : 'en', at: Date.now() });
+      lead: Math.max(1, Math.min(30, +w.lead || 3)), lang: b.lang === 'de' ? 'de' : 'en', at: Date.now() };
+    if (fresh) { nw.ref = ref; nw.when = Date.now() + secsUntil(w.sched) * 1000; }
+    watches.push(nw);
     save();
     log('watch + line ' + w.line + ' @ ' + w.stop + ' (' + watches.length + ' active)');
     send(res, 201, 'ok');

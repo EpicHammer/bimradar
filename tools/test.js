@@ -165,15 +165,17 @@ async function pushTests() {
   const src = fs.readFileSync(path.join(root, 'tools/push_server.js'), 'utf8').replace(/\r\n/g, '\n');
   const ctx = vm.createContext({ Math, Date, String, Number, JSON, console });
   vm.runInContext(
-    'let watches = [], __now = 0, __files = {}, __hafas = null, __calls = [], __pushes = [];\n' +
+    'let watches = [], __now = 0, __files = {}, __hafas = null, __calls = [], __pushes = [], __newres = null, __asks = [];\n' +
     'const viennaSecNow = () => __now, API_DIR = "/api", MSG_DIR = "/api/pushmsg", epHash = s => s, log = () => {}, save = () => {};\n' +
     'const path = { join: (...a) => a.join("/") };\n' +
     'const fs = { readFileSync: f => { if (!(f in __files)) throw new Error("ENOENT " + f); return __files[f]; }, writeFileSync: () => {} };\n' +
     'const gate = async (meth, req) => { __calls.push(req); return __hafas(req); };\n' +
     'const sendPush = async ep => { __pushes.push(ep); return 201; };\n' +
-    ['secsUntil', 'hhmm', 'board', 'check'].map(n => lift(src, n)).join('\n') +
-    '\nthis.run = async (w, files, hafas, now) => { watches = w; __files = files; __hafas = hafas; __now = now; __calls = []; __pushes = [];' +
-    ' await check(); return { left: watches.length, calls: __calls, pushes: __pushes }; };', ctx);
+    'const newBoard = async (ref, when) => { __asks.push(ref + "@" + when); return __newres(); };\n' +
+    ['secsUntil', 'hhmm', 'board', 'isNew', 'refOf', 'settle', 'nextLook', 'check'].map(n => lift(src, n)).join('\n') +
+    '\nthis.run = async (w, files, hafas, now, newres) => { watches = w; __files = files; __hafas = hafas; __now = now; __calls = []; __pushes = []; __newres = newres; __asks = [];' +
+    ' await check(); return { left: watches.length, calls: __calls, pushes: __pushes, asks: __asks }; };' +
+    '\nthis.refOf = refOf; this.nextLook = nextLook;', ctx);
   const H = 12 * 3600, now = Date.now();
   const dep = (jid, t) => ({ jid, stbStop: { dTimeS: t } });
   const watch = (lid, jid, lead, ageS) => ({ sub: { endpoint: 'https://fcm.googleapis.com/fcm/send/x' },
@@ -195,6 +197,42 @@ async function pushTests() {
   ok(r.left === 0, 'push: a stop HAFAS does not know is dropped at once');
   r = await ctx.run([watch(hub, 'x', 3, 60)], {}, () => { throw new Error('fetch failed'); }, H);
   ok(r.left === 1, 'push: a network error keeps the watch');
+
+  // watches set while the app runs on the new source: asked of the trial poller, each when its turn comes
+  const neu = (lead) => ({ ...watch('A=1@O=Graz Jakominiplatz@X=1@Y=2@U=81@L=460304700@i=A×at:46:3047@', 'trias|stv-4-1-2026-12-09', lead, 60), ref: 'at:46:3047', when: 1796801400000 });
+  const nb = t => () => ({ jnyL: [dep('trias|other', '120100'), { jid: 'trias|stv-4-1-2026-12-09', stbStop: { dTimeS: '115900', dTimeR: t } }] });
+  const noHafas = () => { throw new Error('HAFAS must not be asked'); };
+  let w = neu(3);
+  r = await ctx.run([w], cached, noHafas, H, nb('120200'));
+  ok(r.pushes.length === 1 && r.left === 0 && r.calls.length === 0 && r.asks.join() === 'at:46:3047@1796801400000',
+    'push: a watch from the new source rings by the live time, asked of the trial poller and not of HAFAS');
+  w = neu(3);
+  r = await ctx.run([w], {}, noHafas, H, nb('121000'));
+  const wait = w.next - Date.now();
+  ok(r.pushes.length === 0 && r.left === 1 && wait > 200000 && wait <= 210000, 'push: ten minutes ahead with three to ring before: looked at again in half the time left');
+  r = await ctx.run([w], {}, noHafas, H, nb('120200'));
+  ok(r.asks.length === 0 && r.pushes.length === 0 && r.left === 1, 'push: …and not before');
+  w.next = 0;
+  r = await ctx.run([w], {}, noHafas, H, nb('120200'));
+  ok(r.pushes.length === 1 && r.left === 0, 'push: …then it rings');
+  w = neu(3);
+  for (let k = 0; k < 2; k++) { r = await ctx.run([w], {}, noHafas, H, () => ({ jnyL: [dep('trias|other', '120100')] })); w.next = 0; }
+  const kept = r.left;
+  r = await ctx.run([w], {}, noHafas, H, () => ({ jnyL: [] }));
+  ok(kept === 1 && r.left === 0 && r.pushes.length === 0, 'push: a run that is not among the departures three times over is given up');
+  w = neu(3);
+  r = await ctx.run([w], {}, noHafas, H, () => { throw new Error('poller 503'); });
+  ok(r.left === 1 && w.next - Date.now() > 25000 && w.next - Date.now() <= 30000 && !w.miss, 'push: the poller busy or away keeps the watch and asks again soon');
+  r = await ctx.run([{ ...neu(3), at: now - 7 * 3600e3 }], {}, noHafas, H, () => { throw new Error('must not be asked'); });
+  ok(r.left === 0 && r.asks.length === 0, 'push: a 7 h old watch from the new source expires unasked');
+  ok(ctx.refOf('A=1@O=Graz Jakominiplatz@X=1@Y=2@U=81@L=460304718@i=A×at:46:3047:0:18@') === 'at:46:3047' && ctx.refOf('A=1@O=x@L=460304000@') === 'at:46:3040' &&
+    ctx.refOf('A=2@O=Herrengasse 1@X=1@Y=2@') === null, 'push: the stop id of the new source is read from the app\'s stop id');
+  ok(ctx.nextLook(0, 5) === 30000 && ctx.nextLook(0, 600) === 300000 && ctx.nextLook(0, 5 * 3600) === 20 * 60000, 'push: never sooner than half a minute, never later than twenty');
+  const P2 = box(fs.readFileSync(path.join(root, 'tools/trias_poller.js'), 'utf8').replace(/\r\n/g, '\n'), ['watchAsk']);
+  const a = P2.watchAsk('/watch/at:46:3047.json?t=1796801435000', 1796801000000);
+  ok(a && a.ref === 'at:46:3047' && a.t === 1796801400000 && P2.watchAsk('/watch/at:46:3047.json?t=1796801435000', 1796801000000 + 2 * 86400000) === null &&
+    P2.watchAsk('/watch/at:46:3047.json', 0) === null && P2.watchAsk('/watch/x.json?t=1796801435000', 1796801000000) === null &&
+    P2.watchAsk('/api/dep/at:46:3047.json?t=1796801435000', 1796801000000) === null, 'push: the poller answers only a stop id and a time near now, on its own path');
 }
 
 // ---- 8. vehicle feed: redraw from held reports, proxy + HAFAS merge ----
@@ -608,7 +646,7 @@ async function pushTests() {
       'trips: a vehicle that runs on under its line number is one ride, with one track');
     ok(c1.date === '20261209' && c1.dep.dTimeR === '084700' && c1.arr.aTimeS === '091100' && c1.dur === '002400' && c1.secL[1].type === 'WALK' && c1.secL[1].gis.dur === '000500' &&
       L[c1.dep.locX].name === 'Graz Jakominiplatz' && L[c1.dep.locX].crd.x === 15442080 && L[c1.arr.locX].end === 'to' && L[c1.arr.locX].name === '' &&
-      L[c1.arr.locX].crd.y === 47039700 && L[c1.dep.locX].lid === undefined,
+      L[c1.arr.locX].crd.y === 47039700 && L[c1.dep.locX].lid === undefined && L[c1.dep.locX].ref === 'at:46:3047' && L[c1.arr.locX].ref === undefined,
       'trips: Vienna clock times, live where there is one; the point at the end is the one asked for and has no name here');
     ok(c0.chg === 1 && c0.secL.map(s => s.type).join() === 'JNY,WALK,JNY' && c0.secL[1].gis.dur === '000400' && c0.secL[1].dep.dTimeS === '084600' && c0.secL[1].arr.aTimeS === '085000' &&
       L[c0.secL[1].arr.locX].name === 'Steyrergasse Remise' && L[c0.arr.locX].name === 'Weit Weg Ort' && L[c0.arr.locX].crd.x === 15600000 && c0.dep.locX === c1.dep.locX &&
