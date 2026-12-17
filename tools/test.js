@@ -487,7 +487,7 @@ async function pushTests() {
   const P = box(src, ['RECT', 'VIENNA', 'xmlTag', 'xmlAll', 'xmlText', 'xmlPlain', 'own', 'parseCall', 'parseStopEvents', 'parseStops', 'stopKey',
     'arrOf', 'depOf', 'whereAt', 'bearing', 'metres', 'placeAt', 'inRect', 'onRoad', 'VIENNA_OFF', 'viennaOffset', 'hafasClock', 'drivePlan', 'runId', 'encodePoly', 'runDetails', 'toFeed',
     'normStop', 'normLineName', 'compareFeeds',
-    'AHEAD_DEP', 'AHEAD_ARR', 'nextCount', 'HUBS', 'resolveHubs', 'stopEventRequest', 'learn', 'BOARD_N', 'BOARD_MAX', 'BOARD_BACK_MIN', 'boardRef', 'boardRequest', 'parseBoard', 'toBoard', 'UNSERVED_DAYS', 'saysUnserved', 'noteUnserved', 'stopsFile', 'TRIP_N', 'TRIP_MAX', 'TRIP_CHANGES', 'tripEnd', 'tripQuery', 'planRequest', 'parseTrips', 'stopName', 'toTrips',
+    'AHEAD_DEP', 'AHEAD_ARR', 'RARE_EVERY', 'EVICT_MIN', 'farStop', 'isOver', 'nextHub', 'nextCount', 'HUBS', 'resolveHubs', 'stopEventRequest', 'learn', 'BOARD_N', 'BOARD_MAX', 'BOARD_BACK_MIN', 'boardRef', 'boardRequest', 'parseBoard', 'toBoard', 'UNSERVED_DAYS', 'saysUnserved', 'noteUnserved', 'stopsFile', 'TRIP_N', 'TRIP_MAX', 'TRIP_CHANGES', 'tripEnd', 'tripQuery', 'planRequest', 'parseTrips', 'stopName', 'toTrips',
     'PATH_RETRY_H', 'PATH_OFF_M', 'cumOf', 'mkPath', 'nearestOn', 'slicePath', 'simplify', 'splitLeg', 'pointAt', 'pathJob', 'retrySoon', 'tripRequest', 'parseTripLegs']);
   const C = box(script, ['lineName', 'kindOf', 'hafasMins', 'delayOf']);
   // one tram, three stops: left A at 20:21:30Z (30 s late), due at B 20:23:00Z (live 20:23:30Z), ends at C
@@ -719,15 +719,33 @@ async function pushTests() {
     'trias compare: another minute or line stays unpaired and is counted by line');
   const now = at('20:00:00');
   ok(P.nextCount(110, now + 5 * 60000, now) === 135 && P.nextCount(250, now + 60000, now) === 260 && P.nextCount(110, now + 15 * 60000, now) === 110 &&
-    P.nextCount(110, now + 40 * 60000, now) === 95 && P.nextCount(35, now + 40 * 60000, now) === 30 && P.nextCount(110, null, now) === 110,
+    P.nextCount(110, now + 40 * 60000, now) === 95 && P.nextCount(20, now + 40 * 60000, now) === 10 && P.nextCount(110, null, now) === 110,
     'trias: the request size follows how far ahead the answer reaches');
   ok(P.nextCount(110, now + 30 * 60000, now, P.AHEAD_ARR) === 135 && P.nextCount(110, now + 60 * 60000, now, P.AHEAD_ARR) === 110 &&
     P.nextCount(110, now + 80 * 60000, now, P.AHEAD_ARR) === 95, 'trias: arrivals are asked about an hour ahead');
+  // hubs marked 'r' are asked in the first round and then in every RARE_EVERY-th, each in its own
+  const ring = [{}, { rare: true }, {}, { rare: true }], asked = [];
+  for (let i = 0; i < ring.length * (1 + 2 * P.RARE_EVERY);) { i = P.nextHub(ring, i); asked.push(i++); }
+  const later = k => asked.filter(i => i >= ring.length && i < ring.length * (1 + 2 * P.RARE_EVERY) && i % ring.length === k);
+  ok(asked.slice(0, 4).join() === '0,1,2,3' && later(0).length === 2 * P.RARE_EVERY && later(2).length === 2 * P.RARE_EVERY && later(1).length === 2 && later(3).length === 2 &&
+    later(1)[1] - later(1)[0] === P.RARE_EVERY * ring.length && later(1)[0] + 2 !== later(3)[0] && P.nextHub([{ rare: true }], 1) === P.RARE_EVERY,
+    'trias: rare hubs are asked every few rounds, the others in every one');
+  // a run on its way stays until its end, however long ago a hub reported it
+  const ride = (from, to, seen) => ({ seen: at(seen), calls: [{ ref: 'a', dt: at(from) }, { ref: 'b', at: at(to) }] });
+  ok(!P.isOver(ride('18:30:00', '20:30:00', '19:00:00'), now) && P.isOver(ride('18:30:00', '19:57:00', '19:59:00'), now) && !P.isOver(ride('18:30:00', '19:59:00', '19:59:00'), now) &&
+    P.isOver(ride('20:10:00', '20:30:00', '19:00:00'), now) && !P.isOver(ride('20:10:00', '20:30:00', '19:30:00'), now) &&
+    P.isOver({ seen: at('19:00:00'), calls: [{ ref: 'a', dt: at('18:30:00') }, { ref: 'b' }] }, now), 'trias: a run is forgotten at its end, or when it was never seen to start');
+  // an express run between a stop of the list and one far away: that one is looked up, the one after it is not
+  const trip = { calls: [{ ref: 'at:46:1:0:1', dt: at('19:50:00') }, { ref: 'at:46:2:0:1', at: at('20:10:00'), dt: at('20:10:00') }, { ref: 'at:46:3:0:1', at: at('20:30:00') }] };
+  const known = new Map([['at:46:1', {}]]), beyond = new Map(), asks = new Map(), look = t => P.farStop([trip], known, beyond, asks, at(t));
+  ok(look('19:40:00') === null && look('20:00:00') === 'at:46:2' && look('20:20:00') === null, 'trias: the far end of an express leg is looked up');
+  asks.set('at:46:2', now); ok(look('20:00:00') === null, 'trias: a far stop is not asked for again and again');
+  known.set('at:46:2', {}); beyond.set('at:46:2', {}); ok(look('20:20:00') === null, 'trias: a far stop does not lead to the next one');
   // a run that ends at a hub never departs there: such hubs are asked for arrivals too
-  const town = new Map(P.HUBS.map(([name], k) => ['at:46:' + k, { name, town: 'Graz' }]).concat([['at:46:900', { name: 'Jakominiplatz', town: 'Elsewhere' }]]));
+  const town = new Map(P.HUBS.map(([name, , t], k) => ['at:46:' + k, { name, town: t || 'Graz' }]).concat([['at:46:900', { name: 'Jakominiplatz', town: 'Elsewhere' }]]));
   const round = P.resolveHubs(town), jako = round.filter(h => h.name === 'Jakominiplatz');
-  ok(round.length === P.HUBS.reduce((a, [, ask]) => a + ask.length, 0) && jako.map(h => h.type).join() === 'departure,arrival' && jako.every(h => h.ref === 'at:46:0') &&
-    P.HUBS.every(([name, ask]) => /^(d|a|da)$/.test(ask) && P.HUBS.filter(h => h[0] === name).length === 1),
+  ok(round.length === P.HUBS.reduce((a, [, ask]) => a + ask.replace('r', '').length, 0) && jako.map(h => h.type).join() === 'departure,arrival' && jako.every(h => h.ref === 'at:46:0') &&
+    P.HUBS.every(([name, ask, t]) => /^(d|a|da)r?$/.test(ask) && P.HUBS.filter(h => h[0] === name && h[2] === t).length === 1),
     'trias: every hub is asked for departures, arrivals or both, by its stop in Graz');
   const dep = P.stopEventRequest('at:46:1', at('20:00:00'), 50), arr = P.stopEventRequest('at:46:1', at('20:00:00'), 50, 'arrival');
   ok(/<StopEventType>departure</.test(dep) && /<IncludeOnwardCalls>true</.test(dep) && /<StopEventType>arrival</.test(arr) && /<IncludeOnwardCalls>false</.test(arr) &&

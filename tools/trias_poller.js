@@ -119,8 +119,14 @@ const ARR_BACK_MIN = 10;        // …and for arrivals from this long ago: a lat
 // quarter of an hour. Arrivals: whatever ends here within the hour is on the road now.
 const AHEAD_DEP = [8, 25];
 const AHEAD_ARR = [45, 70];
+// A stop marked 'r' in HUBS is asked in every third round only, so its answers have to reach further ahead.
+const RARE_EVERY = 3;
+const AHEAD_RARE = [45, 70];
 const STALE_S = 150;            // no answer for this long: stop writing, the file's "t" then shows it
-const EVICT_MIN = 45;           // forget a journey no hub has reported for this long (it stays until it ends)
+// forget a journey no hub has reported for this long, unless it is on its way: that one stays until it ends
+const EVICT_MIN = 45;
+// …and leave out runs that start later than this: a small stop's answer reaches hours ahead
+const START_MAX_MIN = 90;
 const STOPS_RADIUS_M = 40000;   // well past RECT: a vehicle leaving the box is placed towards a stop outside it; also how far the app's stop search reaches
 const STOPS_REFRESH_H = 24;
 // a stop no line serves is left out of the app's list this long, then listed again: it may have got one
@@ -129,8 +135,10 @@ const UNSERVED_DAYS = 30;
 // 'd' asks for departures: every run through the stop, both directions. A run
 // that ENDS at a stop does not depart there, so where lines end 'a' asks for
 // arrivals as well. Names as TRIAS has them (stops in Graz carry no "Graz "
-// prefix); resolved to ids at start, so the list survives id changes. The
-// log's "miss" shows the lines that are still not seen.
+// prefix); resolved to ids at start, so the list survives id changes. A third
+// entry names the town of a stop outside Graz. 'r' marks a stop asked less
+// often (RARE_EVERY): short lines with few runs, there for one line or two.
+// The log's "miss" shows the lines that are still not seen.
 const HUBS = [
   ['Jakominiplatz', 'da'], ['Hauptbahnhof', 'da'], ['Don Bosco Bahnhof', 'd'], ['Puntigam Bahnhof', 'da'], ['Andritz', 'da'],
   ['Geidorfplatz', 'd'], ['Griesplatz/tim', 'd'], ['LKH Med Uni/Klinikum Nord', 'd'], ['Liebenau Murpark', 'da'],
@@ -138,7 +146,17 @@ const HUBS = [
   // regional buses end at these two
   ['Andreas-Hofer-Platz', 'da'], ['Österreichische Gesundheitskasse', 'a'],
   // lines that pass none of the above: 82, 60, 68/69, 48, and the Mariatrost branch
-  ['St.Leonhard/Klinikum Mitte', 'da'], ['Krenngasse', 'da'], ['St.Peter', 'da'], ['Gösting', 'da'], ['Mariagrün', 'd']
+  // (Teichhof: the E1 bus passes it both ways, Mariagrün only on its way out)
+  ['St.Leonhard/Klinikum Mitte', 'da'], ['Krenngasse', 'da'], ['St.Peter', 'da'], ['Gösting', 'da'], ['Teichhof', 'd'],
+  // 660, 451 and 452 go round the city, the 451 from this station and back to it
+  ['Bahnhof', 'd', 'Raaba'],
+  // the shuttle inside the hospital grounds, the funicular
+  ['Versorgungszentrum/LKH', 'dr'], ['Schloßbergbahn Bergstation', 'dar'],
+  // 81, in short pieces between these two schools, Hilmteich and Andritz
+  ['Volksschule Mariagrün', 'dar'], ['Lernvilla Mariagrün', 'dar'],
+  // local runs north of the city: 110, 111, 125, 130 / 121 / 241 / 260
+  ['Bahnhof', 'dr', 'Gratwein-Gratkorn'], ['Hauptplatz', 'dr', 'Judendorf (Gratwein-Straßengel)'],
+  ['Abzw Rinnegg', 'dar', 'Weinitzen'], ['Busbahnhof', 'dar', 'Faßlberg']
 ];
 
 // ---- XML, just enough of it ----
@@ -860,9 +878,37 @@ function learn(journeys, j, now) {
 }
 async function loadStops() {
   const lon = (RECT.minLon + RECT.maxLon) / 2, lat = (RECT.minLat + RECT.maxLat) / 2;
+  // the interface measures the radius on the web map's scale, where a metre is shorter the further north: 40000 reached 27 km here
+  const radius = Math.round(STOPS_RADIUS_M / Math.cos(lat * Math.PI / 180));
   return parseStops(await trias('<LocationInformationRequest><InitialInput><GeoRestriction><Circle><Center><Longitude>' + lon + '</Longitude><Latitude>' + lat +
-    '</Latitude></Center><Radius>' + STOPS_RADIUS_M + '</Radius></Circle></GeoRestriction></InitialInput>' +
+    '</Latitude></Center><Radius>' + radius + '</Radius></Circle></GeoRestriction></InitialInput>' +
     '<Restrictions><Type>stop</Type><NumberOfResults>8000</NumberOfResults><IncludePtModes>true</IncludePtModes></Restrictions></LocationInformationRequest>', 40000));
+}
+/** The stop a run on its way is at or heads for that is not in the stop list —
+ *  an express bus or a train whose next stop is far away cannot be placed
+ *  without it. A stop id, or null; far: the stops looked up this way before
+ *  (they are in stops too, but do not count as near: one would lead to the
+ *  next, all the way to Vienna); tried: stop id -> when it was last asked for. */
+function farStop(journeys, stops, far, tried, now) {
+  for (const j of journeys) {
+    if (j.cancelled) continue;
+    const w = whereAt(j, now);
+    if (w.state !== 'moving' && w.state !== 'at stop') continue;
+    const near = [w.i, w.i + 1].map(k => j.calls[k] && stopKey(j.calls[k].ref)).filter(Boolean);
+    if (!near.some(k => stops.has(k) && !far.has(k))) continue;
+    const k = near.find(k => !stops.has(k) && !(now - tried.get(k) < PATH_RETRY_H * 3600000));
+    if (k) return k;
+  }
+  return null;
+}
+/** Whether a journey can be forgotten: it has ended, or no hub has reported it
+ *  for EVICT_MIN. A run that has left the last hub behind is not reported any
+ *  more although it still drives, for an hour and longer on a regional line:
+ *  it stays, with the delay last known. */
+function isOver(j, now) {
+  const end = j.calls[j.calls.length - 1], endT = arrOf(end);
+  if (endT != null && now > endT + 120000) return true;
+  return now - j.seen > EVICT_MIN * 60000 && !(endT != null && now >= depOf(j.calls[0]));
 }
 /** The stop list as the app reads it (/api/stops.json): one row per stop,
  *  [id, name, town, lat, lng, kinds] with kinds 1 = trams stop here, 2 = trains.
@@ -878,20 +924,29 @@ function stopsFile(stops, unserved, now) {
 /** HUBS -> the round of requests: one entry per stop and kind of question. */
 function resolveHubs(stops) {
   const hubs = [];
-  for (const [name, ask] of HUBS) {
-    const hit = [...stops].find(([, s]) => s.town === 'Graz' && s.name.replace(/^Graz /, '') === name);
-    if (!hit) { console.error('hubs: no stop named ' + name); continue; }
-    if (ask.includes('d')) hubs.push({ name, ref: hit[0], type: 'departure', n: 110 });
-    if (ask.includes('a')) hubs.push({ name, ref: hit[0], type: 'arrival', n: 110 });
+  for (const [name, ask, town = 'Graz'] of HUBS) {
+    const hit = [...stops].find(([, s]) => s.town === town && s.name.replace(/^Graz /, '') === name);
+    const full = town === 'Graz' ? name : town + ' ' + name, rare = ask.includes('r');
+    if (!hit) { console.error('hubs: no stop named ' + full); continue; }
+    const n = town === 'Graz' && !rare ? 110 : 30;
+    if (ask.includes('d')) hubs.push({ name: full, ref: hit[0], type: 'departure', n, rare });
+    if (ask.includes('a')) hubs.push({ name: full, ref: hit[0], type: 'arrival', n, rare });
   }
   return hubs;
+}
+/** The place in the endless round of requests to go on from, at i or after it:
+ *  in the first round every hub, later a rare one only in every RARE_EVERY-th
+ *  round, not all of them in the same one. */
+function nextHub(hubs, i) {
+  for (; i >= hubs.length && hubs[i % hubs.length].rare && (Math.floor(i / hubs.length) + i % hubs.length) % RARE_EVERY; i++);
+  return i;
 }
 /** How many results to ask a hub for next time: the answer should reach
  *  between ahead[0] and ahead[1] minutes ahead — further only costs megabytes. */
 function nextCount(n, lastHereMs, now, ahead = AHEAD_DEP) {
   if (lastHereMs == null) return n;
   if (lastHereMs < now + ahead[0] * 60000) return Math.min(260, n + 25);
-  if (lastHereMs > now + ahead[1] * 60000) return Math.max(30, n - 15);
+  if (lastHereMs > now + ahead[1] * 60000) return Math.max(10, n - 15);
   return n;
 }
 
@@ -912,6 +967,7 @@ async function main(once) {
   let stops = new Map(), hubs = [], stopsAt = 0, lastOk = 0, fails = 0, reqs = 0, tookMs = 0, chars = 0, logWarned = false;
   // street paths: 'refA>refB' -> { pts, cum }, kept in a file; tried: run -> when its path was last asked for
   const paths = new Map(), tried = new Map();
+  const farStops = new Map(), triedStops = new Map();   // see farStop
   let pathsNew = 0, pathReqs = 0;
   try { for (const [k, pts] of Object.entries(JSON.parse(fs.readFileSync(PATHS, 'utf8')).pairs || {})) if (pts.length >= 2) paths.set(k, mkPath(pts)); }
   catch (e) { if (e.code !== 'ENOENT') console.error('cannot read ' + PATHS + ': ' + e.message); }
@@ -1103,13 +1159,27 @@ async function main(once) {
         if (s.size && h.length) {
           stops = s; hubs = h; stopsAt = Date.now(); console.log('stops ' + s.size + ', hubs ' + h.length + ', paths ' + paths.size);
           try { writeAtomic(STOPS_OUT, JSON.stringify({ t: stopsAt, stops: stopsFile(s, unserved, stopsAt) })); } catch (e) { console.error('cannot write ' + STOPS_OUT + ': ' + e.message); }
+          for (const [k, s] of farStops) if (!stops.has(k)) stops.set(k, s);   // after the app's file: these are for placing only
         }
       } catch (e) { console.error('stops failed: ' + e.message); }
       if (!stops.size) { if (once) process.exit(1); await sleep(30000); continue; }
     }
-    const job = !once && n % PATH_EVERY === PATH_EVERY - 1 ? pathJob(journeys.values(), stops, paths, tried, t0) : null;
-    const hub = job ? null : hubs[i++ % hubs.length];
-    if (job) try {
+    const turn = !once && n % PATH_EVERY === PATH_EVERY - 1, far = turn ? farStop(journeys.values(), stops, farStops, triedStops, t0) : null;
+    const job = turn && !far ? pathJob(journeys.values(), stops, paths, tried, t0) : null;
+    let hub = null;
+    if (!far && !job) { i = nextHub(hubs, i); hub = hubs[i++ % hubs.length]; }
+    if (far) try {
+      triedStops.set(far, t0);
+      const xml = await trias('<LocationInformationRequest><LocationRef><StopPointRef>' + far + '</StopPointRef></LocationRef></LocationInformationRequest>');
+      reqs++; tookMs += Date.now() - t0; chars += xml.length; streak = 0;
+      const s = parseStops(xml).get(far);
+      if (s) { farStops.set(far, s); stops.set(far, s); }
+    } catch (e) {
+      fails++; streak++;
+      triedStops.set(far, retrySoon(t0));
+      if (streak === 1 || streak % 20 === 0) console.error('request failed (stop ' + far + '): ' + e.message);
+    }
+    else if (job) try {
       const c = job.j.calls, from = c[job.a];
       tried.set(job.key, t0);            // whatever comes back: not again for hours
       const xml = await trias(tripRequest(from.ref, c[job.b].ref, from.dt != null ? from.dt : from.at != null ? from.at : t0, job.j.lineRef, job.j.dirRef));
@@ -1133,19 +1203,16 @@ async function main(once) {
       for (const j of js) {
         const h = j.calls[j.here], th = h && (h.dt != null ? h.dt : h.at);
         if (th != null && (lastHere == null || th > lastHere)) lastHere = th;
-        learn(journeys, j, now);
+        if (!(depOf(j.calls[0]) > now + START_MAX_MIN * 60000)) learn(journeys, j, now);
       }
-      hub.n = nextCount(hub.n, js.length >= hub.n ? lastHere : null, now, arr ? AHEAD_ARR : AHEAD_DEP);
+      hub.n = nextCount(hub.n, js.length >= hub.n ? lastHere : null, now, hub.rare ? AHEAD_RARE : arr ? AHEAD_ARR : AHEAD_DEP);
       if (js.length) { lastOk = now; streak = 0; }
     } catch (e) {
       fails++; streak++;
       if (streak === 1 || streak % 20 === 0) console.error('request failed (' + hub.name + ', ' + hub.type + '): ' + e.message);
     }
     const now = Date.now();
-    for (const [k, j] of journeys) {
-      const end = j.calls[j.calls.length - 1], endT = end.ae != null ? end.ae : end.at != null ? end.at : end.dt;
-      if (now - j.seen > EVICT_MIN * 60000 || (endT != null && now > endT + 120000)) journeys.delete(k);
-    }
+    for (const [k, j] of journeys) if (isOver(j, now)) journeys.delete(k);
     if (once && i === hubs.length) {
       write();
       const row = await compare();
