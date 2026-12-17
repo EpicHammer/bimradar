@@ -625,6 +625,7 @@
     #nearrow { display: block; margin: .1rem 0 .6rem; }
     #nearrow[hidden] { display: none; }
     .nearblock { margin-bottom: .6rem; }
+    .nodeps { color: var(--muted); font-size: .78rem; }
     .nearask { display: inline-flex; align-items: center; gap: .45rem; min-height: 40px;
       border: 1px solid var(--line); border-radius: 999px; cursor: pointer;
       background: color-mix(in srgb, var(--card) 80%, transparent); color: var(--fg);
@@ -3926,6 +3927,11 @@
       }
       return row;
     }
+    // a stop's list of departures that came back empty says so, instead of showing nothing
+    function orNone(rows) {
+      if (!rows.children.length) { rows.classList.add('nodeps'); rows.textContent = i18('No departures right now.'); }
+      return rows;
+    }
     const shortStop = n => (n || '').replace(/^Graz /, '');
     // HAFAS times are [dd]HHMMSS; compare the live prognosis against the schedule
     function hafasMins(t) {
@@ -4839,7 +4845,7 @@
           openStopData({ lid: near.lid, name: shortStop(near.name), tram: isTram, lat: nlat, lng: nlng }));
         const rows = document.createElement('div'); rows.className = 'stops';
         for (const j of (sb.jnyL || [])) rows.appendChild(depRow(prodL, j));
-        box.append(head, srow, rows);
+        box.append(head, srow, orNone(rows));
         slot.replaceChildren(box);
       } catch (e) { /* the story card stands alone */ }
     }
@@ -4944,7 +4950,7 @@
             rows.appendChild(depRow(prodL, j));
             if (rows.children.length >= 3) break;
           }
-          block.append(srow, rows);
+          block.append(srow, orNone(rows));
           blocks.push(block);
         }
         if (blocks.length && nearOn()) {         // (closed while this was loading: stay closed)

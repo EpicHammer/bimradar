@@ -34,7 +34,10 @@ The stops themselves are a file: /api/stops.json, every stop within 40 km of
 Graz with its place, position and whether trams or trains call there. The
 poller loads that list once a day anyway (to place vehicles) and writes it
 out; with the switch on the app draws its stop badges from it and searches
-it, without asking anyone per pan or per key.
+it, without asking anyone per pan or per key. Some stops in the list have no
+line at all; nothing in the list says so, only the answer to a departure board
+does. Such a stop is remembered (in a file) and left out the next time the
+list is written.
 
 Once a minute the poller compares its positions with the current feed and
 appends one line to a log, and
@@ -72,6 +75,7 @@ const LOG = process.env.BM_TRIAS_LOG || '/var/apps/_trias/compare.jsonl';
 const PATHS = process.env.BM_TRIAS_PATHS || '/var/apps/_trias/paths.json';
 const RUNS = process.env.BM_TRIAS_RUNS || path.join(path.dirname(OUT), 'run');
 const STOPS_OUT = process.env.BM_TRIAS_STOPS || path.join(path.dirname(OUT), 'stops.json');
+const UNSERVED = process.env.BM_TRIAS_UNSERVED || '/var/apps/_trias/unserved.json';
 // Street paths. While a run on the road has a stretch without one, every
 // PATH_EVERY-th request asks for it instead of a hub; a run whose path could
 // not be had is asked again after PATH_RETRY_H hours. A stop further than
@@ -119,6 +123,8 @@ const STALE_S = 150;            // no answer for this long: stop writing, the fi
 const EVICT_MIN = 45;           // forget a journey no hub has reported for this long (it stays until it ends)
 const STOPS_RADIUS_M = 40000;   // well past RECT: a vehicle leaving the box is placed towards a stop outside it; also how far the app's stop search reaches
 const STOPS_REFRESH_H = 24;
+// a stop no line serves is left out of the app's list this long, then listed again: it may have got one
+const UNSERVED_DAYS = 30;
 // Stops that between them see every line in the box, as [name, what to ask].
 // 'd' asks for departures: every run through the stop, both directions. A run
 // that ENDS at a stop does not depart there, so where lines end 'a' asks for
@@ -629,6 +635,21 @@ function parseBoard(xml) {
   }
   return out;
 }
+/** Does the answer say that no line serves the stop? That is another matter than
+ *  a served stop with nothing to report, which must stay in the list. */
+function saysUnserved(xml) {
+  return xmlAll(xmlPlain(xml), 'ErrorMessage').some(e => e.indexOf('STOPEVENT_LOCATIONUNSERVED') >= 0);
+}
+/** Keeps the memory of unserved stops (stop id -> when it was last said) after a
+ *  board: a stop joins it when the answer says so and leaves it as soon as it
+ *  has departures. Only stops in the list count, as anybody may ask for any id.
+ *  True when the memory changed. */
+function noteUnserved(unserved, stops, ref, xml, rows, now) {
+  if (rows.length) return unserved.delete(ref);
+  if (!stops.has(ref) || !saysUnserved(xml)) return false;
+  unserved.set(ref, now);
+  return true;
+}
 /** Rows -> what the app's departure list reads, shaped like a HAFAS StationBoard
  *  answer: the next `max` departures in the order they leave. A run that has
  *  left is dropped (30 s of grace), and so is a cancelled one: the list has no
@@ -847,10 +868,11 @@ async function loadStops() {
  *  [id, name, town, lat, lng, kinds] with kinds 1 = trams stop here, 2 = trains.
  *  The app looks stops up in it (map, nearby, search) while its test switch is
  *  on, so none of that costs the interface a request. Sorted, so the file only
- *  changes when the stops do. */
-function stopsFile(stops) {
+ *  changes when the stops do. Without the stops known to be unserved. */
+function stopsFile(stops, unserved, now) {
   const r5 = x => Math.round(x * 1e5) / 1e5;
-  return [...stops].sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)
+  const gone = ref => unserved.has(ref) && now - unserved.get(ref) < UNSERVED_DAYS * 86400000;
+  return [...stops].filter(([ref]) => !gone(ref)).sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)
     .map(([ref, s]) => [ref, s.name, s.town, r5(s.lat), r5(s.lng), (s.tram ? 1 : 0) | (s.rail ? 2 : 0)]);
 }
 /** HUBS -> the round of requests: one entry per stop and kind of question. */
@@ -893,6 +915,14 @@ async function main(once) {
   let pathsNew = 0, pathReqs = 0;
   try { for (const [k, pts] of Object.entries(JSON.parse(fs.readFileSync(PATHS, 'utf8')).pairs || {})) if (pts.length >= 2) paths.set(k, mkPath(pts)); }
   catch (e) { if (e.code !== 'ENOENT') console.error('cannot read ' + PATHS + ': ' + e.message); }
+  // stops no line serves: stop id -> when the interface last said so, kept in a file as well
+  let unserved = new Map();
+  try { unserved = new Map(Object.entries(JSON.parse(fs.readFileSync(UNSERVED, 'utf8')))); }
+  catch (e) { if (e.code !== 'ENOENT') console.error('cannot read ' + UNSERVED + ': ' + e.message); }
+  const saveUnserved = () => {
+    try { writeAtomic(UNSERVED, JSON.stringify(Object.fromEntries(unserved))); }
+    catch (e) { console.error('cannot write ' + UNSERVED + ': ' + e.message); }
+  };
   const savePaths = () => {
     if (!pathsNew) return;
     const pairs = {};
@@ -958,7 +988,9 @@ async function main(once) {
         const xml = await trias(boardRequest(ref, now - BOARD_BACK_MIN * 60000, BOARD_N), 8000);
         reqs++; boardReqs++; tookMs += Date.now() - now; chars += xml.length;
         b.t = Date.now();
-        b.body = JSON.stringify({ t: b.t, src: 'trias', res: toBoard(parseBoard(xml), b.t, BOARD_MAX) });
+        const rows = parseBoard(xml);
+        b.body = JSON.stringify({ t: b.t, src: 'trias', res: toBoard(rows, b.t, BOARD_MAX) });
+        if (noteUnserved(unserved, stops, ref, xml, rows, b.t)) saveUnserved();
         return b.body;
       } finally { b.wait = null; }
     })();
@@ -1070,7 +1102,7 @@ async function main(once) {
         const s = await loadStops(), h = resolveHubs(s);
         if (s.size && h.length) {
           stops = s; hubs = h; stopsAt = Date.now(); console.log('stops ' + s.size + ', hubs ' + h.length + ', paths ' + paths.size);
-          try { writeAtomic(STOPS_OUT, JSON.stringify({ t: stopsAt, stops: stopsFile(s) })); } catch (e) { console.error('cannot write ' + STOPS_OUT + ': ' + e.message); }
+          try { writeAtomic(STOPS_OUT, JSON.stringify({ t: stopsAt, stops: stopsFile(s, unserved, stopsAt) })); } catch (e) { console.error('cannot write ' + STOPS_OUT + ': ' + e.message); }
         }
       } catch (e) { console.error('stops failed: ' + e.message); }
       if (!stops.size) { if (once) process.exit(1); await sleep(30000); continue; }

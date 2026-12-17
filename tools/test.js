@@ -487,7 +487,7 @@ async function pushTests() {
   const P = box(src, ['RECT', 'VIENNA', 'xmlTag', 'xmlAll', 'xmlText', 'xmlPlain', 'own', 'parseCall', 'parseStopEvents', 'parseStops', 'stopKey',
     'arrOf', 'depOf', 'whereAt', 'bearing', 'metres', 'placeAt', 'inRect', 'onRoad', 'VIENNA_OFF', 'viennaOffset', 'hafasClock', 'drivePlan', 'runId', 'encodePoly', 'runDetails', 'toFeed',
     'normStop', 'normLineName', 'compareFeeds',
-    'AHEAD_DEP', 'AHEAD_ARR', 'nextCount', 'HUBS', 'resolveHubs', 'stopEventRequest', 'learn', 'BOARD_N', 'BOARD_MAX', 'BOARD_BACK_MIN', 'boardRef', 'boardRequest', 'parseBoard', 'toBoard', 'stopsFile', 'TRIP_N', 'TRIP_MAX', 'TRIP_CHANGES', 'tripEnd', 'tripQuery', 'planRequest', 'parseTrips', 'stopName', 'toTrips',
+    'AHEAD_DEP', 'AHEAD_ARR', 'nextCount', 'HUBS', 'resolveHubs', 'stopEventRequest', 'learn', 'BOARD_N', 'BOARD_MAX', 'BOARD_BACK_MIN', 'boardRef', 'boardRequest', 'parseBoard', 'toBoard', 'UNSERVED_DAYS', 'saysUnserved', 'noteUnserved', 'stopsFile', 'TRIP_N', 'TRIP_MAX', 'TRIP_CHANGES', 'tripEnd', 'tripQuery', 'planRequest', 'parseTrips', 'stopName', 'toTrips',
     'PATH_RETRY_H', 'PATH_OFF_M', 'cumOf', 'mkPath', 'nearestOn', 'slicePath', 'simplify', 'splitLeg', 'pointAt', 'pathJob', 'retrySoon', 'tripRequest', 'parseTripLegs']);
   const C = box(script, ['lineName', 'kindOf', 'hafasMins', 'delayOf']);
   // one tram, three stops: left A at 20:21:30Z (30 s late), due at B 20:23:00Z (live 20:23:30Z), ends at C
@@ -536,6 +536,9 @@ async function pushTests() {
     P.toBoard(more, at('20:21:00'), 1).jnyL.length === 1, 'board: the client reads line, kind and direction; no more rows than asked for');
   ok(P.BOARD_N >= 4 * P.BOARD_BACK_MIN + 2 * P.BOARD_MAX, 'board: at four departures a minute the request still reaches the ones to come');
   const { triasRef } = box(script, ['triasRef']);
+  const { orNone } = box(script, ['orNone'], 'const i18 = s => s;');
+  ok(orNone({ children: [], textContent: '', classList: { add() {} } }).textContent === 'No departures right now.' && orNone({ children: [{}], textContent: '4 Liebenau' }).textContent === '4 Liebenau' &&
+    (script.match(/orNone\(rows\)/g) || []).length === 3, 'board: an empty one says so, also in the nearby list and on a landmark\'s card');
   ok(triasRef('A=1@O=Graz Jakominiplatz@X=15442083@Y=47067267@U=81@L=460304700@i=A×at:46:3047@') === 'at:46:3047' &&
     triasRef('A=1@O=Graz Jakominiplatz@l=x (Gleis/Steig E)@X=1@Y=2@U=81@L=460304718@i=A×at:46:3047:0:18@') === 'at:46:3047',
     'board: the app finds the stop id inside its own (a platform asks for its stop)');
@@ -550,10 +553,27 @@ async function pushTests() {
     const parsed = P.parseStops(loc('at:46:3047', 'Jakominiplatz', 'Graz', '15.442081', '47.067274', ['tram', 'bus']) +
       loc('at:46:3040', 'Hauptbahnhof', 'Graz', '15.41693', '47.07274', ['rail', 'tram', 'bus']) + loc('at:46:1000', 'Schwarzweg', 'Steinberg (Vasoldsberg)', '15.54073', '47.04663', ['bus']));
     ok(parsed.get('at:46:3047').tram && !parsed.get('at:46:3047').rail && parsed.get('at:46:3040').rail && !parsed.get('at:46:1000').tram, 'stops: the list says where trams and trains stop');
-    const rows = JSON.parse(JSON.stringify(P.stopsFile(parsed)));
+    const rows = JSON.parse(JSON.stringify(P.stopsFile(parsed, new Map(), 0)));
     ok(rows.length === 3 && rows.map(r => r[0]).join() === 'at:46:1000,at:46:3040,at:46:3047' &&
       JSON.stringify(rows[2]) === '["at:46:3047","Jakominiplatz","Graz",47.06727,15.44208,1]' && rows[1][5] === 3 && rows[0][5] === 0,
       'stops: the published file has one short row per stop, in a fixed order');
+    {
+      // stops no line serves: learned from the boards people open, left out of the file
+      const answer = (code, text) => '<trias:Trias><trias:StopEventResponse><trias:ErrorMessage><trias:Code>' + code + '</trias:Code><trias:Text><trias:Text>' + text +
+        '</trias:Text><trias:Language>de</trias:Language></trias:Text></trias:ErrorMessage></trias:StopEventResponse></trias:Trias>';
+      const none = answer('-4030', 'STOPEVENT_LOCATIONUNSERVED'), quiet = answer('-4050', 'STOPEVENT_NOEVENTFOUND');
+      ok(P.saysUnserved(none) && P.saysUnserved(none.replace(/trias:/g, '')) && !P.saysUnserved(quiet) && !P.saysUnserved(xml) && P.parseBoard(none).length === 0,
+        'unserved: told apart from a stop that merely has no departures now');
+      const un = new Map(), t0 = at('20:00:00'), day = 86400000, note = (ref, x, now) => P.noteUnserved(un, parsed, ref, x, P.parseBoard(x), now);
+      const ids = now => P.stopsFile(parsed, un, now).map(r => r[0]).join();
+      ok(note('at:46:1000', quiet, t0) === false && note('at:46:1000', '', t0) === false && note('at:46:777', none, t0) === false && un.size === 0,
+        'unserved: no departures, an empty answer or an id that is not in the list is not remembered');
+      ok(note('at:46:1000', none, t0) === true && un.get('at:46:1000') === t0 && ids(t0) === 'at:46:3040,at:46:3047' && parsed.size === 3,
+        'unserved: such a stop is left out of the published list, the poller itself keeps it');
+      ok(ids(t0 + (P.UNSERVED_DAYS - 1) * day) === 'at:46:3040,at:46:3047' && ids(t0 + P.UNSERVED_DAYS * day) === 'at:46:1000,at:46:3040,at:46:3047',
+        'unserved: after a while it is listed again, in case a line goes there now');
+      ok(note('at:46:1000', xml, t0) === true && un.size === 0 && note('at:46:1000', xml, t0) === false, 'unserved: departures at the stop end it at once');
+    }
     const A = box(script, ['GRAZ', 'kmFromGraz', 'metresBetween', 'searchWords', 'stopWords', 'stopFullName', 'triasLid', 'triasStops', 'nearStops', 'matchStops',
       'triasRef', 'POI_LABEL', 'poiKind', 'STREET', 'photonItems'], 'const i18 = s => s;');
     ok(A.stopFullName('Jakominiplatz', 'Graz') === 'Graz Jakominiplatz' && A.stopFullName('Schwarzweg', 'Steinberg (Vasoldsberg)') === 'Steinberg Schwarzweg' &&
