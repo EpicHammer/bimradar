@@ -487,7 +487,7 @@ async function pushTests() {
   const P = box(src, ['RECT', 'VIENNA', 'xmlTag', 'xmlAll', 'xmlText', 'xmlPlain', 'own', 'parseCall', 'parseStopEvents', 'parseStops', 'stopKey',
     'arrOf', 'depOf', 'whereAt', 'bearing', 'metres', 'placeAt', 'inRect', 'onRoad', 'VIENNA_OFF', 'viennaOffset', 'hafasClock', 'drivePlan', 'runId', 'encodePoly', 'runDetails', 'toFeed',
     'normStop', 'normLineName', 'compareFeeds',
-    'AHEAD_DEP', 'AHEAD_ARR', 'RARE_EVERY', 'EVICT_MIN', 'farStop', 'isOver', 'nextHub', 'nextCount', 'HUBS', 'resolveHubs', 'stopEventRequest', 'learn', 'BOARD_N', 'BOARD_MAX', 'BOARD_BACK_MIN', 'boardRef', 'boardRequest', 'parseBoard', 'toBoard', 'UNSERVED_DAYS', 'saysUnserved', 'noteUnserved', 'stopsFile', 'TRIP_N', 'TRIP_MAX', 'TRIP_CHANGES', 'tripEnd', 'tripQuery', 'planRequest', 'parseTrips', 'stopName', 'toTrips',
+    'AHEAD_DEP', 'AHEAD_ARR', 'RARE_EVERY', 'EVICT_MIN', 'farStop', 'isOver', 'packJourneys', 'unpackJourneys', 'nextHub', 'nextCount', 'HUBS', 'resolveHubs', 'stopEventRequest', 'learn', 'BOARD_N', 'BOARD_MAX', 'BOARD_BACK_MIN', 'boardRef', 'boardRequest', 'parseBoard', 'toBoard', 'UNSERVED_DAYS', 'saysUnserved', 'noteUnserved', 'stopsFile', 'TRIP_N', 'TRIP_MAX', 'TRIP_CHANGES', 'tripEnd', 'tripQuery', 'planRequest', 'parseTrips', 'stopName', 'toTrips',
     'PATH_RETRY_H', 'PATH_OFF_M', 'cumOf', 'mkPath', 'nearestOn', 'slicePath', 'simplify', 'splitLeg', 'pointAt', 'pathJob', 'retrySoon', 'tripRequest', 'parseTripLegs']);
   const C = box(script, ['lineName', 'kindOf', 'hafasMins', 'delayOf']);
   // one tram, three stops: left A at 20:21:30Z (30 s late), due at B 20:23:00Z (live 20:23:30Z), ends at C
@@ -735,6 +735,12 @@ async function pushTests() {
   ok(!P.isOver(ride('18:30:00', '20:30:00', '19:00:00'), now) && P.isOver(ride('18:30:00', '19:57:00', '19:59:00'), now) && !P.isOver(ride('18:30:00', '19:59:00', '19:59:00'), now) &&
     P.isOver(ride('20:10:00', '20:30:00', '19:00:00'), now) && !P.isOver(ride('20:10:00', '20:30:00', '19:30:00'), now) &&
     P.isOver({ seen: at('19:00:00'), calls: [{ ref: 'a', dt: at('18:30:00') }, { ref: 'b' }] }, now), 'trias: a run is forgotten at its end, or when it was never seen to start');
+  // over a restart: what is still on its way comes back as it was, what ended in between does not
+  const before = new Map([['on', Object.assign(ride('19:30:00', '20:30:00', '19:58:00'), { key: 'on', line: '714' })], ['done', Object.assign(ride('19:30:00', '19:59:00', '19:58:00'), { key: 'done' })]]);
+  const kept = P.packJourneys(before, at('19:59:00')), restored = P.unpackJourneys(kept, at('20:02:00'));
+  ok(restored.size === 1 && JSON.stringify(restored.get('on')) === JSON.stringify(before.get('on')), 'trias: journeys survive a restart, ended ones are left out');
+  ok(P.unpackJourneys(kept, at('20:29:00')).size === 1 && P.unpackJourneys(P.packJourneys(before, at('19:30:00')), at('20:20:00')).size === 0 && P.unpackJourneys('{}', now).size === 0,
+    'trias: journeys from a file that is too old are not used');
   // an express run between a stop of the list and one far away: that one is looked up, the one after it is not
   const trip = { calls: [{ ref: 'at:46:1:0:1', dt: at('19:50:00') }, { ref: 'at:46:2:0:1', at: at('20:10:00'), dt: at('20:10:00') }, { ref: 'at:46:3:0:1', at: at('20:30:00') }] };
   const known = new Map([['at:46:1', {}]]), beyond = new Map(), asks = new Map(), look = t => P.farStop([trip], known, beyond, asks, at(t));

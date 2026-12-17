@@ -53,6 +53,10 @@ line returns the track of the whole run, which is cut at its stops and kept
 per pair of platforms (in a file, so a restart does not ask again). While
 paths are missing, every fourth request fetches one.
 
+The journeys known are kept in a file too, once a minute and when the service
+is stopped. A round of the stops takes minutes and only finds runs that pass
+one of them about now, so a restart without it would leave the map thin.
+
 The access URL is given out on four conditions; two of them matter here:
 it must not be published or passed on, so it is read from the environment
 (TRIAS_URL, on the server from /etc/bimradar/trias.env) and never logged or
@@ -73,6 +77,7 @@ const OUT = process.env.BM_TRIAS_OUT || '/var/apps/eliashammer/bimradar/api/tria
 const FEED = process.env.BM_OUT || '/var/apps/eliashammer/bimradar/api/vehicles.json';   // a path or an http(s) URL
 const LOG = process.env.BM_TRIAS_LOG || '/var/apps/_trias/compare.jsonl';
 const PATHS = process.env.BM_TRIAS_PATHS || '/var/apps/_trias/paths.json';
+const KEPT = process.env.BM_TRIAS_KEPT || '/var/apps/_trias/journeys.json';
 const RUNS = process.env.BM_TRIAS_RUNS || path.join(path.dirname(OUT), 'run');
 const STOPS_OUT = process.env.BM_TRIAS_STOPS || path.join(path.dirname(OUT), 'stops.json');
 const UNSERVED = process.env.BM_TRIAS_UNSERVED || '/var/apps/_trias/unserved.json';
@@ -910,6 +915,16 @@ function isOver(j, now) {
   if (endT != null && now > endT + 120000) return true;
   return now - j.seen > EVICT_MIN * 60000 && !(endT != null && now >= depOf(j.calls[0]));
 }
+/** The journeys known, as text for the file that carries them over a restart. */
+function packJourneys(journeys, now) { return JSON.stringify({ v: 1, t: now, journeys: [...journeys.values()] }); }
+/** …and back: key -> journey, without those that are over by now. Empty when
+ *  the file is older than EVICT_MIN: its delays say nothing about now. */
+function unpackJourneys(text, now) {
+  const d = JSON.parse(text), out = new Map();
+  if (!d || d.v !== 1 || !(now - d.t < EVICT_MIN * 60000)) return out;
+  for (const j of d.journeys) if (!isOver(j, now)) out.set(j.key, j);
+  return out;
+}
 /** The stop list as the app reads it (/api/stops.json): one row per stop,
  *  [id, name, town, lat, lng, kinds] with kinds 1 = trams stop here, 2 = trains.
  *  The app looks stops up in it (map, nearby, search) while its test switch is
@@ -963,7 +978,14 @@ function writeAtomic(file, text) {
 
 async function main(once) {
   if (!TRIAS_URL) { console.error('TRIAS_URL is not set (the access URL is not in the repo)'); process.exit(78); }
-  const journeys = new Map();    // key -> journey (+ seen: epoch ms of the last report)
+  let journeys = new Map();      // key -> journey (+ seen: epoch ms of the last report)
+  if (!once) try { journeys = unpackJourneys(fs.readFileSync(KEPT, 'utf8'), Date.now()); console.log('journeys kept from before: ' + journeys.size); }
+  catch (e) { if (e.code !== 'ENOENT') console.error('cannot read ' + KEPT + ': ' + e.message); }
+  const saveJourneys = () => {
+    if (!journeys.size) return;
+    try { writeAtomic(KEPT, packJourneys(journeys, Date.now())); }
+    catch (e) { console.error('cannot write ' + KEPT + ': ' + e.message); }
+  };
   let stops = new Map(), hubs = [], stopsAt = 0, lastOk = 0, fails = 0, reqs = 0, tookMs = 0, chars = 0, logWarned = false;
   // street paths: 'refA>refB' -> { pts, cum }, kept in a file; tried: run -> when its path was last asked for
   const paths = new Map(), tried = new Map();
@@ -1136,6 +1158,8 @@ async function main(once) {
     // second of the minute. A drifting second gives every hour all of them.
     setInterval(compare, 61000);
     setInterval(savePaths, 120000);
+    setInterval(saveJourneys, 60000);
+    for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { saveJourneys(); savePaths(); process.exit(0); });
     setInterval(() => {
       const road = onRoad([...journeys.values()], stops, Date.now(), paths);
       console.log('journeys ' + journeys.size + ', on the road ' + road.length + ' (' + road.filter(o => o.p.road).length + ' on a street path)' +
