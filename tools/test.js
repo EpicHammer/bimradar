@@ -487,7 +487,7 @@ async function pushTests() {
   const P = box(src, ['RECT', 'VIENNA', 'xmlTag', 'xmlAll', 'xmlText', 'xmlPlain', 'own', 'parseCall', 'parseStopEvents', 'parseStops', 'stopKey',
     'arrOf', 'depOf', 'whereAt', 'bearing', 'metres', 'placeAt', 'inRect', 'onRoad', 'VIENNA_OFF', 'viennaOffset', 'hafasClock', 'drivePlan', 'runId', 'encodePoly', 'runDetails', 'toFeed',
     'normStop', 'normLineName', 'compareFeeds',
-    'AHEAD_DEP', 'AHEAD_ARR', 'RARE_EVERY', 'EVICT_MIN', 'farStop', 'isOver', 'packJourneys', 'unpackJourneys', 'LATE_MIN', 'AUTO_RUNS', 'AUTO_MAX', 'entryStop', 'lateFrom', 'noteLate', 'addAuto', 'autoHubs', 'nextHub', 'nextCount', 'HUBS', 'resolveHubs', 'stopEventRequest', 'learn', 'BOARD_N', 'BOARD_MAX', 'BOARD_BACK_MIN', 'boardRef', 'boardRequest', 'parseBoard', 'toBoard', 'UNSERVED_DAYS', 'saysUnserved', 'noteUnserved', 'stopsFile', 'TRIP_N', 'TRIP_MAX', 'TRIP_CHANGES', 'tripEnd', 'tripQuery', 'planRequest', 'parseTrips', 'stopName', 'toTrips',
+    'AHEAD_DEP', 'AHEAD_ARR', 'RARE_EVERY', 'EVICT_MIN', 'farStop', 'isOver', 'packJourneys', 'unpackJourneys', 'LATE_MIN', 'AUTO_RUNS', 'AUTO_MAX', 'entryStop', 'lateFrom', 'noteLate', 'addAuto', 'autoHubs', 'nextHub', 'nextCount', 'HUBS', 'resolveHubs', 'stopEventRequest', 'learn', 'refresh', 'SHORT_EVERY', 'SHORT_AHEAD_MIN', 'BOARD_N', 'BOARD_MAX', 'BOARD_BACK_MIN', 'boardRef', 'boardRequest', 'parseBoard', 'toBoard', 'UNSERVED_DAYS', 'saysUnserved', 'noteUnserved', 'stopsFile', 'TRIP_N', 'TRIP_MAX', 'TRIP_CHANGES', 'tripEnd', 'tripQuery', 'planRequest', 'parseTrips', 'stopName', 'toTrips',
     'PATH_RETRY_H', 'PATH_OFF_M', 'cumOf', 'mkPath', 'nearestOn', 'slicePath', 'simplify', 'splitLeg', 'pointAt', 'pathJob', 'retrySoon', 'tripRequest', 'parseTripLegs']);
   const C = box(script, ['lineName', 'kindOf', 'hafasMins', 'delayOf']);
   // one tram, three stops: left A at 20:21:30Z (30 s late), due at B 20:23:00Z (live 20:23:30Z), ends at C
@@ -792,6 +792,39 @@ async function pushTests() {
   const k4 = table.get('k');
   ok(k4 === full && k4.calls[1].at === 60000 && k4.calls[1].ae === 80000 && k4.calls[2].ae === 150000 && k4.calls[0].ae === 30000 && k4.seen === 4,
     'trias: a whole-run answer takes over, with the times it lacks kept from the one before');
+  // short answers: the asked stop alone, and what it says about the delay goes onto the stops still ahead
+  {
+  const shortReq = P.stopEventRequest('at:46:1', at('20:00:00'), 50, 'departure', true), shortXml = '<trias:Trias><trias:StopEventResponse>' +
+    event('j1', '5', call('ThisCall', 'at:46:2:0:1', 'Graz Bstop (Platz)', null, ['2026-11-30T20:23:00Z', '2026-11-30T20:25:00Z'])) + '</trias:StopEventResponse></trias:Trias>';
+  const sj = P.parseStopEvents(shortXml, true);
+  ok(/<IncludePreviousCalls>false</.test(shortReq) && /<IncludeOnwardCalls>false</.test(shortReq) && /<IncludeRealtimeData>true</.test(shortReq) &&
+    P.parseStopEvents(shortXml).length === 0 && sj.length === 1 && sj[0].key === 'j1|2026-11-30' && sj[0].here === 0 && sj[0].calls[0].de === at('20:25:00'),
+    'trias: a short request asks for the stop alone, and its answer is read as one stop of the run');
+  const M = 60000, trip = () => ({ key: 'k', cancelled: false, calls: [0, 5, 10, 15, 20].map((m, k) => ({ ref: 'at:46:' + k + ':0:1', name: 's' + k,
+    at: k ? m * M : null, ae: null, dt: k < 4 ? m * M + 30000 : null, de: null })) });
+  const ev = (k, tt, est, arr) => ({ key: 'k', cancelled: false, calls: [arr ? { ref: 'at:46:' + k + ':0:2', at: tt, ae: est, dt: null, de: null } : { ref: 'at:46:' + k + ':0:2', at: null, ae: null, dt: tt, de: est }] });
+  const t1 = new Map(); P.learn(t1, trip(), 0);
+  // at minute 7 the stop at minute 10 expects the run two minutes late: it is between stops 1 and 2 by the timetable
+  ok(P.refresh(t1, ev(2, 10 * M + 30000, 12 * M + 30000), 7 * M) === true && t1.get('k').seen === 7 * M && t1.get('k').asOf === 7 * M, 'trias: a short answer refreshes a run that is known');
+  const c1 = t1.get('k').calls;
+  ok(c1[2].de === 12 * M + 30000 && c1[2].ae === 12 * M && c1[3].ae === 17 * M && c1[3].de === 17 * M + 30000 && c1[4].ae === 22 * M && c1[1].de === 7 * M + 30000 && c1[1].ae === null && c1[0].de === null,
+    'trias: a delay expected at a stop ahead goes onto every stop the vehicle has not passed, before and after it');
+  ok(P.whereAt(t1.get('k'), 7 * M).i === 1 && P.whereAt(t1.get('k'), 7 * M).state === 'at stop' && P.whereAt(trip(), 7 * M).state === 'moving', 'trias: …so the vehicle is placed where it is, not where the timetable has it');
+  // the stop it left at minute 6 (one minute late) says nothing newer than that; a stop passed after minute 7 does
+  P.refresh(t1, ev(1, 5 * M + 30000, 6 * M + 30000), 8 * M);
+  ok(c1[1].de === 6 * M + 30000 && c1[3].ae === 17 * M && t1.get('k').asOf === 7 * M, 'trias: what a stop behind the vehicle saw before the newest news changes nothing ahead');
+  P.refresh(t1, ev(2, 10 * M + 30000, 13 * M + 30000), 14 * M);
+  ok(c1[3].ae === 18 * M && c1[4].ae === 23 * M && c1[1].de === 6 * M + 30000 && c1[2].ae === 13 * M && t1.get('k').asOf === 13 * M + 30000,
+    'trias: the delay a run left a stop with goes onto the stops after it, and the stops before it stay as they were');
+  const t2 = new Map(); P.learn(t2, trip(), 0);
+  ok(P.refresh(t2, ev(4, 20 * M, 20 * M + 90000, true), M) === true && t2.get('k').calls[4].ae === 20 * M + 90000 && t2.get('k').calls[0].de === 2 * M && t2.get('k').calls[2].ae === 11 * M + 30000,
+    'trias: an arrival expected late at the end stop delays the whole run ahead');
+  const quiet = ev(2, 10 * M + 30000, null); P.refresh(t2, quiet, 2 * M);
+  ok(t2.get('k').calls[2].de === 12 * M && t2.get('k').seen === 2 * M, 'trias: a short answer without a live time keeps what was known');
+  ok(P.refresh(t2, { ...ev(2, 10 * M + 30000, null), key: 'other' }, M) === false && P.refresh(t2, ev(3, 99 * M, null), M) === false && P.refresh(t2, ev(7, 10 * M, null), M) === false,
+    'trias: a run a short answer has first, or at another time or stop than known, waits for a long answer');
+  ok(P.SHORT_EVERY >= 1 && P.SHORT_AHEAD_MIN * 60 >= (P.SHORT_EVERY - 1) * 160, 'trias: answers reach further ahead by the time a run may wait for a long one');
+  }
   ok(P.hafasClock(at('22:59:59'), '2026-11-30') === '235959' && P.hafasClock(at('23:00:00'), '2026-11-30') === '01000000' && P.hafasClock(Date.parse('2026-03-29T00:59:59Z')) === '015959' &&
     P.hafasClock(Date.parse('2026-03-29T01:00:00Z')) === '030000' && P.hafasClock(Date.parse('2026-10-25T00:30:00Z')) === '023000' && P.hafasClock(Date.parse('2026-10-25T01:30:00Z')) === '023000',
     'trias: clock strings across midnight and across both summer-time changes');

@@ -134,6 +134,13 @@ const AHEAD_ARR = [45, 70];
 // A stop marked 'r' in HUBS is asked in every third round only, so its answers have to reach further ahead.
 const RARE_EVERY = 3;
 const AHEAD_RARE = [45, 70];
+// A stop asked in every round is asked for whole runs (every stop of each: megabytes) in every
+// SHORT_EVERY-th of its turns only, and for its own stop alone in between (see refresh()): the
+// stops of a run stay the same, what changes is how late it is. 1 = whole runs every time.
+// A run first seen in a short answer waits for the next long one, so the answers of these
+// stops reach SHORT_AHEAD_MIN further ahead.
+const SHORT_EVERY = 3;
+const SHORT_AHEAD_MIN = 8;
 const STALE_S = 150;            // no answer for this long: stop writing, the file's "t" then shows it
 // forget a journey no hub has reported for this long, unless it is on its way: that one stays until it ends
 const EVICT_MIN = 45;
@@ -240,7 +247,7 @@ function parseCall(c) {
 }
 /** StopEventResponse -> journeys: every stop of the run in order, times in epoch ms
  *  (at/dt timetabled arrival/departure, ae/de estimated; null when not given). */
-function parseStopEvents(xml) {
+function parseStopEvents(xml, short = false) {
   const out = [];
   for (const e of xmlAll(xmlPlain(xml), 'StopEventResult')) {
     const svc = xmlTag(e, 'Service') || '', jref = xmlTag(svc, 'JourneyRef');
@@ -249,7 +256,7 @@ function parseStopEvents(xml) {
     const here = calls.length, tc = xmlTag(e, 'ThisCall');
     if (tc) calls.push(parseCall(tc));
     for (const c of xmlAll(e, 'OnwardCall')) calls.push(parseCall(c));
-    if (calls.length < 2) continue;
+    if (calls.length < (short ? 1 : 2)) continue;       // a short answer has the asked stop alone
     const day = own(xmlTag(svc, 'OperatingDayRef') || '');
     out.push({ key: own(jref + '|' + day), day, line: own(xmlText(xmlTag(svc, 'PublishedLineName')) || '?'),
       lineRef: own(xmlTag(svc, 'LineRef') || ''), dirRef: own(xmlTag(svc, 'DirectionRef') || ''),
@@ -651,11 +658,12 @@ async function trias(payload, ms = 20000) {
 }
 /** type 'departure' or 'arrival'. Arrivals are asked without the stops after
  *  the hub: a run that ends there has none, and one that goes on is learned in
- *  full from the departures (see learn()). That halves those answers. */
-function stopEventRequest(ref, fromMs, n, type = 'departure') {
+ *  full from the departures (see learn()). That halves those answers.
+ *  short: the asked stop alone, none of the run's other stops (see refresh()). */
+function stopEventRequest(ref, fromMs, n, type = 'departure', short = false) {
   return '<StopEventRequest><Location><LocationRef><StopPointRef>' + ref + '</StopPointRef></LocationRef><DepArrTime>' + new Date(fromMs).toISOString() +
     '</DepArrTime></Location><Params><NumberOfResults>' + n + '</NumberOfResults><StopEventType>' + type + '</StopEventType>' +
-    '<IncludePreviousCalls>true</IncludePreviousCalls><IncludeOnwardCalls>' + (type !== 'arrival') + '</IncludeOnwardCalls>' +
+    '<IncludePreviousCalls>' + !short + '</IncludePreviousCalls><IncludeOnwardCalls>' + (!short && type !== 'arrival') + '</IncludeOnwardCalls>' +
     // the default is false: timetable only
     '<IncludeRealtimeData>true</IncludeRealtimeData></Params></StopEventRequest>';
 }
@@ -908,7 +916,7 @@ function toTrips(trips, q, stops) {
  *  answer lacks is kept from before, whichever of the two is the longer. */
 function learn(journeys, j, now) {
   const old = journeys.get(j.key);
-  j.seen = now;
+  j.seen = j.asOf = now;
   if (!old) { journeys.set(j.key, j); return; }
   const keep = j.calls.length >= old.calls.length ? j : old, n = Math.min(j.calls.length, old.calls.length);
   for (let k = 0; k < n && stopKey(old.calls[k].ref) === stopKey(j.calls[k].ref); k++) {
@@ -917,7 +925,38 @@ function learn(journeys, j, now) {
       dt: c.dt != null ? c.dt : o.dt, de: c.de != null ? c.de : o.de };
   }
   if (keep === j) journeys.set(j.key, j);
-  else { old.seen = now; old.cancelled = j.cancelled; }
+  else { old.seen = old.asOf = now; old.cancelled = j.cancelled; }
+}
+/** A short answer has one stop of each run, the asked one, with the time expected there now.
+ *  The run's stops are known from a long answer; what the short one adds is how late the run
+ *  is: at a stop still ahead of the vehicle that is its delay now, at a stop behind it the
+ *  delay it left there with. That delay goes onto every stop the vehicle has not passed yet,
+ *  unless something newer is known (asOf: the moment the run's times are from).
+ *  false: the run, or this stop of it, is not known. */
+function refresh(journeys, e, now) {
+  const j = journeys.get(e.key), c = e.calls[0];
+  const k = j ? j.calls.findIndex(o => stopKey(o.ref) === stopKey(c.ref) && (c.dt != null ? o.dt === c.dt : o.at === c.at)) : -1;
+  if (k < 0) return false;
+  const o = j.calls[k], dep = c.de != null && c.dt != null;
+  j.seen = now; j.cancelled = e.cancelled;
+  if (c.ae != null) o.ae = c.ae;
+  if (c.de != null) o.de = c.de;
+  if (!dep && (c.ae == null || c.at == null)) return true;        // no live time for this run
+  const late = dep ? c.de - c.dt : c.ae - c.at, there = dep ? c.de : c.ae, asOf = Math.min(now, there);
+  if (j.asOf != null && asOf < j.asOf) return true;
+  j.asOf = asOf;
+  j.calls.forEach((x, i) => {
+    if (i === k) {                                                  // the asked stop's other time, which the answer lacks
+      if (c.ae == null && x.at != null) x.ae = x.at + late;
+      if (c.de == null && x.dt != null) x.de = x.dt + late;
+      return;
+    }
+    if (i < k && there <= now) return;                             // left behind
+    // before the asked stop: only what the vehicle has still ahead, by the times so far or by the new ones
+    if (x.at != null && (i > k || arrOf(x) > now || x.at + late > now)) x.ae = x.at + late;
+    if (x.dt != null && (i > k || depOf(x) > now || x.dt + late > now)) x.de = x.dt + late;
+  });
+  return true;
 }
 async function loadStops() {
   const lon = (RECT.minLon + RECT.maxLon) / 2, lat = (RECT.minLat + RECT.maxLat) / 2;
@@ -1080,7 +1119,7 @@ async function main(once) {
     const fixed = list.filter(h => !h.auto), was = new Map(list.filter(h => h.auto).map(h => [h.ref, h]));
     return fixed.concat(autoHubs(auto, stops, fixed).map(h => was.get(h.ref) || h));
   };
-  let pathsNew = 0, pathReqs = 0;
+  let pathsNew = 0, pathReqs = 0, shortReqs = 0;
   try { for (const [k, pts] of Object.entries(JSON.parse(fs.readFileSync(PATHS, 'utf8')).pairs || {})) if (pts.length >= 2) paths.set(k, mkPath(pts)); }
   catch (e) { if (e.code !== 'ENOENT') console.error('cannot read ' + PATHS + ': ' + e.message); }
   // stops no line serves: stop id -> when the interface last said so, kept in a file as well
@@ -1254,12 +1293,12 @@ async function main(once) {
       const road = onRoad([...journeys.values()], stops, Date.now(), paths);
       const worst = [...lates].map(([k, a]) => [k, a.filter(([t]) => Date.now() - t < 600000).length]).sort((a, b) => b[1] - a[1])[0];
       console.log('journeys ' + journeys.size + ', on the road ' + road.length + ' (' + road.filter(o => o.p.road).length + ' on a street path)' +
-        ', requests ' + reqs + ' (avg ' + (reqs ? Math.round(tookMs / reqs) : 0) + ' ms, ' + (chars / 1e6).toFixed(1) + ' MB), failed ' + fails +
+        ', requests ' + reqs + ' (' + shortReqs + ' short, avg ' + (reqs ? Math.round(tookMs / reqs) : 0) + ' ms, ' + (chars / 1e6).toFixed(1) + ' MB), failed ' + fails +
         ', paths ' + paths.size + ' (' + pathReqs + ' asked for), boards ' + boardReqs + ', trips ' + planReqs + ', reminders ' + aroundReqs +
         ', first seen late ' + lateRuns + (worst && worst[1] ? ' (most at ' + ((stops.get(worst[0]) || {}).name || worst[0]) + ': ' + worst[1] + ')' : ''));
       lateRuns = 0;
       for (const [k, a] of lates) if (!a.some(([t]) => Date.now() - t < 86400000)) lates.delete(k);
-      reqs = 0; tookMs = 0; chars = 0; fails = 0; pathReqs = 0; boardReqs = 0; planReqs = 0; aroundReqs = 0;
+      reqs = 0; tookMs = 0; chars = 0; fails = 0; pathReqs = 0; shortReqs = 0; boardReqs = 0; planReqs = 0; aroundReqs = 0;
       sweepRuns();
       for (const [k, b] of boards) if (!b.wait && !(Date.now() - b.t < 300000)) boards.delete(k);   // also those that never got an answer
       for (const [k, p] of plans) if (!p.wait && !(Date.now() - p.t < 60000)) plans.delete(k);
@@ -1314,14 +1353,18 @@ async function main(once) {
       if (streak === 1 || streak % 20 === 0) console.error('request failed (path, line ' + job.j.line + '): ' + e.message);
     }
     else try {
-      const arr = hub.type === 'arrival';
-      const xml = await trias(stopEventRequest(hub.ref, t0 - (arr ? ARR_BACK_MIN : BACK_MIN) * 60000, hub.n, hub.type));
-      const now = Date.now(), js = parseStopEvents(xml);
+      const arr = hub.type === 'arrival', short = SHORT_EVERY > 1 && !hub.rare && (hub.turns || 0) % SHORT_EVERY > 0;
+      const xml = await trias(stopEventRequest(hub.ref, t0 - (arr ? ARR_BACK_MIN : BACK_MIN) * 60000, hub.n, hub.type, short));
+      const now = Date.now(), js = parseStopEvents(xml, short);
       reqs++; tookMs += now - t0; chars += xml.length;
+      if (short) shortReqs++;
+      // the first answer of a stop is a long one; after it the stops take their long turns in different rounds
+      hub.turns = hub.turns ? hub.turns + 1 : 1 + (i - 1) % hubs.length % SHORT_EVERY;
       let lastHere = null;
       for (const j of js) {
         const h = j.calls[j.here], th = h && (h.dt != null ? h.dt : h.at);
         if (th != null && (lastHere == null || th > lastHere)) lastHere = th;
+        if (short) { refresh(journeys, j, now); continue; }
         if (depOf(j.calls[0]) > now + START_MAX_MIN * 60000) continue;
         const late = !once && !journeys.has(j.key) && now - calmSince > CALM_MIN * 60000 ? lateFrom(j, stops, now) : null;
         learn(journeys, j, now);
@@ -1335,7 +1378,8 @@ async function main(once) {
             [...new Set(lates.get(late).map(x => x[1]))].join(', ') + '), ' + hubs.length + ' in the round');
         }
       }
-      hub.n = nextCount(hub.n, js.length >= hub.n ? lastHere : null, now, hub.rare ? AHEAD_RARE : arr ? AHEAD_ARR : AHEAD_DEP);
+      hub.n = nextCount(hub.n, js.length >= hub.n ? lastHere : null, now, hub.rare ? AHEAD_RARE :
+        (arr ? AHEAD_ARR : AHEAD_DEP).map(m => m + (SHORT_EVERY > 1 ? SHORT_AHEAD_MIN : 0)));
       if (js.length) { lastOk = now; streak = 0; }
     } catch (e) {
       fails++; streak++; calmSince = Date.now();
