@@ -142,7 +142,12 @@ const UNSERVED_DAYS = 30;
 // arrivals as well. Names as TRIAS has them (stops in Graz carry no "Graz "
 // prefix); resolved to ids at start, so the list survives id changes. A third
 // entry names the town of a stop outside Graz. 'r' marks a stop asked less
-// often (RARE_EVERY): short lines with few runs, there for one line or two.
+// often (RARE_EVERY): short lines with few runs, there for one line or two,
+// and stops where lines start or end. A run is only known once a stop it
+// passes has been asked, and a busy stop is asked a few minutes ahead: a line
+// that starts away from all of them would drive its first minutes unseen. Its
+// end stop, asked an hour ahead, knows the run before it starts. A stop may be
+// listed twice, once of each kind.
 // The log's "miss" shows the lines that are still not seen.
 const HUBS = [
   ['Jakominiplatz', 'da'], ['Hauptbahnhof', 'da'], ['Don Bosco Bahnhof', 'd'], ['Puntigam Bahnhof', 'da'], ['Andritz', 'da'],
@@ -161,7 +166,11 @@ const HUBS = [
   ['Volksschule Mariagrün', 'dar'], ['Lernvilla Mariagrün', 'dar'],
   // local runs north of the city: 110, 111, 125, 130 / 121 / 241 / 260
   ['Bahnhof', 'dr', 'Gratwein-Gratkorn'], ['Hauptplatz', 'dr', 'Judendorf (Gratwein-Straßengel)'],
-  ['Abzw Rinnegg', 'dar', 'Weinitzen'], ['Busbahnhof', 'dar', 'Faßlberg']
+  ['Abzw Rinnegg', 'dar', 'Weinitzen'], ['Busbahnhof', 'dar', 'Faßlberg'],
+  // 72 and 75 turn at this roundabout; 710, 712, 714 and others meet west of the city
+  ['Kreisverkehr', 'dar', 'Raaba'], ['Busbahnhof', 'dar', 'Hitzendorf (Stmk)'],
+  // where city lines start or end away from the stops above: 63, 66 / 62 / late runs of many lines
+  ['Schulzentrum St.Peter', 'dr'], ['WKO–WIFI/tim', 'dr'], ['Don Bosco Bahnhof', 'ar']
 ];
 
 // ---- XML, just enough of it ----

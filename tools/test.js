@@ -751,7 +751,7 @@ async function pushTests() {
   const town = new Map(P.HUBS.map(([name, , t], k) => ['at:46:' + k, { name, town: t || 'Graz' }]).concat([['at:46:900', { name: 'Jakominiplatz', town: 'Elsewhere' }]]));
   const round = P.resolveHubs(town), jako = round.filter(h => h.name === 'Jakominiplatz');
   ok(round.length === P.HUBS.reduce((a, [, ask]) => a + ask.replace('r', '').length, 0) && jako.map(h => h.type).join() === 'departure,arrival' && jako.every(h => h.ref === 'at:46:0') &&
-    P.HUBS.every(([name, ask, t]) => /^(d|a|da)r?$/.test(ask) && P.HUBS.filter(h => h[0] === name && h[2] === t).length === 1),
+    P.HUBS.every(([name, ask, t]) => /^(d|a|da)r?$/.test(ask) && P.HUBS.filter(h => h[0] === name && h[2] === t && h[1].includes('r') === ask.includes('r')).length === 1),
     'trias: every hub is asked for departures, arrivals or both, by its stop in Graz');
   const dep = P.stopEventRequest('at:46:1', at('20:00:00'), 50), arr = P.stopEventRequest('at:46:1', at('20:00:00'), 50, 'arrival');
   ok(/<StopEventType>departure</.test(dep) && /<IncludeOnwardCalls>true</.test(dep) && /<StopEventType>arrival</.test(arr) && /<IncludeOnwardCalls>false</.test(arr) &&
