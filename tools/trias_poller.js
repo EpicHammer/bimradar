@@ -53,6 +53,12 @@ line returns the track of the whole run, which is cut at its stops and kept
 per pair of platforms (in a file, so a restart does not ask again). While
 paths are missing, every fourth request fetches one.
 
+Which stops to ask is a list in this file (HUBS), and the poller adds to it
+by itself: a run it sees for the first time when it has been on the map for
+minutes was missing from the map until then, and a stop where that keeps
+happening is asked as well from then on (kept in a file). Its log says how
+many runs it first saw late, which is the measure of what the map lacks.
+
 The journeys known are kept in a file too, once a minute and when the service
 is stopped. A round of the stops takes minutes and only finds runs that pass
 one of them about now, so a restart without it would leave the map thin.
@@ -80,6 +86,7 @@ const PATHS = process.env.BM_TRIAS_PATHS || '/var/apps/_trias/paths.json';
 const KEPT = process.env.BM_TRIAS_KEPT || '/var/apps/_trias/journeys.json';
 const RUNS = process.env.BM_TRIAS_RUNS || path.join(path.dirname(OUT), 'run');
 const STOPS_OUT = process.env.BM_TRIAS_STOPS || path.join(path.dirname(OUT), 'stops.json');
+const AUTO = process.env.BM_TRIAS_AUTO || '/var/apps/_trias/hubs.json';
 const UNSERVED = process.env.BM_TRIAS_UNSERVED || '/var/apps/_trias/unserved.json';
 // Street paths. While a run on the road has a stretch without one, every
 // PATH_EVERY-th request asks for it instead of a hub; a run whose path could
@@ -132,6 +139,14 @@ const STALE_S = 150;            // no answer for this long: stop writing, the fi
 const EVICT_MIN = 45;
 // …and leave out runs that start later than this: a small stop's answer reaches hours ahead
 const START_MAX_MIN = 90;
+// A run first seen more than LATE_MIN after it came onto the map was missing from it for that long.
+// A stop where AUTO_RUNS such runs a day came on is asked as well from then on, like an 'r' stop;
+// at most AUTO_MAX of them. Nothing is counted in the first CALM_MIN after a start, a failed
+// request or a quiet night: runs are seen late then whatever is asked.
+const LATE_MIN = 3;
+const AUTO_RUNS = 4;
+const AUTO_MAX = 20;
+const CALM_MIN = 15;
 const STOPS_RADIUS_M = 40000;   // well past RECT: a vehicle leaving the box is placed towards a stop outside it; also how far the app's stop search reaches
 const STOPS_REFRESH_H = 24;
 // a stop no line serves is left out of the app's list this long, then listed again: it may have got one
@@ -148,7 +163,8 @@ const UNSERVED_DAYS = 30;
 // that starts away from all of them would drive its first minutes unseen. Its
 // end stop, asked an hour ahead, knows the run before it starts. A stop may be
 // listed twice, once of each kind.
-// The log's "miss" shows the lines that are still not seen.
+// The log's "miss" shows the lines that are still not seen. What the list
+// lacks the poller adds by itself (see lateFrom).
 const HUBS = [
   ['Jakominiplatz', 'da'], ['Hauptbahnhof', 'da'], ['Don Bosco Bahnhof', 'd'], ['Puntigam Bahnhof', 'da'], ['Andritz', 'da'],
   ['Griesplatz/tim', 'd'], ['Liebenau Murpark', 'da'], ['Ostbahnhof', 'd'], ['Wetzelsdorf', 'd'],
@@ -932,6 +948,48 @@ function isOver(j, now) {
   if (endT != null && now > endT + 120000) return true;
   return now - j.seen > EVICT_MIN * 60000 && !(endT != null && now >= depOf(j.calls[0]));
 }
+/** Where a run comes onto the map: the index of its first stop inside RECT, or -1. */
+function entryStop(j, stops) {
+  for (let k = 0; k < j.calls.length; k++) { const s = stops.get(stopKey(j.calls[k].ref)); if (s && inRect(s)) return k; }
+  return -1;
+}
+/** For a run seen for the first time at now: the stop it came onto the map at,
+ *  if that was more than LATE_MIN ago and the run is still on its way; else null. */
+function lateFrom(j, stops, now) {
+  if (j.cancelled) return null;
+  const c = j.calls, k = entryStop(j, stops);
+  if (k < 0 || k === c.length - 1) return null;
+  const t = depOf(c[k]), end = arrOf(c[c.length - 1]);
+  return t != null && now - t > LATE_MIN * 60000 && end != null && now < end ? stopKey(c[k].ref) : null;
+}
+/** Counts a late run at its stop; lates: stop id -> [[when, line], …] of the
+ *  last 24 hours. True once the stop has AUTO_RUNS of them. */
+function noteLate(lates, key, line, now) {
+  const a = (lates.get(key) || []).filter(([t]) => now - t < 86400000);
+  a.push([now, line]);
+  lates.set(key, a);
+  return a.length >= AUTO_RUNS;
+}
+/** Adds a stop to those the poller asks by itself (auto: stop id -> when
+ *  added). With AUTO_MAX of them the oldest makes room: if it is still needed,
+ *  its runs are late again and it comes back. False when it was there already. */
+function addAuto(auto, key, now) {
+  if (auto.has(key)) return false;
+  if (auto.size >= AUTO_MAX) auto.delete([...auto].sort((a, b) => a[1] - b[1])[0][0]);
+  auto.set(key, now);
+  return true;
+}
+/** Those stops as entries of the round, for the ones the stop list still has
+ *  and that HUBS does not ask for departures anyway. */
+function autoHubs(auto, stops, hubs) {
+  const out = [];
+  for (const key of auto.keys()) {
+    const s = stops.get(key);
+    if (s && !hubs.some(h => h.ref === key && h.type === 'departure'))
+      out.push({ name: (s.town === 'Graz' ? '' : s.town + ' ') + s.name, ref: key, type: 'departure', n: 30, rare: true, auto: true });
+  }
+  return out;
+}
 /** The journeys known, as text for the file that carries them over a restart. */
 function packJourneys(journeys, now) { return JSON.stringify({ v: 1, t: now, journeys: [...journeys.values()] }); }
 /** …and back: key -> journey, without those that are over by now. Empty when
@@ -1007,6 +1065,16 @@ async function main(once) {
   // street paths: 'refA>refB' -> { pts, cum }, kept in a file; tried: run -> when its path was last asked for
   const paths = new Map(), tried = new Map();
   const farStops = new Map(), triedStops = new Map();   // see farStop
+  // stops asked because runs were first seen late there (see lateFrom): stop id -> when added, kept in a file
+  const auto = new Map(), lates = new Map();
+  let calmSince = Date.now(), lateRuns = 0;
+  if (!once) try { for (const [k, t] of Object.entries(JSON.parse(fs.readFileSync(AUTO, 'utf8')).stops || {})) auto.set(k, t); }
+  catch (e) { if (e.code !== 'ENOENT') console.error('cannot read ' + AUTO + ': ' + e.message); }
+  // the round with the stops of `auto` at its end; one that was in it before keeps its request size
+  const withAuto = list => {
+    const fixed = list.filter(h => !h.auto), was = new Map(list.filter(h => h.auto).map(h => [h.ref, h]));
+    return fixed.concat(autoHubs(auto, stops, fixed).map(h => was.get(h.ref) || h));
+  };
   let pathsNew = 0, pathReqs = 0;
   try { for (const [k, pts] of Object.entries(JSON.parse(fs.readFileSync(PATHS, 'utf8')).pairs || {})) if (pts.length >= 2) paths.set(k, mkPath(pts)); }
   catch (e) { if (e.code !== 'ENOENT') console.error('cannot read ' + PATHS + ': ' + e.message); }
@@ -1179,9 +1247,13 @@ async function main(once) {
     for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { saveJourneys(); savePaths(); process.exit(0); });
     setInterval(() => {
       const road = onRoad([...journeys.values()], stops, Date.now(), paths);
+      const worst = [...lates].map(([k, a]) => [k, a.filter(([t]) => Date.now() - t < 600000).length]).sort((a, b) => b[1] - a[1])[0];
       console.log('journeys ' + journeys.size + ', on the road ' + road.length + ' (' + road.filter(o => o.p.road).length + ' on a street path)' +
         ', requests ' + reqs + ' (avg ' + (reqs ? Math.round(tookMs / reqs) : 0) + ' ms, ' + (chars / 1e6).toFixed(1) + ' MB), failed ' + fails +
-        ', paths ' + paths.size + ' (' + pathReqs + ' asked for), boards ' + boardReqs + ', trips ' + planReqs + ', reminders ' + aroundReqs);
+        ', paths ' + paths.size + ' (' + pathReqs + ' asked for), boards ' + boardReqs + ', trips ' + planReqs + ', reminders ' + aroundReqs +
+        ', first seen late ' + lateRuns + (worst && worst[1] ? ' (most at ' + ((stops.get(worst[0]) || {}).name || worst[0]) + ': ' + worst[1] + ')' : ''));
+      lateRuns = 0;
+      for (const [k, a] of lates) if (!a.some(([t]) => Date.now() - t < 86400000)) lates.delete(k);
       reqs = 0; tookMs = 0; chars = 0; fails = 0; pathReqs = 0; boardReqs = 0; planReqs = 0; aroundReqs = 0;
       sweepRuns();
       for (const [k, b] of boards) if (!b.wait && !(Date.now() - b.t < 300000)) boards.delete(k);   // also those that never got an answer
@@ -1198,7 +1270,8 @@ async function main(once) {
       try {
         const s = await loadStops(), h = resolveHubs(s);
         if (s.size && h.length) {
-          stops = s; hubs = h; stopsAt = Date.now(); console.log('stops ' + s.size + ', hubs ' + h.length + ', paths ' + paths.size);
+          stops = s; hubs = withAuto(h); stopsAt = Date.now();
+          console.log('stops ' + s.size + ', hubs ' + hubs.length + ' (' + (hubs.length - h.length) + ' added by itself), paths ' + paths.size);
           try { writeAtomic(STOPS_OUT, JSON.stringify({ t: stopsAt, stops: stopsFile(s, unserved, stopsAt) })); } catch (e) { console.error('cannot write ' + STOPS_OUT + ': ' + e.message); }
           for (const [k, s] of farStops) if (!stops.has(k)) stops.set(k, s);   // after the app's file: these are for placing only
         }
@@ -1216,7 +1289,7 @@ async function main(once) {
       const s = parseStops(xml).get(far);
       if (s) { farStops.set(far, s); stops.set(far, s); }
     } catch (e) {
-      fails++; streak++;
+      fails++; streak++; calmSince = Date.now();
       triedStops.set(far, retrySoon(t0));
       if (streak === 1 || streak % 20 === 0) console.error('request failed (stop ' + far + '): ' + e.message);
     }
@@ -1231,7 +1304,7 @@ async function main(once) {
       // no trip between two stops inside the run: next time the whole run (see pathJob)
       if (!legs.length && job.b - job.a < c.length - 1) tried.set(job.key + '|whole', 0);
     } catch (e) {
-      fails++; streak++;
+      fails++; streak++; calmSince = Date.now();
       tried.set(job.key, retrySoon(t0));   // no answer at all is not "this run has no path"
       if (streak === 1 || streak % 20 === 0) console.error('request failed (path, line ' + job.j.line + '): ' + e.message);
     }
@@ -1244,12 +1317,23 @@ async function main(once) {
       for (const j of js) {
         const h = j.calls[j.here], th = h && (h.dt != null ? h.dt : h.at);
         if (th != null && (lastHere == null || th > lastHere)) lastHere = th;
-        if (!(depOf(j.calls[0]) > now + START_MAX_MIN * 60000)) learn(journeys, j, now);
+        if (depOf(j.calls[0]) > now + START_MAX_MIN * 60000) continue;
+        const late = !once && !journeys.has(j.key) && now - calmSince > CALM_MIN * 60000 ? lateFrom(j, stops, now) : null;
+        learn(journeys, j, now);
+        if (!late) continue;
+        lateRuns++;
+        if (noteLate(lates, late, j.line, now) && !hubs.some(h => h.ref === late && h.type === 'departure') && addAuto(auto, late, now)) {
+          hubs = withAuto(hubs);
+          try { writeAtomic(AUTO, JSON.stringify({ v: 1, stops: Object.fromEntries(auto) })); } catch (e) { console.error('cannot write ' + AUTO + ': ' + e.message); }
+          const s = stops.get(late);
+          console.log('hubs: also asking ' + (s.town === 'Graz' ? '' : s.town + ' ') + s.name + ' from now on (first seen on their way: ' +
+            [...new Set(lates.get(late).map(x => x[1]))].join(', ') + '), ' + hubs.length + ' in the round');
+        }
       }
       hub.n = nextCount(hub.n, js.length >= hub.n ? lastHere : null, now, hub.rare ? AHEAD_RARE : arr ? AHEAD_ARR : AHEAD_DEP);
       if (js.length) { lastOk = now; streak = 0; }
     } catch (e) {
-      fails++; streak++;
+      fails++; streak++; calmSince = Date.now();
       if (streak === 1 || streak % 20 === 0) console.error('request failed (' + hub.name + ', ' + hub.type + '): ' + e.message);
     }
     const now = Date.now();
@@ -1262,6 +1346,7 @@ async function main(once) {
     }
     const busy = onRoad([...journeys.values()], stops, now).length > 0 || i <= hubs.length;
     // back off while the interface is failing: 4, 8, 16 … 60 s
+    if (!busy) calmSince = now;
     const gap = streak ? Math.min(60, REQ_GAP_S * 2 ** Math.min(streak, 5)) : once ? 1 : busy ? REQ_GAP_S : IDLE_GAP_S;
     await sleep(Math.max(500, gap * 1000 - (Date.now() - t0)));
   }
