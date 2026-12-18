@@ -151,10 +151,9 @@ const UNSERVED_DAYS = 30;
 // The log's "miss" shows the lines that are still not seen.
 const HUBS = [
   ['Jakominiplatz', 'da'], ['Hauptbahnhof', 'da'], ['Don Bosco Bahnhof', 'd'], ['Puntigam Bahnhof', 'da'], ['Andritz', 'da'],
-  ['Geidorfplatz', 'd'], ['Griesplatz/tim', 'd'], ['LKH Med Uni/Klinikum Nord', 'd'], ['Liebenau Murpark', 'da'],
-  ['Zentralfriedhof', 'd'], ['Ostbahnhof', 'd'], ['Wetzelsdorf', 'd'],
+  ['Griesplatz/tim', 'd'], ['Liebenau Murpark', 'da'], ['Ostbahnhof', 'd'], ['Wetzelsdorf', 'd'],
   // regional buses end at these two
-  ['Andreas-Hofer-Platz', 'da'], ['Österreichische Gesundheitskasse', 'a'],
+  ['Andreas-Hofer-Platz', 'a'], ['Österreichische Gesundheitskasse', 'a'],
   // lines that pass none of the above: 82, 60, 68/69, 48, and the Mariatrost branch
   // (Teichhof: the E1 bus passes it both ways, Mariagrün only on its way out)
   ['St.Leonhard/Klinikum Mitte', 'da'], ['Krenngasse', 'da'], ['St.Peter', 'da'], ['Gösting', 'da'], ['Teichhof', 'd'],
@@ -170,7 +169,16 @@ const HUBS = [
   // 72 and 75 turn at this roundabout; 710, 712, 714 and others meet west of the city
   ['Kreisverkehr', 'dar', 'Raaba'], ['Busbahnhof', 'dar', 'Hitzendorf (Stmk)'],
   // where city lines start or end away from the stops above: 63, 66 / 62 / late runs of many lines
-  ['Schulzentrum St.Peter', 'dr'], ['WKO–WIFI/tim', 'dr'], ['Don Bosco Bahnhof', 'ar']
+  ['Schulzentrum St.Peter', 'dr'], ['WKO–WIFI/tim', 'dr'], ['Don Bosco Bahnhof', 'ar'],
+  // Worked out from the timetable of a whole day: where runs came onto the map before any stop
+  // above had reported them. 511, 514, 515 / 62, 1 / 451, 452 / 421, 425, 68 / 717, 711
+  ['Wagersfeldstraße', 'ar', 'Wagersbach'], ['Auster Sport- und Wellnessbad', 'dr'], ['Bahnhof', 'ar', 'Raaba'],
+  ['Lustbühel', 'dar'], ['Feichtinger', 'dr', 'Attendorfberg'],
+  // 110, 120, 125, 130 / 420, 421 / 541, 551 / 67, 671 / 665 / 512 / 720, 740
+  ['Hauptplatz', 'dr', 'Gratwein'], ['Kirchweg', 'dr', 'Hönigtal'], ['Ort', 'dr', 'Prosdorf'], ['Trattenweg', 'dr'],
+  ['Endstation', 'ar', 'Seiersberg'], ['Schulzentrum', 'ar', 'Hausmannstätten'], ['Ort', 'dr', 'Lieboch'],
+  // trams and buses that start at the depot or in the west of the city
+  ['Alte Poststraße', 'dar'], ['Grottenhofstraße', 'dr']
 ];
 
 // ---- XML, just enough of it ----
