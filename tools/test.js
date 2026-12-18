@@ -819,6 +819,14 @@ async function pushTests() {
   const t2 = new Map(); P.learn(t2, trip(), 0);
   ok(P.refresh(t2, ev(4, 20 * M, 20 * M + 90000, true), M) === true && t2.get('k').calls[4].ae === 20 * M + 90000 && t2.get('k').calls[0].de === 2 * M && t2.get('k').calls[2].ae === 11 * M + 30000,
     'trias: an arrival expected late at the end stop delays the whole run ahead');
+  // what a long answer knew about each stop stays: the run was expected to make up a minute by stop 3 and all of it by the end
+  const t3 = new Map(), prof = trip(); prof.calls[2].de = 12 * M + 30000; prof.calls[3].ae = 16 * M; prof.calls[3].de = 16 * M + 30000; prof.calls[4].ae = 20 * M;
+  P.learn(t3, prof, 0); P.refresh(t3, ev(2, 10 * M + 30000, 12 * M + 30000), 7 * M);
+  const same = t3.get('k').calls.map(x => [x.ae, x.de]).join();
+  P.refresh(t3, ev(2, 10 * M + 30000, 13 * M), 8 * M);
+  ok(same === [[null, null], [null, null], [10 * M, 12 * M + 30000], [16 * M, 16 * M + 30000], [20 * M, null]].join() &&
+    t3.get('k').calls[3].ae === 16 * M + 30000 && t3.get('k').calls[4].ae === 20 * M + 30000 && t3.get('k').calls[2].de === 13 * M && t3.get('k').calls[2].ae === 10 * M + 30000 && t3.get('k').calls[1].de === null,
+    'trias: the stops ahead move by as much as the asked stop\'s time moved, and not at all when it did not');
   const quiet = ev(2, 10 * M + 30000, null); P.refresh(t2, quiet, 2 * M);
   ok(t2.get('k').calls[2].de === 12 * M && t2.get('k').seen === 2 * M, 'trias: a short answer without a live time keeps what was known');
   ok(P.refresh(t2, { ...ev(2, 10 * M + 30000, null), key: 'other' }, M) === false && P.refresh(t2, ev(3, 99 * M, null), M) === false && P.refresh(t2, ev(7, 10 * M, null), M) === false,

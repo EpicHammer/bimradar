@@ -928,34 +928,34 @@ function learn(journeys, j, now) {
   else { old.seen = old.asOf = now; old.cancelled = j.cancelled; }
 }
 /** A short answer has one stop of each run, the asked one, with the time expected there now.
- *  The run's stops are known from a long answer; what the short one adds is how late the run
- *  is: at a stop still ahead of the vehicle that is its delay now, at a stop behind it the
- *  delay it left there with. That delay goes onto every stop the vehicle has not passed yet,
- *  unless something newer is known (asOf: the moment the run's times are from).
- *  false: the run, or this stop of it, is not known. */
+ *  The run's stops and the time expected at each are known from a long answer; what the short
+ *  one adds is by how much the asked stop's time has moved since. Every stop the vehicle has
+ *  not passed yet moves by as much, so what the long answer knew about each stop (a run makes
+ *  up time at some and loses it at others) stays. A stop behind the vehicle tells how it left
+ *  there, which moves nothing when something newer is known (asOf: the moment the run's times
+ *  are from). false: the run, or this stop of it, is not known. */
 function refresh(journeys, e, now) {
   const j = journeys.get(e.key), c = e.calls[0];
   const k = j ? j.calls.findIndex(o => stopKey(o.ref) === stopKey(c.ref) && (c.dt != null ? o.dt === c.dt : o.at === c.at)) : -1;
   if (k < 0) return false;
   const o = j.calls[k], dep = c.de != null && c.dt != null;
   j.seen = now; j.cancelled = e.cancelled;
-  if (c.ae != null) o.ae = c.ae;
-  if (c.de != null) o.de = c.de;
   if (!dep && (c.ae == null || c.at == null)) return true;        // no live time for this run
-  const late = dep ? c.de - c.dt : c.ae - c.at, there = dep ? c.de : c.ae, asOf = Math.min(now, there);
-  if (j.asOf != null && asOf < j.asOf) return true;
-  j.asOf = asOf;
-  j.calls.forEach((x, i) => {
-    if (i === k) {                                                  // the asked stop's other time, which the answer lacks
-      if (c.ae == null && x.at != null) x.ae = x.at + late;
-      if (c.de == null && x.dt != null) x.de = x.dt + late;
-      return;
-    }
-    if (i < k && there <= now) return;                             // left behind
-    // before the asked stop: only what the vehicle has still ahead, by the times so far or by the new ones
-    if (x.at != null && (i > k || arrOf(x) > now || x.at + late > now)) x.ae = x.at + late;
-    if (x.dt != null && (i > k || depOf(x) > now || x.dt + late > now)) x.de = x.dt + late;
-  });
+  const there = dep ? c.de : c.ae, by = there - (dep ? (o.de != null ? o.de : o.dt) : (o.ae != null ? o.ae : o.at));
+  const fresh = !(j.asOf != null && Math.min(now, there) < j.asOf);
+  if (fresh) {
+    j.asOf = Math.min(now, there);
+    j.calls.forEach((x, i) => {
+      if (i === k || (i < k && there <= now)) return;              // the asked stop: below; before it: left behind
+      // before the asked stop only what the vehicle still has ahead, by the times so far or by the new ones
+      const a = x.at != null ? (x.ae != null ? x.ae : x.at) : null, d = x.dt != null ? (x.de != null ? x.de : x.dt) : null;
+      if (a != null && (i > k || a > now || a + by > now)) x.ae = a + by;
+      if (d != null && (i > k || d > now || d + by > now)) x.de = d + by;
+    });
+  }
+  // the asked stop itself: what the answer says, and its other time moved along
+  if (c.ae != null) o.ae = c.ae; else if (fresh && o.at != null) o.ae = (o.ae != null ? o.ae : o.at) + by;
+  if (c.de != null) o.de = c.de; else if (fresh && o.dt != null) o.de = (o.de != null ? o.de : o.dt) + by;
   return true;
 }
 async function loadStops() {
