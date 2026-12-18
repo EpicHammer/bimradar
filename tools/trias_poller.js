@@ -154,7 +154,9 @@ const UNSERVED_DAYS = 30;
 // Stops that between them see every line in the box, as [name, what to ask].
 // 'd' asks for departures: every run through the stop, both directions. A run
 // that ENDS at a stop does not depart there, so where lines end 'a' asks for
-// arrivals as well. Names as TRIAS has them (stops in Graz carry no "Graz "
+// arrivals as well. Arrivals alone only where runs end: an arrival tells the
+// stops up to this one, so a run passing through would end here for the map
+// unless another stop reports the rest. Names as TRIAS has them (stops in Graz carry no "Graz "
 // prefix); resolved to ids at start, so the list survives id changes. A third
 // entry names the town of a stop outside Graz. 'r' marks a stop asked less
 // often (RARE_EVERY): short lines with few runs, there for one line or two,
@@ -188,13 +190,16 @@ const HUBS = [
   ['Schulzentrum St.Peter', 'dr'], ['WKO–WIFI/tim', 'dr'], ['Don Bosco Bahnhof', 'ar'],
   // Worked out from the timetable of a whole day: where runs came onto the map before any stop
   // above had reported them. 511, 514, 515 / 62, 1 / 451, 452 / 421, 425, 68 / 717, 711
-  ['Wagersfeldstraße', 'ar', 'Wagersbach'], ['Auster Sport- und Wellnessbad', 'dr'], ['Bahnhof', 'ar', 'Raaba'],
+  ['Wagersfeldstraße', 'dr', 'Wagersbach'], ['Auster Sport- und Wellnessbad', 'dr'], ['Bahnhof', 'ar', 'Raaba'],
   ['Lustbühel', 'dar'], ['Feichtinger', 'dr', 'Attendorfberg'],
   // 110, 120, 125, 130 / 420, 421 / 541, 551 / 67, 671 / 665 / 512 / 720, 740
   ['Hauptplatz', 'dr', 'Gratwein'], ['Kirchweg', 'dr', 'Hönigtal'], ['Ort', 'dr', 'Prosdorf'], ['Trattenweg', 'dr'],
-  ['Endstation', 'ar', 'Seiersberg'], ['Schulzentrum', 'ar', 'Hausmannstätten'], ['Ort', 'dr', 'Lieboch'],
+  ['Endstation', 'dr', 'Seiersberg'], ['Schulzentrum', 'ar', 'Hausmannstätten'], ['Ort', 'dr', 'Lieboch'],
   // trams and buses that start at the depot or in the west of the city
-  ['Alte Poststraße', 'dar'], ['Grottenhofstraße', 'dr']
+  ['Alte Poststraße', 'dar'], ['Grottenhofstraße', 'dr'],
+  // 665 / 121, 718 / 440, 441, 420 / 32, 62 / 710, 714
+  ['Erlenweg', 'dr', 'Gedersberg'], ['Hochschlossweg', 'dr', 'Plankenwarth'], ['Busbahnhof', 'ar', 'Nestelbach bei Graz'],
+  ['Bad Straßgang', 'dr'], ['Fürndörflersiedlung', 'dr', 'Hitzendorf (Stmk)']
 ];
 
 // ---- XML, just enough of it ----
