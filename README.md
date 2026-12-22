@@ -14,7 +14,7 @@ JavaScript all the way down.
   updates (the feed refreshes every 7 s; positions are tweened in between).
 - **Real line colours.** Trams wear the official Graz line colours — cyan 1,
   light-green 3, gold 4, dark-blue 5, dark-green 6/16, red 7/17, purple 23 —
-  sampled from the Verbund Linie network plan.
+  sampled from the official network plan.
 - **Five categories, colour-coded:** Bims, Stadtbus, RegioBus, **Nachtlinien**
   (violet — because at 2 a.m. that's what you care about), and trains.
 - **Every stop**, as *Haltestelle* "H" badges; red where a tram calls, grey for
@@ -34,8 +34,14 @@ JavaScript all the way down.
 
 ## Where the data comes from
 
-Everything comes from the Verkehrsverbund Steiermark's HAFAS instance — the same
-platform behind the official BusBahnBim app:
+By default everything comes from the official TRIAS interface for Styria, through
+`tools/trias_poller.js` on the server: timetable, live times, stops, departures
+and trips. It has no vehicle positions, so the poller works out where each
+vehicle is from its times at the stops and writes `/api/trias.json`. The access
+URL is personal and not in this repo.
+
+The old source is still there with *New data source* switched off in the
+settings, and will be removed. It is an undocumented HAFAS endpoint:
 
 | Call | Used for |
 |---|---|
@@ -46,7 +52,7 @@ platform behind the official BusBahnBim app:
 | `LocMatch` | trip-planner autocomplete |
 | `TripSearch` | journey planning |
 
-In production a tiny server-side poller (`tools/feed_poller.js`, run via systemd)
+For it a tiny server-side poller (`tools/feed_poller.js`, run via systemd)
 polls `JourneyGeoPos` for the whole Graz area every 5 s, snaps positions onto the
 route polylines, ships the street geometry between reports, and atomically writes
 a static `/api/vehicles.json` that nginx serves to every client — one upstream
@@ -72,7 +78,7 @@ The underlying data is produced by the operators who run the vehicles: Graz Lini
   the official app. It works and the request volume matches what that app
   generates, but nothing is guaranteed — the operator could change it any day.
   Don't build anything commercial on it.
-- **Positions are often interpolated**, not raw GPS: HAFAS reports where a vehicle
+- **Positions are worked out**, not raw GPS: both sources say where a vehicle
   *should* be given its current delay. A Bim's dot can sit a stop or two from
   reality. It's a radar, not a tracker bolted to the vehicle.
 
@@ -93,7 +99,9 @@ node tools/feed_poller.js     # writes api/vehicles.json every 5 s
 ```
 
 — point it at a directory your web server serves as `/api/`, or skip it entirely
-(the client falls back to direct HAFAS queries, just a little slower).
+(the client falls back to direct HAFAS queries, just a little slower). Either way
+switch *New data source* off in the settings: without the TRIAS poller the
+default source has nothing to show.
 Visitor numbers come from the nginx log, without cookies or tracking code:
 `node tools/stats.js` (nightly: `--write` into `/var/apps/_stats/bimradar.json`,
 totals only). The PWA icons and launch screens are rendered from one artwork with
@@ -104,6 +112,5 @@ totals only). The PWA icons and launch screens are rendered from one artwork wit
 MIT — see [LICENSE](LICENSE).
 
 Unofficial hobby project. Not affiliated with, endorsed by, or supported by
-Holding Graz or Verbund Linie. For tickets and official information use
-[GrazMobil](https://www.holding-graz.at/de/mobilitaet/) or
-[BusBahnBim](https://www.verbundlinie.at).
+any transport company or association. For tickets and official information use
+their own apps.

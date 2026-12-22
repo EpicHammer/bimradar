@@ -31,7 +31,6 @@
   <!-- warm up the third-party origins while the HTML is still parsing -->
   <link rel="preconnect" href="https://basemaps.cartocdn.com" crossorigin>
   <link rel="preconnect" href="https://tiles.basemaps.cartocdn.com" crossorigin>
-  <link rel="preconnect" href="https://verkehrsauskunft.verbundlinie.at" crossorigin>
 
   <!-- self-hosted MapLibre: same origin as the page, gzipped by our nginx, no
        unpkg handshake. defer lets the UI paint before the 210 KB script lands. -->
@@ -793,10 +792,10 @@
         </div>
         <div class="setrow">
           <span class="settx">
-            <span class="setlab" id="srclab" data-i18="New data source (test)">New data source (test)</span>
+            <span class="setlab" id="srclab" data-i18="New data source">New data source</span>
             <span class="setsub" data-i18="The vehicles on the map, the departures, the stops, the stop search and the trip planner.">The vehicles on the map, the departures, the stops, the stop search and the trip planner.</span>
           </span>
-          <button class="switch" id="srcbtn" type="button" role="switch" aria-checked="false" aria-labelledby="srclab"></button>
+          <button class="switch" id="srcbtn" type="button" role="switch" aria-checked="true" aria-labelledby="srclab"></button>
         </div>
         <div class="setrow" id="setinst" hidden>
           <span class="settx">
@@ -809,9 +808,9 @@
       <h3 class="sechead" id="legal" data-i18="Legal notice">Legal notice</h3>
     <div class="about note" id="about">
       <p data-i18="BimRadar is a private, non-commercial project by Elias Hammer, Graz.">BimRadar is a private, non-commercial project by Elias Hammer, Graz.</p>
-      <p data-i18="Unofficial: not affiliated with Verbund Linie or Holding Graz. Timetable and live data come from Verbund Linie, the map from OpenStreetMap contributors and CARTO. All information without guarantee.">Unofficial: not affiliated with Verbund Linie or Holding Graz. Timetable and live data come from Verbund Linie, the map from OpenStreetMap contributors and CARTO. All information without guarantee.</p>
+      <p data-i18="Unofficial: not affiliated with any transport company or association. Timetable and live times come from a public transport data interface, and the vehicles are placed on the map from those times. The map is from OpenStreetMap contributors and CARTO. All information without guarantee.">Unofficial: not affiliated with any transport company or association. Timetable and live times come from a public transport data interface, and the vehicles are placed on the map from those times. The map is from OpenStreetMap contributors and CARTO. All information without guarantee.</p>
       <p data-i18="Privacy: no cookies, no tracking, no accounts. Favourites, recent places and settings stay on this device. Your location is sent only for what you ask for: nearby departures and routes from where you are.">Privacy: no cookies, no tracking, no accounts. Favourites, recent places and settings stay on this device. Your location is sent only for what you ask for: nearby departures and routes from where you are.</p>
-      <p data-i18="The app loads departures, routes and searches from Verbund Linie, map tiles from CARTO, place search from Photon (Komoot) and walking routes from routing.openstreetmap.de; these services see your IP address. The server (Hetzner, Germany, behind Cloudflare) keeps its access log for 14 days, for troubleshooting and anonymous visit counts. A departure reminder is stored until it has been sent.">The app loads departures, routes and searches from Verbund Linie, map tiles from CARTO, place search from Photon (Komoot) and walking routes from routing.openstreetmap.de; these services see your IP address. The server (Hetzner, Germany, behind Cloudflare) keeps its access log for 14 days, for troubleshooting and anonymous visit counts. A departure reminder is stored until it has been sent.</p>
+      <p data-i18="The app loads vehicles, departures and trips from its own server, which asks the transport data interface without passing on your IP address. Map tiles come from CARTO, place search from Photon (Komoot) and walking routes from routing.openstreetmap.de; these services see your IP address, and so does the transport information service while the new data source is switched off. The server (Hetzner, Germany, behind Cloudflare) keeps its access log for 14 days, for troubleshooting and anonymous visit counts. A departure reminder is stored until it has been sent.">The app loads vehicles, departures and trips from its own server, which asks the transport data interface without passing on your IP address. Map tiles come from CARTO, place search from Photon (Komoot) and walking routes from routing.openstreetmap.de; these services see your IP address, and so does the transport information service while the new data source is switched off. The server (Hetzner, Germany, behind Cloudflare) keeps its access log for 14 days, for troubleshooting and anonymous visit counts. A departure reminder is stored until it has been sent.</p>
     </div>
     </section>
 
@@ -892,7 +891,7 @@
       "Automatic":"Automatisch",
       "Light":"Hell",
       "Dark":"Dunkel",
-      "New data source (test)":"Neue Datenquelle (Test)",
+      "New data source":"Neue Datenquelle",
       "The vehicles on the map, the departures, the stops, the stop search and the trip planner.":"Die Fahrzeuge auf der Karte, die Abfahrten, die Haltestellen, die Haltestellensuche und der Routenplaner.",
       "too many searches right now, try again in a minute":"gerade zu viele Suchen, bitte in einer Minute noch einmal",
       "Tap Share, then “Add to Home Screen”.":"Auf „Teilen“ tippen, dann „Zum Home-Bildschirm“.",
@@ -927,12 +926,12 @@
       "Legal notice":"Impressum",
       "BimRadar is a private, non-commercial project by Elias Hammer, Graz.":
         "BimRadar ist ein privates, nicht kommerzielles Projekt. Medieninhaber und Herausgeber: Elias Hammer, Graz.",
-      "Unofficial: not affiliated with Verbund Linie or Holding Graz. Timetable and live data come from Verbund Linie, the map from OpenStreetMap contributors and CARTO. All information without guarantee.":
-        "Inoffiziell: keine Verbindung zu Verbund Linie oder Holding Graz. Fahrplan- und Echtzeitdaten stammen von der Verbund Linie, die Karte von OpenStreetMap-Mitwirkenden und CARTO. Alle Angaben ohne Gewähr.",
+      "Unofficial: not affiliated with any transport company or association. Timetable and live times come from a public transport data interface, and the vehicles are placed on the map from those times. The map is from OpenStreetMap contributors and CARTO. All information without guarantee.":
+        "Inoffiziell: keine Verbindung zu einem Verkehrsunternehmen oder Verkehrsverbund. Fahrplan- und Echtzeiten stammen aus einer öffentlichen Datenschnittstelle; die Fahrzeuge werden anhand dieser Zeiten auf der Karte platziert. Die Karte stammt von OpenStreetMap-Mitwirkenden und CARTO. Alle Angaben ohne Gewähr.",
       "Privacy: no cookies, no tracking, no accounts. Favourites, recent places and settings stay on this device. Your location is sent only for what you ask for: nearby departures and routes from where you are.":
         "Datenschutz: keine Cookies, kein Tracking, keine Konten. Favoriten, letzte Ziele und Einstellungen bleiben auf diesem Gerät. Dein Standort wird nur für das übertragen, was du anforderst: Abfahrten in der Nähe und Routen ab deinem Standort.",
-      "The app loads departures, routes and searches from Verbund Linie, map tiles from CARTO, place search from Photon (Komoot) and walking routes from routing.openstreetmap.de; these services see your IP address. The server (Hetzner, Germany, behind Cloudflare) keeps its access log for 14 days, for troubleshooting and anonymous visit counts. A departure reminder is stored until it has been sent.":
-        "Die App lädt Abfahrten, Routen und Suchergebnisse von der Verbund Linie, Kartenkacheln von CARTO, die Ortssuche von Photon (Komoot) und Fußwege von routing.openstreetmap.de; diese Dienste sehen deine IP-Adresse. Der Server (Hetzner, Deutschland, hinter Cloudflare) speichert sein Zugriffsprotokoll 14 Tage, zur Fehlersuche und für anonyme Besuchszahlen. Eine Abfahrtserinnerung wird gespeichert, bis sie verschickt ist.",
+      "The app loads vehicles, departures and trips from its own server, which asks the transport data interface without passing on your IP address. Map tiles come from CARTO, place search from Photon (Komoot) and walking routes from routing.openstreetmap.de; these services see your IP address, and so does the transport information service while the new data source is switched off. The server (Hetzner, Germany, behind Cloudflare) keeps its access log for 14 days, for troubleshooting and anonymous visit counts. A departure reminder is stored until it has been sent.":
+        "Die App lädt Fahrzeuge, Abfahrten und Verbindungen vom eigenen Server, der die Datenschnittstelle abfragt, ohne deine IP-Adresse weiterzugeben. Kartenkacheln kommen von CARTO, die Ortssuche von Photon (Komoot) und Fußwege von routing.openstreetmap.de; diese Dienste sehen deine IP-Adresse, ebenso der Auskunftsdienst, solange die neue Datenquelle ausgeschaltet ist. Der Server (Hetzner, Deutschland, hinter Cloudflare) speichert sein Zugriffsprotokoll 14 Tage, zur Fehlersuche und für anonyme Besuchszahlen. Eine Abfahrtserinnerung wird gespeichert, bis sie verschickt ist.",
       "Map background unavailable — vehicles still update":"Kartenhintergrund nicht verfügbar — Fahrzeuge werden weiter aktualisiert",
       "no answer":"keine Antwort"
     };
@@ -3302,9 +3301,9 @@
         pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
         style: isDark() ? STYLE.dark : STYLE.light,
         center: cam ? [cam.lng, cam.lat] : [GRAZ.lng, GRAZ.lat], zoom: cam ? cam.z : 13,
-        // the timetable + live data come from Verbund Linie's HAFAS: credit them
-        // next to the map licence (German, like their own app)
-        attributionControl: { compact: true, customAttribution:
+        // the old source is credited next to the map licence; the terms of the
+        // new one do not allow its operator's name
+        attributionControl: feedSrc === 'trias' ? { compact: true } : { compact: true, customAttribution:
           'Daten: <a href="https://www.verbundlinie.at" target="_blank" rel="noopener">Verbund Linie</a>' },
         pitch: pitched ? 45 : 0,
         dragRotate: false, pitchWithRotate: false, maxPitch: 45
@@ -3741,16 +3740,16 @@
     // to HAFAS. Direct HAFAS stays as the fallback: used when the file is stale
     // (poller down) or the viewport leaves the cached Graz rect.
     //
-    // Test switch ("New data source (test)", in the settings): the map's vehicles
-    // then come from ./api/trias.json instead, a second file the VPS builds
-    // from the official stop-time interface, in the same shape. That source
-    // has no "what is in this view" request, so past its box the map stays
-    // empty, and nothing falls back to HAFAS while the switch is on: the two
-    // are meant to be compared, not mixed. Everything else in the app
-    // (departures, search, trips) is untouched by the switch.
+    // That is the old source. The default is the new one: ./api/trias.json, a
+    // file the VPS builds from the official stop-time interface, in the same
+    // shape; departures, stops, search and trips come through our server too.
+    // It has no "what is in this view" request, so past its box the map stays
+    // empty, and nothing falls back to HAFAS: the two are never mixed. "New
+    // data source" in the settings switches back (bm_src = 'hafas').
     const PROXY_URLS = { hafas: './api/vehicles.json', trias: './api/trias.json' };
-    let feedSrc = 'hafas';
-    try { if (localStorage.getItem('bm_src') === 'trias') feedSrc = 'trias'; } catch (e) {}
+    const srcOf = saved => saved === 'hafas' ? 'hafas' : 'trias';
+    let feedSrc = 'trias';
+    try { feedSrc = srcOf(localStorage.getItem('bm_src')); } catch (e) {}
     const PROXY_RECT = { minLon: 15.30, maxLon: 15.60, minLat: 46.98, maxLat: 47.15 };
     const PROXY_MAX_AGE = 20000;
     // keep vehicles just off-screen
@@ -6363,11 +6362,12 @@
     });
     // ...and the reload comes back to where the language was changed
     try { if (sessionStorage.getItem('bm_set') === '1') { sessionStorage.removeItem('bm_set'); openSettings(); } } catch (e) {}
-    // the test switch: flip, remember, and ask at once. The two sources name
+    // the source switch: flip, remember, and ask at once. The two sources name
     // their vehicles differently, so the next report replaces every marker.
+    // (The credit on the map follows at the next start.)
     $('srcbtn').addEventListener('click', () => {
       feedSrc = feedSrc === 'trias' ? 'hafas' : 'trias';
-      try { if (feedSrc === 'trias') localStorage.setItem('bm_src', 'trias'); else localStorage.removeItem('bm_src'); } catch (e) {}
+      try { if (feedSrc === 'hafas') localStorage.setItem('bm_src', 'hafas'); else localStorage.removeItem('bm_src'); } catch (e) {}
       paintSrcBtn();
       try { info.close(); } catch (e) {}
       clearRoute();
