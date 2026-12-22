@@ -434,6 +434,11 @@ async function pushTests() {
   const keys = [...html.matchAll(/data-i18="([^"]+)"/g)].map(m => m[1]);
   const missing = keys.filter(k => DE[k] == null);
   ok(keys.length >= 5 && missing.length === 0, 'markup: every data-i18 text has a German entry' + (missing.length ? ' — missing: ' + missing.map(s => s.slice(0, 40)).join(' | ') : ''));
+  // pulling the panel above its top stop
+  const { sheetPull } = box(script, ['sheetPull']);
+  const pulls = [0, -1, -20, -100, -400, -5000].map(y => sheetPull(y, 500));
+  ok(sheetPull(120, 500) === 120 && sheetPull(900, 500) === 500, 'panel: between its stops it follows the finger, and never goes below the lowest');
+  ok(pulls.every((p, i) => !i || p < pulls[i - 1] && p > -64) && pulls[1] < -0.5 && pulls[3] > -40, 'panel: above the top stop it follows less and less, never 64 px');
   // the page that shows how to install the app
   const page = fs.readFileSync(path.join(root, 'app/index.html'), 'utf8'), body = page.slice(page.indexOf('<body>'), page.indexOf('<script>'));
   const files = [...page.matchAll(/(?:href|src)="(\.\.?\/[^"?]*)/g)].map(m => m[1]);
