@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>BimRadar aufs Handy</title>
+  <meta name="description" content="BimRadar als App aufs iPhone oder Android-Handy holen: Bims und Busse in Graz live auf der Karte.">
+  <meta property="og:title" content="BimRadar aufs Handy">
+  <meta property="og:description" content="Bims und Busse in Graz live auf der Karte. Kostenlos, ohne Werbung, ohne Konto.">
+  <meta property="og:image" content="https://bimradar.at/icons/icon-512.png">
+  <meta property="og:url" content="https://bimradar.at/app/">
+  <!-- the app's own manifest: installing from here installs the app, which opens on the map -->
+  <link rel="manifest" href="../manifest.json">
+  <meta name="theme-color" content="#0d0f12" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f5f6f8" media="(prefers-color-scheme: light)">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="BimRadar">
+  <link rel="apple-touch-icon" href="../icons/icon-180.png?v=3">
+  <link rel="icon" href="../icons/icon-32.png?v=4" sizes="32x32">
+  <style>
+    :root { color-scheme: dark; --bg: #0d0f12; --fg: #e8eaed; --muted: #9aa0a6; --accent: #6ea8fe; --onaccent: #0d0f12; --line: #23262b; --card: #14171c; }
+    :root[data-theme="light"] { color-scheme: light; --bg: #f5f6f8; --fg: #1a1c1e; --muted: #5f6368; --accent: #1a6dff; --onaccent: #fff; --line: #e4e4e1; --card: #fff; }
+    @media (prefers-color-scheme: light) {
+      :root:not([data-theme="dark"]) { color-scheme: light; --bg: #f5f6f8; --fg: #1a1c1e; --muted: #5f6368; --accent: #1a6dff; --onaccent: #fff; --line: #e4e4e1; --card: #fff; }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--fg); line-height: 1.5;
+      font: 1rem/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    /* both languages are in the page; the one not chosen is hidden */
+    html[lang="de"] .en, html[lang="en"] .de, [hidden] { display: none !important; }
+    .wrap { max-width: 980px; margin: 0 auto; padding: max(1rem, env(safe-area-inset-top)) 1.1rem calc(2rem + env(safe-area-inset-bottom)); }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 44px; }
+    .brand { display: flex; align-items: center; gap: .6rem; font-weight: 750; font-size: 1.1rem; color: inherit; text-decoration: none; }
+    .brand img { width: 34px; height: 34px; border-radius: 9px; }
+    .lang { min-height: 44px; min-width: 44px; background: none; border: 0; color: var(--muted); font: inherit; font-size: .9rem; cursor: pointer; }
+    .top { display: grid; gap: 1.8rem; margin-top: 1.4rem; }
+    h1 { font-size: clamp(1.9rem, 6.5vw, 3rem); line-height: 1.1; letter-spacing: -.02em; margin: 0 0 .7rem; text-wrap: balance; }
+    .lead { color: var(--muted); font-size: 1.05rem; margin: 0 0 1.3rem; max-width: 34rem; }
+    .btns { display: flex; flex-wrap: wrap; gap: .6rem; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 1.3rem; border-radius: 999px;
+      border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; font-weight: 650; text-decoration: none; cursor: pointer; }
+    .btn.main { background: var(--accent); border-color: var(--accent); color: var(--onaccent); }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    .shot { display: block; width: min(62vw, 250px); height: auto; margin: 0 auto; border-radius: 30px; border: 7px solid #23262b; background: #23262b; }
+    h2 { font-size: 1.3rem; margin: 2.4rem 0 .8rem; letter-spacing: -.01em; }
+    .ways { display: grid; gap: .8rem; }
+    details { background: var(--card); border: 1px solid var(--line); border-radius: 18px; }
+    summary { display: flex; align-items: center; min-height: 56px; padding: 0 1.1rem; font-weight: 650; cursor: pointer; list-style: none; border-radius: 18px; }
+    summary::-webkit-details-marker { display: none; }
+    summary::after { content: ""; margin-left: auto; width: 9px; height: 9px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
+    details[open] summary::after { transform: translateY(2px) rotate(225deg); }
+    .in { padding: 0 1.1rem 1.1rem; }
+    ol { margin: 0; padding: 0; list-style: none; counter-reset: s; display: grid; gap: .75rem; }
+    ol li { counter-increment: s; position: relative; padding-left: 2.4rem; min-height: 1.7rem; }
+    ol li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 1.6rem; height: 1.6rem; border-radius: 50%; display: grid; place-items: center;
+      font-size: .85rem; font-weight: 700; color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); }
+    .ico { width: 1.15em; height: 1.15em; vertical-align: -.2em; color: var(--accent); }
+    .hint { color: var(--muted); font-size: .9rem; margin: .9rem 0 0; }
+    .warn { border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); background: color-mix(in srgb, var(--accent) 10%, var(--card));
+      border-radius: 14px; padding: .8rem 1rem; margin: 0 0 .8rem; }
+    .qr { display: flex; flex-wrap: wrap; align-items: center; gap: 1.1rem; }
+    .qr img { width: 170px; height: 170px; border-radius: 12px; }
+    .qr p { flex: 1 1 12rem; margin: 0; }
+    .feat { margin: 0; padding: 0; list-style: none; display: grid; gap: .55rem; }
+    .feat li { padding-left: 1.5rem; position: relative; }
+    .feat li::before { content: ""; position: absolute; left: .2rem; top: .4em; width: .35rem; height: .7rem; border: solid var(--accent); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+    footer { margin-top: 2.6rem; padding-top: 1rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .85rem; }
+    /* on a phone the steps matter more than the picture: a strip of it is enough */
+    @media (max-width: 759px) { .shot { width: 100%; height: 210px; object-fit: cover; object-position: 50% 62%; border-width: 0; border-radius: 18px; } }
+    @media (min-width: 760px) {
+      .top { grid-template-columns: 1fr auto; align-items: center; gap: 3rem; margin-top: 2.2rem; }
+      .shot { width: 250px; }
+    }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="brand" href="../"><img src="../icons/icon-180.png?v=3" alt="" width="34" height="34">BimRadar</a>
+    <button class="lang" id="lang" type="button"><span class="de" lang="en">English</span><span class="en" lang="de">Deutsch</span></button>
+  </header>
+  <main>
+    <div class="top">
+      <div>
+        <h1><span class="de">Sieh, wo deine Bim gerade ist.</span><span class="en">See where your Bim is right now.</span></h1>
+        <p class="lead"><span class="de">Die Bims und Busse in Graz live auf der Karte, mit Abfahrten und Routen. Kostenlos, ohne Werbung und ohne Konto.</span>
+          <span class="en">The trams and buses of Graz live on a map, with departures and trips. Free, no ads, no account.</span></p>
+        <div class="btns">
+          <button class="btn main" id="install" type="button" hidden><span class="de">Installieren</span><span class="en">Install</span></button>
+          <a class="btn" id="open" href="../"><span class="de">Karte öffnen</span><span class="en">Open the map</span></a>
+          <button class="btn" id="share" type="button"><span class="de">Link teilen</span><span class="en">Share the link</span></button>
+        </div>
+        <p class="hint" id="said" role="status"></p>
+      </div>
+      <img class="shot" src="./shot.jpg" width="390" height="844" alt="BimRadar: Bims und Busse auf der Karte von Graz">
+    </div>
+
+    <h2><span class="de">So kommt BimRadar auf dein Handy</span><span class="en">Get BimRadar on your phone</span></h2>
+    <p class="warn" id="inapp" hidden><span class="de">Du siehst diese Seite in einer anderen App. Öffne sie zuerst im Browser: <strong>bimradar.at/app</strong></span>
+      <span class="en">You are viewing this page inside another app. Open it in your browser first: <strong>bimradar.at/app</strong></span></p>
+    <p class="warn" id="done" hidden><span class="de">BimRadar ist auf diesem Gerät schon installiert.</span><span class="en">BimRadar is already installed on this device.</span></p>
+    <div class="ways" id="ways">
+      <details id="ios">
+        <summary>iPhone</summary>
+        <div class="in">
+          <ol>
+            <li><span class="de">Öffne diese Seite in <strong>Safari</strong>.</span><span class="en">Open this page in <strong>Safari</strong>.</span></li>
+            <li><span class="de">Tippe auf <strong>Teilen</strong></span><span class="en">Tap <strong>Share</strong></span>
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M8 6.5L12 3l4 3.5M7 10H5v11h14V10h-2"/></svg>.
+              <span class="de">Siehst du es nicht, tippe zuerst auf die drei Punkte.</span><span class="en">If you don't see it, tap the three dots first.</span></li>
+            <li><span class="de">Wähle <strong>Zum Home-Bildschirm</strong> und dann <strong>Hinzufügen</strong>.</span><span class="en">Choose <strong>Add to Home Screen</strong>, then <strong>Add</strong>.</span></li>
+          </ol>
+          <p class="hint"><span class="de">Erinnerungen vor der Abfahrt gibt es am iPhone nur, wenn du BimRadar über dieses Symbol öffnest (ab iOS 16.4).</span>
+            <span class="en">On the iPhone, reminders before departure only work when you open BimRadar from this icon (iOS 16.4 or later).</span></p>
+        </div>
+      </details>
+      <details id="android">
+        <summary>Android</summary>
+        <div class="in">
+          <ol>
+            <li><span class="de">Öffne diese Seite in <strong>Chrome</strong>.</span><span class="en">Open this page in <strong>Chrome</strong>.</span></li>
+            <li><span class="de">Tippe oben auf <strong>Installieren</strong>. Fehlt der Knopf, öffne das Menü mit den drei Punkten und wähle <strong>Zum Startbildschirm hinzufügen</strong> oder <strong>App installieren</strong>.</span>
+              <span class="en">Tap <strong>Install</strong> above. If there is no such button, open the menu with the three dots and choose <strong>Add to Home screen</strong> or <strong>Install app</strong>.</span></li>
+            <li><span class="de">Bestätige, und BimRadar liegt bei deinen Apps.</span><span class="en">Confirm, and BimRadar is among your apps.</span></li>
+          </ol>
+        </div>
+      </details>
+      <details id="desktop">
+        <summary><span class="de">Du bist am Computer?</span><span class="en">On a computer?</span></summary>
+        <div class="in qr">
+          <img src="./qr.svg" width="170" height="170" alt="QR-Code: https://bimradar.at/app/">
+          <p><span class="de">Scanne den Code mit der Kamera deines Handys. Er öffnet diese Seite dort: <strong>bimradar.at/app</strong></span>
+            <span class="en">Scan the code with your phone's camera. It opens this page there: <strong>bimradar.at/app</strong></span></p>
+        </div>
+      </details>
+    </div>
+
+    <h2><span class="de">Was du bekommst</span><span class="en">What you get</span></h2>
+    <ul class="feat">
+      <li><span class="de">Fahrzeuge auf der Karte, mit Linie, Richtung und Verspätung</span><span class="en">Vehicles on the map with line, direction and delay</span></li>
+      <li><span class="de">Abfahrten an jeder Haltestelle und in deiner Nähe</span><span class="en">Departures at every stop and near you</span></li>
+      <li><span class="de">Routen von A nach B in Graz und Umgebung</span><span class="en">Trips from A to B in and around Graz</span></li>
+      <li><span class="de">Eine Erinnerung, kurz bevor du losmusst</span><span class="en">A reminder shortly before you have to leave</span></li>
+    </ul>
+  </main>
+  <footer>
+    <span class="de">Ein privates, nicht kommerzielles Projekt von Elias Hammer, Graz. Inoffiziell: keine Verbindung zu einem Verkehrsunternehmen oder Verkehrsverbund. Die Positionen werden aus Fahrplan und Echtzeiten berechnet. Impressum und Datenschutz findest du in der App unter „Impressum“.</span>
+    <span class="en">A private, non-commercial project by Elias Hammer, Graz. Unofficial: not affiliated with any transport company or association. Positions are worked out from timetable and live times. Legal notice and privacy: in the app under “Legal notice”.</span>
+  </footer>
+</div>
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id), root = document.documentElement, ua = navigator.userAgent;
+  // language and appearance as chosen in the app, else as the phone has them
+  let lang = (navigator.language || 'de').toLowerCase().startsWith('de') ? 'de' : 'en';
+  try { lang = localStorage.getItem('bm_lang') || lang; const t = localStorage.getItem('bm_theme'); if (t) root.dataset.theme = t; } catch (e) {}
+  const paint = () => { root.lang = lang === 'de' ? 'de' : 'en'; document.title = lang === 'de' ? 'BimRadar aufs Handy' : 'BimRadar on your phone'; };
+  paint();
+  $('lang').addEventListener('click', () => { lang = lang === 'de' ? 'en' : 'de'; try { localStorage.setItem('bm_lang', lang); } catch (e) {} $('said').textContent = ''; paint(); });
+
+  // the visitor's own kind of device comes first and open
+  const ios = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const mine = $(ios ? 'ios' : /Android/.test(ua) ? 'android' : 'desktop');
+  mine.open = true; $('ways').prepend(mine);
+  $('inapp').hidden = !/FBAN|FBAV|Instagram|Snapchat|TikTok|musical_ly|LinkedInApp|; wv\)/.test(ua);
+  const inApp = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  $('done').hidden = !inApp;
+
+  // Chrome and Edge hand over their install prompt; it can be shown once
+  let evt = null;
+  const main = on => { $('install').hidden = !on; $('open').classList.toggle('main', !on); };
+  main(false);
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); evt = e; main(true); });
+  addEventListener('appinstalled', () => { evt = null; main(false); $('done').hidden = false; });
+  $('install').addEventListener('click', async () => {
+    const e = evt; if (!e) return;
+    evt = null; main(false);
+    try { e.prompt(); await e.userChoice; } catch (err) {}
+  });
+
+  const LINK = 'https://bimradar.at/app/';
+  $('share').addEventListener('click', async () => {
+    if (navigator.share) { try { await navigator.share({ title: 'BimRadar', url: LINK }); } catch (e) {} return; }
+    let ok = true; try { await navigator.clipboard.writeText(LINK); } catch (e) { ok = false; }
+    $('said').textContent = ok ? (lang === 'de' ? 'Link kopiert.' : 'Link copied.') : LINK;
+  });
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('../sw.js').catch(() => {});
+})();
+</script>
+</body>
+</html>

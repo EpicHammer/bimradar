@@ -434,6 +434,13 @@ async function pushTests() {
   const keys = [...html.matchAll(/data-i18="([^"]+)"/g)].map(m => m[1]);
   const missing = keys.filter(k => DE[k] == null);
   ok(keys.length >= 5 && missing.length === 0, 'markup: every data-i18 text has a German entry' + (missing.length ? ' — missing: ' + missing.map(s => s.slice(0, 40)).join(' | ') : ''));
+  // the page that shows how to install the app
+  const page = fs.readFileSync(path.join(root, 'app/index.html'), 'utf8'), body = page.slice(page.indexOf('<body>'), page.indexOf('<script>'));
+  const files = [...page.matchAll(/(?:href|src)="(\.\.?\/[^"?]*)/g)].map(m => m[1]);
+  ok(files.length >= 6 && files.every(f => fs.existsSync(path.join(root, 'app', f))) && JSON.parse(fs.readFileSync(path.join(root, 'tools/app_files.json'), 'utf8')).includes('app/'),
+    'app page: every file it uses exists, and it is deployed');
+  ok((body.match(/class="de"/g) || []).length === (body.match(/class="en"/g) || []).length && !/verbund ?linie|busbahnbim/i.test(page), 'app page: every text in both languages, no name of the transport association');
+  ok(/href="\.\/app\/"/.test(html), 'app page: the settings lead to it');
   // the map ends where the data does
   const Z = box(script, ['AREA', 'ZOOM_OUT', 'PROXY_RECT', 'inArea', 'zoomToFit']);
   const seen = (z, px) => px * 360 / 512 / 2 ** z;                  // degrees of longitude across px pixels
