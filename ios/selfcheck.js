@@ -1,0 +1,38 @@
+// Runs inside the app on the simulator (ios/check.sh): the things that only
+// break in the app, tried for real. The answer is a JSON string.
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const until = async (f, s) => { for (let i = 0; i < s * 4; i++) { const v = await f(); if (v) return v; await sleep(250); } return null; };
+const attempt = async f => { try { return await f(); } catch (e) { return 'ERROR ' + (e && (e.message || e.code) || e); } };
+const text = id => (document.getElementById(id) || {}).textContent;
+const native = window.BIM_NATIVE, out = {};
+
+out.vehicles = await until(() => document.querySelectorAll('.veh').length, 60);
+out.map = await attempt(async () => !!await until(() => window.__map && window.__map.isStyleLoaded() && window.__map.areTilesLoaded(), 45));
+out.landmarks = await attempt(async () => !!(await import('./vendor/three.module.js?v=0.170.0-min')).Scene);
+out.notFound = await attempt(async () => (await fetch('./api/nothing-here.json')).status);
+out.trip = await attempt(async () => {
+  const r = await fetch('./api/trip', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from: [47.0725, 15.4169], to: [47.0671, 15.4418] }) });
+  return r.ok ? (await r.json()).res.outConL.length : 'HTTP ' + r.status;
+});
+out.locationState = await attempt(async () => (await navigator.permissions.query({ name: 'geolocation' })).state);
+out.location = await attempt(() => new Promise((ok, bad) => navigator.geolocation.getCurrentPosition(
+  p => ok([p.coords.latitude.toFixed(3), p.coords.longitude.toFixed(3)]), bad, { timeout: 15000 })));
+
+// the way a person sets a reminder: the nearest stop (?nearby=1), then the bell
+const bell = await until(() => document.querySelector('main .bell'), 25);
+out.departures = document.querySelectorAll('main .bell').length;
+if (bell) { bell.click(); await until(() => !document.getElementById('toast').hidden, 10); out.bell = [bell.classList.contains('on'), text('toast')]; }
+out.waiting = await attempt(async () => (await native.reminders()).length);
+out.rings = await attempt(async () => {
+  await native.remind({ id: 'check', at: Date.now() + 3000, title: 'BimRadar', body: 'check' });
+  const before = (await native.reminders()).includes('check');
+  return before && !!await until(async () => !(await native.reminders()).includes('check'), 12);
+});
+
+out.language = [navigator.language, document.documentElement.lang];
+out.headerHidden = getComputedStyle(document.querySelector('header')).display === 'none';
+out.installOffer = !document.getElementById('instrow').hidden;
+out.notch = getComputedStyle(document.documentElement).getPropertyValue('--sab');
+out.size = [innerWidth, innerHeight, document.documentElement.scrollWidth];
+return JSON.stringify(out);

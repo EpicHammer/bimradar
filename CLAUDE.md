@@ -42,6 +42,9 @@ in a `vm` context.
 ## Rules of the code
 
 - Plain JavaScript only, no build step, no npm dependencies (tools included).
+  The one exception is the iPhone app in `ios/` (Swift, no libraries either; see
+  `ios/README.md`). It carries a copy of the web app, so `/api/` answers must stay
+  readable for app versions already on phones.
 - Don't bump the service-worker cache version in `sw.js`; the deploy stamps it
   with the commit sha.
 - Only the files in `tools/app_files.json` are deployed.

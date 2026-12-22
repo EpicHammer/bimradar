@@ -16,11 +16,11 @@ const sleep = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0,
 const [, , art, outDir, mode] = process.argv;
 fs.mkdirSync(outDir, { recursive: true });
 const uri = 'data:image/' + (art.endsWith('.webp') ? 'webp' : 'png') + ';base64,' + fs.readFileSync(art).toString('base64');
-function shoot(body, w, h, out, bg = 'transparent') {
+function shoot(body, w, h, out, bg = 'transparent', clear = true) {
   const f = path.join(os.tmpdir(), 'mk-' + process.pid + '-' + Math.random().toString(36).slice(2) + '.html');
   fs.writeFileSync(f, `<html><head><style>html,body{margin:0;background:${bg};overflow:hidden}img{display:block}</style></head><body>${body}</body></html>`);
   const o = path.resolve(out); try { fs.unlinkSync(o); } catch (e) {}
-  spawnSync(EDGE, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--default-background-color=00000000', '--force-device-scale-factor=1',
+  spawnSync(EDGE, ['--headless=new', '--disable-gpu', '--hide-scrollbars', ...(clear ? ['--default-background-color=00000000'] : []), '--force-device-scale-factor=1',
     '--user-data-dir=' + fs.mkdtempSync(path.join(os.tmpdir(), 'mkp-')), '--window-size=' + w + ',' + h, '--screenshot=' + o, 'file:///' + f.split(path.sep).join('/')]);
   for (let i = 0; i < 40 && !fs.existsSync(o); i++) sleep(250);
   if (!fs.existsSync(o)) throw new Error('render failed: ' + out);
@@ -70,4 +70,6 @@ for (const [w, h, dpr] of [[1320, 2868, 3], [1260, 2736, 3], [1206, 2622, 3], [1
   const s = Math.round(120 * dpr);
   shoot(`<div style="width:${w}px;height:${h}px;background:#0d0f12;display:flex;align-items:center;justify-content:center">${img(s, 'border-radius:' + Math.round(s * 0.225) + 'px')}</div>`, w, h, path.join(outDir, `splash-${w}x${h}.png`), '#0d0f12');
 }
+// the App Store icon: full-bleed, iOS rounds it; written without transparency, which Apple refuses
+if (fs.existsSync('ios')) shoot(img(1024), 1024, 1024, 'ios/BimRadar/Assets.xcassets/AppIcon.appiconset/AppIcon.png', '#1d3f73', false);
 console.log('done');

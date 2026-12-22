@@ -1,0 +1,38 @@
+# Builds the iPhone app and tries it on a simulated iPhone. Needs no Apple
+# account: nothing here is signed or uploaded.
+name: iphone
+on:
+  push:
+    paths: ['ios/**', '!ios/**.md', '.github/workflows/ios.yml']
+  workflow_dispatch:
+concurrency:
+  group: iphone-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26-intel          # macos-26 (Apple chip) is faster, but had no free machine for 15 min twice on 2026-12-22
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: start an iPhone (goes on in the background)
+        run: |
+          xcodebuild -version
+          SIM=$(xcrun simctl list devices available -j | node -e '
+            const d = JSON.parse(require("fs").readFileSync(0, "utf8")).devices;
+            const ios = Object.keys(d).filter(k => /iOS-\d/.test(k) && d[k].some(x => x.name === "iPhone 17")).sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+            console.log(d[ios.pop()].find(x => x.name === "iPhone 17").udid)')
+          echo "SIM=$SIM" >> "$GITHUB_ENV"
+          xcrun simctl boot "$SIM"
+      - name: build
+        run: |
+          set -o pipefail
+          xcodebuild -project ios/BimRadar.xcodeproj -scheme BimRadar -configuration Debug \
+            -destination "platform=iOS Simulator,id=$SIM" -derivedDataPath build CODE_SIGNING_ALLOWED=NO build \
+            | grep -E "error:|warning: |\*\* BUILD"
+      - name: try it
+        run: bash ios/check.sh build/Build/Products/Debug-iphonesimulator/BimRadar.app shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: iphone, path: shots, if-no-files-found: ignore }

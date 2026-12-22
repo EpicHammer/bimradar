@@ -1,2 +1,5 @@
 api/
 *.bak.html
+ios/build/
+build/
+xcuserdata/
