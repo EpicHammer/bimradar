@@ -1,5 +1,6 @@
 [
   "index.html",
+  "app/",
   "sw.js",
   "manifest.json",
   "icons/",

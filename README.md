@@ -30,7 +30,8 @@ JavaScript all the way down.
   Mausoleum, Dom, Burg, Oper and more. **Tap a landmark for its story.**
   Vehicles passing behind buildings fade to ghosts (per-vehicle line-of-sight
   occlusion — DOM markers can't be depth-tested, so it's done geometrically).
-- **Installable PWA** with an offline app shell.
+- **Installable PWA** with an offline app shell. <https://bimradar.at/app/>
+  (`app/`) shows how to install it, with a QR code and a link to share.
 
 ## Where the data comes from
 

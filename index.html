@@ -514,6 +514,7 @@
       font-weight: 600; cursor: pointer; color: var(--fg); background: color-mix(in srgb, var(--accent) 20%, transparent);
       box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 50%, transparent); }
     .instgo[hidden] { display: none; }
+    a.instgo { display: inline-flex; align-items: center; text-decoration: none; }
     .instx { flex: none; width: 34px; height: 34px; border: 0; border-radius: 50%; background: transparent;
       color: var(--muted); cursor: pointer; display: grid; place-items: center; padding: 0; }
     .instx svg { width: 14px; height: 14px; display: block; }
@@ -804,6 +805,13 @@
           </span>
           <button class="instgo" id="setinstgo" type="button" data-i18="Install">Install</button>
         </div>
+        <div class="setrow">
+          <span class="settx">
+            <span class="setlab" data-i18="BimRadar on another phone">BimRadar on another phone</span>
+            <span class="setsub" data-i18="A page with a QR code, a link to share and how to install it.">A page with a QR code, a link to share and how to install it.</span>
+          </span>
+          <a class="instgo" href="./app/" data-i18="Open">Open</a>
+        </div>
       </div>
       <h3 class="sechead" id="legal" data-i18="Legal notice">Legal notice</h3>
     <div class="about note" id="about">
@@ -924,6 +932,9 @@
       "Map":"Karte",
       "Deutsch":"English",
       "Legal notice":"Impressum",
+      "BimRadar on another phone":"BimRadar auf einem anderen Handy",
+      "A page with a QR code, a link to share and how to install it.":"Eine Seite mit QR-Code, Link zum Teilen und Anleitung zum Installieren.",
+      "Open":"Öffnen",
       "You are outside the area BimRadar covers (Graz and surroundings)":"Du bist außerhalb des Gebiets von BimRadar (Graz und Umgebung)",
       "BimRadar is a private, non-commercial project by Elias Hammer, Graz.":
         "BimRadar ist ein privates, nicht kommerzielles Projekt. Medieninhaber und Herausgeber: Elias Hammer, Graz.",
