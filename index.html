@@ -129,7 +129,8 @@
         width: 100%; max-width: 100%; margin: 0;
         max-height: 78dvh; overflow-y: auto; overscroll-behavior: contain;
         border-right: 0; border-radius: 22px 22px 0 0;
-        box-shadow: 0 -12px 40px rgba(0,0,0,.38);
+        /* the first one is the panel going on below the screen: seen when it is pulled above its top stop */
+        box-shadow: 0 70px 0 var(--card), 0 -12px 40px rgba(0,0,0,.38);
         padding-bottom: calc(.9rem + env(safe-area-inset-bottom, 0px));
         transition: transform .28s ease, opacity .2s ease;
       }
@@ -647,6 +648,8 @@
        swap it for a more opaque plain surface only while the finger is down */
     body.sheet-dragging main { backdrop-filter: none; -webkit-backdrop-filter: none;
       background: color-mix(in srgb, var(--card) 96%, transparent); }
+    /* let go above the top stop: spring back, quick at first and then soft */
+    body.sheet-spring main { transition: transform .42s cubic-bezier(.2, .9, .25, 1); }
   </style>
 </head>
 <body>
@@ -6073,6 +6076,13 @@
         : (n ? n + i18(' vehicles moving · ') + where : where);
     }
 
+    // Where the sheet is drawn for a finger at `off` px below the top stop.
+    // Above the stop (off < 0) it follows less and less, 64 px at the very most:
+    // the panel feels like it is on a rubber band and springs back when let go.
+    function sheetPull(off, peek) {
+      return off >= 0 ? Math.min(peek, off) : -64 * (1 - 1 / (1 - off * 0.55 / 64));
+    }
+
     (() => {
       const grab = $('grabber'), sheet = document.querySelector('main');
       let dragging = false, moved = false, startY = 0, startOff = 0, curOff = 0;
@@ -6105,7 +6115,7 @@
         if (dt > 0) vel = vel * 0.6 + ((e.clientY - lastY) / dt) * 0.4;   // px/ms, smoothed
         lastY = e.clientY; lastT = e.timeStamp;
         const o = offsets();
-        curOff = Math.max(0, Math.min(o.peek, startOff + dy));
+        curOff = sheetPull(startOff + dy, o.peek);
         sheet.style.transform = 'translateY(' + curOff + 'px)';
         e.preventDefault();
       };
@@ -6122,8 +6132,14 @@
       };
       // snap to wherever the sheet would coast to: a flick carries much
       // further than it was dragged, so it skips past the half stop.
+      let springT = 0;
       function settle() {
         {
+          if (curOff < 0) {
+            document.body.classList.add('sheet-spring');
+            clearTimeout(springT);
+            springT = setTimeout(() => document.body.classList.remove('sheet-spring'), 450);
+          }
           const o = offsets();
           const projected = curOff + vel * 220;
           // 'half' is the CARD state: for the plain trip form it shows exactly
@@ -6165,6 +6181,13 @@
       // scroll, and it must decide on the very FIRST move — later, the browser
       // has already committed to scrolling and ignores preventDefault.
       let tMode = 'scroll', tsX = 0, tsY = 0;
+      // is there more to read below, in the sheet or in a list inside it?
+      const moreBelow = el => {
+        for (; el; el = el === sheet ? null : el.parentElement) {
+          if (el.scrollHeight - el.clientHeight - el.scrollTop > 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return true;
+        }
+        return false;
+      };
       sheet.addEventListener('touchstart', e => {
         tMode = 'scroll';
         if (!isMobile() || dragging || e.touches.length !== 1) return;
@@ -6184,7 +6207,9 @@
           if (dx === 0 && dy === 0) return;
           const st = sheetState();
           const vertical = Math.abs(dy) >= Math.abs(dx);
-          const down = dy > 0 && sheet.scrollTop <= 0, up = dy < 0 && st !== 'full';
+          const down = dy > 0 && sheet.scrollTop <= 0, up = dy < 0 && (st !== 'full' ||
+            // fully open with nothing left to scroll: the rubber band (not while typing)
+            !moreBelow(e.target) && sheet.scrollTop <= 0 && !/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName));
           if (!vertical || !(down || up)) { tMode = 'scroll'; return; }
           tMode = 'sheet';
           dragging = true; moved = true; document.body.classList.add('sheet-dragging');
@@ -6197,7 +6222,7 @@
         const dt = e.timeStamp - lastT;
         if (dt > 0) vel = vel * 0.6 + ((t.clientY - lastY) / dt) * 0.4;
         lastY = t.clientY; lastT = e.timeStamp;
-        curOff = Math.max(0, Math.min(offsets().peek, startOff + (t.clientY - startY)));
+        curOff = sheetPull(startOff + t.clientY - startY, offsets().peek);
         sheet.style.transform = 'translateY(' + curOff + 'px)';
       }, { passive: false });
       const touchEnd = e => {
