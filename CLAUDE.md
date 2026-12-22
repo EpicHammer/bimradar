@@ -48,8 +48,9 @@ in a `vm` context.
 - UI text is English in the source; German goes through `i18()`, keyed by the
   English string, with the translation in the `DE` dict. New UI strings need a
   `DE` entry.
-- Run locally with `npx serve .`. Without `/api/vehicles.json` the client
-  queries HAFAS directly.
+- Run locally with `npx serve .` and switch "New data source" off in the settings
+  (the default source needs our server); without `/api/vehicles.json` the client
+  then queries HAFAS directly.
 
 ## Product decisions (don't undo)
 

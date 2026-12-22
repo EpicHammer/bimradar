@@ -434,6 +434,13 @@ async function pushTests() {
   const keys = [...html.matchAll(/data-i18="([^"]+)"/g)].map(m => m[1]);
   const missing = keys.filter(k => DE[k] == null);
   ok(keys.length >= 5 && missing.length === 0, 'markup: every data-i18 text has a German entry' + (missing.length ? ' — missing: ' + missing.map(s => s.slice(0, 40)).join(' | ') : ''));
+  // the new source is the default; only an explicit 'hafas' (the switch turned off) goes back
+  const srcOf = vm.runInNewContext('(() => { ' + lift(script, 'srcOf') + '; return srcOf; })()');
+  ok([null, undefined, '', 'trias'].every(v => srcOf(v) === 'trias') && srcOf('hafas') === 'hafas' && /let feedSrc = 'trias';/.test(script) &&
+    /id="srcbtn"[^>]*aria-checked="true"/.test(html), 'source: the new one is the default, the old one only when switched back');
+  // the new source's terms rule out its operator's name: the legal notice does without it
+  ok(!/verbund ?linie|busbahnbim/i.test((html.match(/<div class="about note"[\s\S]*?<\/div>/) || ['verbundlinie'])[0]) &&
+    keys.filter(k => /interface|server/i.test(k)).every(k => !/verbund ?linie|busbahnbim/i.test(k + DE[k])), 'legal notice: no name of the transport association');
   ok(/id="aboutbtn"[^>]*data-i18="Legal notice"/.test(html) && DE['Legal notice'] === 'Impressum' &&
     /Medieninhaber und Herausgeber: Elias Hammer, Graz/.test(DE['BimRadar is a private, non-commercial project by Elias Hammer, Graz.']),
     'legal notice: the link is there and names who runs the site');
