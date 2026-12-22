@@ -29,7 +29,9 @@ back to querying HAFAS directly when the `/api/vehicles.json` feed isn't there).
   looks stops up in and searches (`/api/stops.json`). Its access URL is not in the repo and
   must never be committed (`TRIAS_URL` in the environment).
 - `tools/make_icons.js` — renders every icon + iOS launch screen from `tools/icon-art.webp` (needs Chrome/Edge, zero npm deps).
-- Everything is JavaScript. Please keep it that way, and keep tools free of
+- `ios/` — the iPhone app: a thin Swift shell around the web app, built and tried
+  on GitHub's Macs (`ios/README.md`).
+- Everything else is JavaScript. Please keep it that way, and keep tools free of
   npm dependencies.
 
 ## Deploys are automatic

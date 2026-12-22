@@ -3,7 +3,7 @@
 name: iphone
 on:
   push:
-    paths: ['ios/**', '.github/workflows/ios.yml']
+    paths: ['ios/**', '!ios/**.md', '.github/workflows/ios.yml']
   workflow_dispatch:
 concurrency:
   group: iphone-${{ github.ref }}
@@ -30,7 +30,7 @@ jobs:
           set -o pipefail
           xcodebuild -project ios/BimRadar.xcodeproj -scheme BimRadar -configuration Debug \
             -destination "platform=iOS Simulator,id=$SIM" -derivedDataPath build CODE_SIGNING_ALLOWED=NO build \
-            | grep -E "error:|warning:|BUILD|\*\*" 
+            | grep -E "error:|warning: |\*\* BUILD"
       - name: try it
         run: bash ios/check.sh build/Build/Products/Debug-iphonesimulator/BimRadar.app shots
       - uses: actions/upload-artifact@v4
