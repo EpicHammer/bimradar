@@ -15,7 +15,7 @@ answer() { for _ in $(seq 1 "$1"); do [ -f "$data/Documents/check.json" ] && ret
 
 rm -f "$data/Documents/check.json"
 SIMCTL_CHILD_BIM_QUERY='nearby=1' SIMCTL_CHILD_BIM_CHECK="$(cat "$here/selfcheck.js")" start de de_AT
-answer 200 || echo "no answer from the app"
+answer 300 || echo "no answer from the app"
 xcrun simctl io $sim screenshot "$out/1-nearby.png"
 cp "$data/Documents/check.json" "$out/check.json" 2>/dev/null || true
 
