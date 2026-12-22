@@ -924,6 +924,7 @@
       "Map":"Karte",
       "Deutsch":"English",
       "Legal notice":"Impressum",
+      "You are outside the area BimRadar covers (Graz and surroundings)":"Du bist außerhalb des Gebiets von BimRadar (Graz und Umgebung)",
       "BimRadar is a private, non-commercial project by Elias Hammer, Graz.":
         "BimRadar ist ein privates, nicht kommerzielles Projekt. Medieninhaber und Herausgeber: Elias Hammer, Graz.",
       "Unofficial: not affiliated with any transport company or association. Timetable and live times come from a public transport data interface, and the vehicles are placed on the map from those times. The map is from OpenStreetMap contributors and CARTO. All information without guarantee.":
@@ -3286,6 +3287,34 @@
       $('btn3d').setAttribute('aria-pressed', String(pitched));
     }
 
+    // The map ends where the data does. AREA: every stop of the new source and
+    // every place the search offers lies in it (40 km around Graz). ZOOM_OUT:
+    // the city with its edge; further out there would only be empty map around
+    // it. A trip may need more (Graz - Leibnitz): roomFor() lets the map out
+    // that far, and the limit is back once the user has zoomed in again.
+    // The old source knows vehicles everywhere, so there nothing is limited.
+    const AREA = { minLon: 14.91, maxLon: 15.98, minLat: 46.71, maxLat: 47.42 };
+    const ZOOM_OUT = { minLon: 15.34, maxLon: 15.55, minLat: 46.99, maxLat: 47.14 };
+    const inArea = (lat, lng) => lat >= AREA.minLat && lat <= AREA.maxLat && lng >= AREA.minLon && lng <= AREA.maxLon;
+    /** The zoom at which rectangle r just fits into w x h pixels. */
+    function zoomToFit(r, w, h) {
+      const kx = Math.cos((r.minLat + r.maxLat) / 2 * Math.PI / 180);
+      // degrees of longitude per pixel at zoom 0: 360 / 512; latitude is stretched by 1 / cos
+      const perPx = Math.max((r.maxLon - r.minLon) / w, (r.maxLat - r.minLat) / kx / h);
+      return Math.log2(360 / 512 / perPx);
+    }
+    const zoomFloor = () => zoomToFit(ZOOM_OUT, Math.max(1, innerWidth), Math.max(1, innerHeight));
+    function limitMap() {
+      if (!map) return;
+      const on = feedSrc === 'trias';
+      map.setMinZoom(on ? zoomFloor() : 0);
+      map.setMaxBounds(on ? [[AREA.minLon, AREA.minLat], [AREA.maxLon, AREA.maxLat]] : null);
+    }
+    function roomFor(bounds, padding) {
+      const c = feedSrc === 'trias' && map.cameraForBounds(bounds, { padding });
+      if (c && c.zoom < map.getMinZoom()) map.setMinZoom(Math.max(0, c.zoom - 0.05));
+    }
+
     function initMap() {
       // open where you left off (or where a shared ?lat&lon&z link points)
       let cam = null;
@@ -3295,7 +3324,8 @@
         cam = { lat: +qp.get('lat'), lng: +qp.get('lon'), z: +(qp.get('z') || 15.5) };
       }
       if (!cam || !isFinite(cam.lat) || !isFinite(cam.lng) || !isFinite(cam.z) ||
-          Math.abs(cam.lat - GRAZ.lat) > 0.6 || Math.abs(cam.lng - GRAZ.lng) > 0.9) cam = null;
+          Math.abs(cam.lat - GRAZ.lat) > 0.6 || Math.abs(cam.lng - GRAZ.lng) > 0.9 ||
+          feedSrc === 'trias' && !inArea(cam.lat, cam.lng)) cam = null;
       map = new maplibregl.Map({
         container: 'map',
         pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
@@ -3312,6 +3342,11 @@
       if (map.touchZoomRotate) map.touchZoomRotate.disableRotation();
       if (map.keyboard && map.keyboard.disableRotation) map.keyboard.disableRotation();
       window.__map = map;                        // debug/testing hook
+      limitMap();
+      map.on('resize', limitMap);
+      map.on('moveend', () => {
+        if (feedSrc === 'trias' && map.getMinZoom() < zoomFloor() - 0.001 && map.getZoom() >= zoomFloor()) limitMap();
+      });
       // Tile hiccups stay silent (they carry a sourceId). A style that never
       // loads leaves the map blank, but must not stop the vehicles.
       let styleUp = false;
@@ -5756,6 +5791,7 @@
             dropPin('to', wB, $('to').value || i18('Destination'));
             const wb2 = new maplibregl.LngLatBounds();          // extend() — never assume corner order
             pth.forEach(pt => wb2.extend([pt.lng, pt.lat]));
+            roomFor(wb2, 80);
             map.fitBounds(wb2, { padding: 80, maxZoom: 16.5 });
           });
           box.appendChild(card);
@@ -5907,6 +5943,7 @@
         const b = new maplibregl.LngLatBounds();
         path.forEach(pt => b.extend([pt.lng, pt.lat]));
         walkSegs.forEach(sg => sg.forEach(pt => b.extend([pt.lng, pt.lat])));
+        roomFor(b, 60);
         map.fitBounds(b, { padding: 60 });
         // A/B pins at the journey's true ends — so "My location" starts are visible
         const cn = trip.opts[idx];
@@ -6187,6 +6224,7 @@
       meWatch = navigator.geolocation.watchPosition(pos => {
         const ll = { lat: pos.coords.latitude, lng: pos.coords.longitude };
         meDot(ll);
+        if (meFollow && awayFromGraz(ll)) return;
         if (meFollow && map) map.easeTo({ center: [ll.lng, ll.lat],
           zoom: Math.max(map.getZoom(), 15.8), duration: REDUCED ? 0 : 700 });
       }, () => {
@@ -6194,6 +6232,13 @@
         meSetFollow(false);
         toast(i18('Location unavailable — check the site permission'));
       }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 2000 });
+    }
+    // the map ends around Graz: say so instead of going to its edge
+    function awayFromGraz(ll) {
+      if (feedSrc !== 'trias' || inArea(ll.lat, ll.lng)) return false;
+      meSetFollow(false);
+      toast(i18('You are outside the area BimRadar covers (Graz and surroundings)'), 6000);
+      return true;
     }
     function meSetFollow(on) {
       meFollow = on;
@@ -6207,6 +6252,7 @@
       meSetFollow(!meFollow);
       if (meFollow && meMarker) {
         const ll = meMarker.getPosition();
+        if (awayFromGraz(ll)) return;
         map.easeTo({ center: [ll.lng, ll.lat], zoom: Math.max(map.getZoom(), 15.8), duration: 700 });
       }
     });
@@ -6222,6 +6268,7 @@
         navigator.geolocation.getCurrentPosition(async pos => {
           const ll = { lat: pos.coords.latitude, lng: pos.coords.longitude };
           meDot(ll);
+          if (awayFromGraz(ll)) return;
           if (map) map.easeTo({ center: [ll.lng, ll.lat], zoom: Math.max(map.getZoom(), 15.8), duration: REDUCED ? 0 : 700 });
           try {
             const res = await stopsNear(ll.lat, ll.lng, 600, 1);
@@ -6369,6 +6416,7 @@
       feedSrc = feedSrc === 'trias' ? 'hafas' : 'trias';
       try { if (feedSrc === 'hafas') localStorage.setItem('bm_src', 'hafas'); else localStorage.removeItem('bm_src'); } catch (e) {}
       paintSrcBtn();
+      limitMap();
       try { info.close(); } catch (e) {}
       clearRoute();
       poll(true);

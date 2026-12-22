@@ -434,6 +434,14 @@ async function pushTests() {
   const keys = [...html.matchAll(/data-i18="([^"]+)"/g)].map(m => m[1]);
   const missing = keys.filter(k => DE[k] == null);
   ok(keys.length >= 5 && missing.length === 0, 'markup: every data-i18 text has a German entry' + (missing.length ? ' — missing: ' + missing.map(s => s.slice(0, 40)).join(' | ') : ''));
+  // the map ends where the data does
+  const Z = box(script, ['AREA', 'ZOOM_OUT', 'PROXY_RECT', 'inArea', 'zoomToFit']);
+  const seen = (z, px) => px * 360 / 512 / 2 ** z;                  // degrees of longitude across px pixels
+  ok([[375, 812], [812, 375], [1920, 1000], [768, 1024]].every(([w, h]) => { const z = Z.zoomToFit(Z.ZOOM_OUT, w, h);
+    const lon = seen(z, w), lat = seen(z, h) * Math.cos(47.065 * Math.PI / 180);
+    return lon >= 0.2099 && lat >= 0.1499 && (Math.abs(lon - 0.21) < 1e-6 || Math.abs(lat - 0.15) < 1e-6); }), 'map limits: all of the city fits at the lowest zoom, and no more than that');
+  ok(Z.inArea(47.0707, 15.4395) && Z.inArea(46.7817, 15.5469) && !Z.inArea(48.2, 16.37) && !Z.inArea(47.38, 15.09 - 0.2) && Z.AREA.minLon < Z.PROXY_RECT.minLon && Z.AREA.maxLat > Z.PROXY_RECT.maxLat,
+    'map limits: Graz and Leibnitz are inside, Wien is not');
   // the new source is the default; only an explicit 'hafas' (the switch turned off) goes back
   const srcOf = vm.runInNewContext('(() => { ' + lift(script, 'srcOf') + '; return srcOf; })()');
   ok([null, undefined, '', 'trias'].every(v => srcOf(v) === 'trias') && srcOf('hafas') === 'hafas' && /let feedSrc = 'trias';/.test(script) &&
