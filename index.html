@@ -146,6 +146,8 @@
     @media all and (display-mode: standalone) {
       header { display: none; }
     }
+    /* the iPhone app (ios/): its bridge puts this class on the page */
+    html.native header, html.native .webonly { display: none; }
     h1 { font-size: 1.3rem; margin: 0; font-weight: 700; letter-spacing: -0.02em; }
     h1 .brandrow { display: flex; align-items: center; gap: .5rem; }
     .brandmark { flex: none; width: 21px; height: 21px; color: var(--fg); }
@@ -794,7 +796,7 @@
             <button type="button" data-v="dark" aria-pressed="false" data-i18="Dark">Dark</button>
           </div>
         </div>
-        <div class="setrow">
+        <div class="setrow webonly">
           <span class="settx">
             <span class="setlab" id="srclab" data-i18="New data source">New data source</span>
             <span class="setsub" data-i18="The vehicles on the map, the departures, the stops, the stop search and the trip planner.">The vehicles on the map, the departures, the stops, the stop search and the trip planner.</span>
@@ -808,7 +810,7 @@
           </span>
           <button class="instgo" id="setinstgo" type="button" data-i18="Install">Install</button>
         </div>
-        <div class="setrow">
+        <div class="setrow webonly">
           <span class="settx">
             <span class="setlab" data-i18="BimRadar on another phone">BimRadar on another phone</span>
             <span class="setsub" data-i18="A page with a QR code, a link to share and how to install it.">A page with a QR code, a link to share and how to install it.</span>
@@ -835,6 +837,7 @@
     // Keys are the English strings themselves, so untranslated text degrades to
     // English instead of to a blank.
     let LANG = 'en';
+    const NATIVE = window.BIM_NATIVE || null;    // set in the iPhone app only (ios/BimRadar/bridge.js)
     try { LANG = localStorage.getItem('bm_lang') || ((navigator.language || 'en').toLowerCase().startsWith('de') ? 'de' : 'en'); } catch (e) {}
     const DE = {
       " km as the crow flies":" km Luftlinie",
@@ -857,6 +860,8 @@
       "Getting there":"Anreise",
       "Landmark":"Sehenswürdigkeit",
       "Line ":"Linie ",
+      "Leaves at ":"Fährt um ",
+      "Notifications are off for BimRadar. Turn them on in the iPhone settings.":"Mitteilungen sind für BimRadar aus. Du kannst sie in den iPhone-Einstellungen einschalten.",
       "Show all lines":"Alle Linien zeigen",
       "Live feed hiccup (":"Live-Daten hängen (",
       "Loading departures…":"Lade Abfahrten…",
@@ -3968,7 +3973,7 @@
       row.append(tm, ln, dir, clk);
       // (no reminder for a departure from the test source: the reminder service looks journeys up in HAFAS)
       // sched: when it is due by the timetable (the reminder service looks the run up around that time)
-      if (stop && stop.lid && j.jid) row.appendChild(bellBtn({ lid: stop.lid, jid: j.jid, line: lineName(prod), dir: j.dirTxt || '', stop: stop.name, lead: 3, sched: st.dTimeS || st.dTimeR }));
+      if (stop && stop.lid && j.jid) row.appendChild(bellBtn({ lid: stop.lid, jid: j.jid, line: lineName(prod), dir: j.dirTxt || '', stop: stop.name, lead: 3, sched: st.dTimeS || st.dTimeR, live: t }));
       if (j.jid) {                                   // the row = this journey, like tapping the Bim
         row.classList.add('tap'); row.setAttribute('role', 'button'); row.title = i18('Show this journey');
         row.addEventListener('click', () => showJourney(j, prod));
@@ -4646,7 +4651,7 @@
         (w.walk ? ' \u00b7 ' + w.walk + i18('\u2032 walk') : '') + ' \u00b7 ' + (v ? i18('on the map') : i18('not on the map yet'));
       tx.append(b, sub);
       bar.append(ln, tx);
-      if (w.lid) bar.appendChild(bellBtn({ lid: w.lid, jid: w.jid, line: w.line, dir: w.dir, stop: w.stop, lead: Math.min(30, w.walk + 3), sched: w.sched }));
+      if (w.lid) bar.appendChild(bellBtn({ lid: w.lid, jid: w.jid, line: w.line, dir: w.dir, stop: w.stop, lead: Math.min(30, w.walk + 3), sched: w.sched, live: w.rt }));
       bar.hidden = false;
       updatePeekText();
     }
@@ -4671,8 +4676,27 @@
       bn.addEventListener('click', e => { e.stopPropagation(); remindMe(watch, bn); });
       return bn;
     }
+    // when to ring, in ms: `lead` minutes before the departure t ([dd]HHMMSS)
+    function ringAt(t, lead, now) {
+      const d = new Date(now);
+      let m = hafasMins(t) % 1440 - (d.getHours() * 60 + d.getMinutes());
+      if (m < -60) m += 1440;
+      return d.setSeconds(0, 0) + (m - lead) * 60000;
+    }
+    // In the iPhone app the phone itself rings, at the time known now: the
+    // server's push needs a browser's push service, which an app does not have.
+    async function remindNative(watch) {
+      return await NATIVE.remind({ id: watch.lid + '|' + watch.jid, at: ringAt(watch.live, watch.lead, Date.now()),
+        title: i18('Line ') + watch.line + (watch.dir ? ' \u2192 ' + watch.dir : ''),
+        body: i18('Leaves at ') + hafasTime(watch.live) + ' ' + i18('from') + ' ' + watch.stop }) === 'set';
+    }
     async function remindMe(watch, bn) {
       try {
+        if (NATIVE) {
+          if (!await remindNative(watch)) return toast(i18('Notifications are off for BimRadar. Turn them on in the iPhone settings.'), 6000);
+          if (bn) bn.classList.add('on');
+          return toast(i18('Reminder set: ') + watch.lead + i18(' min before it leaves'), 5000);
+        }
         if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window))
           return toast(i18('Reminders need the installed app (Add to Home Screen)'), 6000);
         if ((await Notification.requestPermission()) !== 'granted') return toast(i18('Notifications are blocked for this site'), 5000);
@@ -6395,7 +6419,7 @@
     let instEvt = null, instOff = false;
     try { instOff = localStorage.getItem('bm_inst') === '0'; } catch (e) {}
     const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    const installed = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    const installed = () => !!NATIVE || window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
     const instMode = (evt, ios, inApp, off) => inApp || off ? '' : evt ? 'ask' : ios ? 'ios' : '';
     function paintInstall() {
       paintSetInstall();

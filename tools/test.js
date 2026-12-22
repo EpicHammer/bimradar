@@ -434,6 +434,16 @@ async function pushTests() {
   const keys = [...html.matchAll(/data-i18="([^"]+)"/g)].map(m => m[1]);
   const missing = keys.filter(k => DE[k] == null);
   ok(keys.length >= 5 && missing.length === 0, 'markup: every data-i18 text has a German entry' + (missing.length ? ' — missing: ' + missing.map(s => s.slice(0, 40)).join(' | ') : ''));
+  // the iPhone app
+  const { ringAt } = box(script, ['hafasMins', 'ringAt']);
+  const at = (h, m, s) => new Date(2026, 11, 22, h, m, s || 0).getTime();
+  ok(ringAt('171500', 3, at(17, 5, 40)) === at(17, 12) && ringAt('01000500', 3, at(23, 55)) === at(24, 2) && ringAt('170400', 3, at(17, 5)) === at(17, 1), 'iPhone app: a reminder rings its minutes before, also across midnight');
+  const swift = fs.readdirSync(path.join(root, 'ios/BimRadar')).filter(f => f.endsWith('.swift')).map(f => fs.readFileSync(path.join(root, 'ios/BimRadar', f), 'utf8')).join('');
+  const bridge = fs.readFileSync(path.join(root, 'ios/BimRadar/bridge.js'), 'utf8');
+  try { new vm.Script(bridge); ok(true, 'bridge.js parses'); } catch (e) { ok(false, 'bridge.js parses: ' + e.message); }
+  ok([...bridge.matchAll(/do: '(\w+)'/g)].every(m => swift.includes('case "' + m[1] + '"')), 'iPhone app: everything the page asks for has an answer in Bridge.swift');
+  const iconPng = fs.readFileSync(path.join(root, 'ios/BimRadar/Assets.xcassets/AppIcon.appiconset/AppIcon.png'));
+  ok(iconPng.readUInt32BE(16) === 1024 && iconPng.readUInt32BE(20) === 1024 && iconPng[25] === 2, 'iPhone app: the icon is 1024 px and has no transparency');
   // pulling the panel above its top stop
   const { sheetPull } = box(script, ['sheetPull']);
   const pulls = [0, -1, -20, -100, -400, -5000].map(y => sheetPull(y, 500));
