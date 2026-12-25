@@ -456,6 +456,13 @@ async function pushTests() {
   ok(iconPng.readUInt32BE(16) === 1024 && iconPng.readUInt32BE(20) === 1024 && iconPng[25] === 2, 'iPhone app: the icon is 1024 px and has no transparency');
   const upload = fs.readFileSync(path.join(root, '.github/workflows/testflight.yml'), 'utf8').replace(/\r/g, '');
   ok(/\non:\n  workflow_dispatch:\n\S/.test(upload) && /\n    environment: app-store\n/.test(upload), 'iPhone app: the upload to Apple only starts by hand, with the key kept for main');
+  // the Android app: only settings, so check that they fit the website
+  const droid = f => fs.readFileSync(path.join(root, 'android', f), 'utf8'), manifest = droid('src/main/AndroidManifest.xml');
+  const jumps = [...droid('src/main/res/xml/shortcuts.xml').matchAll(/android:data="https:\/\/bimradar\.at\/\?(\w+)=1"/g)].map(m => m[1]);
+  ok(jumps.length === 2 && jumps.every(j => fs.readFileSync(path.join(root, 'manifest.json'), 'utf8').includes('"./?' + j + '=1"')), 'Android app: the icon\'s shortcuts are the website\'s');
+  ok(['', '_dark'].every((d, i) => html.includes('content="' + (new RegExp('name="ground' + d + '">(#\\w+)').exec(droid('src/main/res/values/colors.xml')) || [])[1] + '" media="(prefers-color-scheme: ' + ['light', 'dark'][i] + ')"')),
+    'Android app: the bars have the website\'s colours');
+  ok([...manifest.matchAll(/<uses-permission android:name="android\.permission\.(\w+)"/g)].map(m => m[1]).join() === 'INTERNET,POST_NOTIFICATIONS', 'Android app: asks for nothing but internet and notifications');
   // the App Store texts: Apple's limits, and no names the data source's terms rule out
   const store = JSON.parse(fs.readFileSync(path.join(root, 'ios/store/texts.json'), 'utf8')), LIMIT = { name: 30, subtitle: 30, promo: 170, description: 4000, whatsNew: 4000 };
   const tooLong = ['de', 'en'].flatMap(l => Object.keys(LIMIT).filter(k => !store[l][k] || [...store[l][k]].length > LIMIT[k]).map(k => l + '.' + k)

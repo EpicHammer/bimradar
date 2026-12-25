@@ -3,3 +3,4 @@
 *.pbxproj text eol=lf
 ios/** text=auto eol=lf
 *.png binary
+android/** text=auto eol=lf
