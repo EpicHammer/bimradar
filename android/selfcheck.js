@@ -16,7 +16,7 @@ out.trip = await attempt(async () => {
   return r.ok ? (await r.json()).res.outConL.length : 'HTTP ' + r.status;
 });
 out.location = await attempt(() => new Promise((ok, bad) => navigator.geolocation.getCurrentPosition(
-  p => ok([p.coords.latitude.toFixed(3), p.coords.longitude.toFixed(3)]), bad, { timeout: 15000 })));
+  p => ok([p.coords.latitude.toFixed(3), p.coords.longitude.toFixed(3)]), bad, { timeout: 15000, enableHighAccuracy: true })));
 out.departures = await until(() => document.querySelectorAll('main .bell').length, 25);
 out.language = [navigator.language, document.documentElement.lang];
 out.headerHidden = getComputedStyle(document.querySelector('header')).display === 'none';

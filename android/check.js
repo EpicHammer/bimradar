@@ -56,9 +56,10 @@ const open = url => adb('shell', 'am', 'start', '-W', '-n', LAUNCHER, ...(url ? 
   adb('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1');
   for (const a of ['window_animation_scale', 'transition_animation_scale', 'animator_duration_scale']) adb('shell', 'settings', 'put', 'global', a, '0');
   tryAdb('shell', 'cmd', 'location', 'set-location-enabled', 'true');
-  // a real phone keeps measuring; one single position is gone before Chrome asks for it
-  r.geo = tryAdb('emu', 'geo', 'fix', '15.4418', '47.0676', '360', '8').trim();
-  setInterval(() => execFile('adb', ['emu', 'geo', 'fix', '15.4418', '47.0676', '360', '8'], () => {}), 3000).unref();
+  // Tegetthoffplatz: at a big stop everything on the board leaves too soon for a reminder.
+  // A real phone keeps measuring; one single position is gone before Chrome asks for it
+  r.geo = tryAdb('emu', 'geo', 'fix', '15.4579', '47.0767', '360', '8').trim();
+  setInterval(() => execFile('adb', ['emu', 'geo', 'fix', '15.4579', '47.0767', '360', '8'], () => {}), 3000).unref();
   adb('install', '-r', apk);
   adb('forward', 'tcp:9222', 'localabstract:chrome_devtools_remote');
 
@@ -77,7 +78,7 @@ const open = url => adb('shell', 'am', 'start', '-W', '-n', LAUNCHER, ...(url ? 
     fs.writeFileSync(path.join(out, 'location.txt'), tryAdb('shell', 'dumpsys', 'location'));
     tryAdb('shell', 'appops', 'set', 'com.android.shell', 'android:mock_location', 'allow');
     for (const p of ['gps', 'fused', 'network']) for (const c of [['add-test-provider', p], ['set-test-provider-enabled', p, 'true']]) r.position.push(p + ' ' + tryAdb('shell', 'cmd', 'location', 'providers', ...c).trim());
-    const put = () => { for (const p of ['gps', 'fused', 'network']) execFile('adb', ['shell', 'cmd', 'location', 'providers', 'set-test-provider-location', p, '--location', '47.0676,15.4418', '--accuracy', '8'], () => {}); };
+    const put = () => { for (const p of ['gps', 'fused', 'network']) execFile('adb', ['shell', 'cmd', 'location', 'providers', 'set-test-provider-location', p, '--location', '47.0767,15.4579', '--accuracy', '8'], () => {}); };
     put(); setInterval(put, 3000).unref(); await sleep(4000);
     r.position.push(await ask(home, where, 20).catch(e => e.message));
     fs.writeFileSync(path.join(out, 'location2.txt'), tryAdb('shell', 'dumpsys', 'location'));
@@ -114,7 +115,7 @@ const open = url => adb('shell', 'am', 'start', '-W', '-n', LAUNCHER, ...(url ? 
   need(r.landmarks === true, '3D code loads');
   need(r.houses > 0, 'the houses stand in 3D');
   need(r.trip > 0, 'a trip is found');
-  need(String(r.location) === '47.068,15.442', 'location');
+  need(String(r.location) === '47.077,15.458', 'location');
   need(r.departures > 0, 'departures nearby');
   need(r.bell && r.bell[0] === true, 'the bell sets a reminder');
   need(r.removed === true, 'a reminder can be removed');
