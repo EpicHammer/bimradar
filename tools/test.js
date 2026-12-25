@@ -11,6 +11,7 @@ const script = html.slice(html.lastIndexOf('<script>') + 8, html.lastIndexOf('</
 const poller = fs.readFileSync(path.join(root, 'tools/feed_poller.js'), 'utf8').replace(/\r\n/g, '\n');
 
 let failed = 0, passed = 0;
+const later = [];                                   // checks that need a moment; waited for at the end
 const ok = (cond, name) => { if (cond) passed++; else { failed++; console.error('FAIL  ' + name); } };
 const near = (a, b, eps) => Math.abs(a - b) <= (eps == null ? 1e-6 : eps);
 
@@ -319,7 +320,7 @@ async function pushTests() {
     'const MOBILE_MQ = { matches: true }, info = { close() {} }, map = null, REDUCED = true, window = { innerHeight: 800 };\n' +
     'const $ = () => ({ focus() {}, setAttribute() {} }), clearRoute = () => {}, dismissKeyboard = () => {}, sheetState = () => state, setSheet = s => { state = s; };\n' +
     'let cardReturnFocus = null, cardPrevSheet = null;\n' +
-    ['presentCard', 'closeCard', 'cardSheetAfter', 'openSettings', 'closeSettings'].map(n => lift(script, n)).join('\n') +
+    'let aim = { z: 0, until: 0 };\n' + ['presentCard', 'closeCard', 'cardSheetAfter', 'openSettings', 'closeSettings'].map(n => lift(script, n)).join('\n') +
     '\nthis.__x = { presentCard, closeCard, openSettings, closeSettings, state: () => state, set: s => { state = s; }, card: () => cls.has("card-mode"), sett: () => cls.has("set-mode"), MOBILE_MQ };', ctx);
   const c = ctx.__x;
   c.presentCard({}, null);
@@ -358,7 +359,7 @@ async function pushTests() {
     'const $ = () => ({ focus() {}, setAttribute() {} }), clearRoute = () => {}, dismissKeyboard = () => {};\n' +
     'const isMobile = () => true, updatePeek = () => {}, refreshNearby = () => {};\n' +
     'let cardReturnFocus = null, cardPrevSheet = null;\n' +
-    ['presentCard', 'closeCard', 'cardSheetAfter', 'setSheet', 'sheetState', 'openSettings', 'closeSettings'].map(n => lift(script, n)).join('\n') +
+    'let aim = { z: 0, until: 0 };\n' + ['presentCard', 'closeCard', 'cardSheetAfter', 'setSheet', 'sheetState', 'openSettings', 'closeSettings'].map(n => lift(script, n)).join('\n') +
     '\nthis.__x = { presentCard, setSheet, sheetState, openSettings, card: () => cls.has("card-mode"), sett: () => cls.has("set-mode") };', ctx);
   const c = ctx.__x;
   c.setSheet('peek'); c.presentCard({}, null);
@@ -438,6 +439,24 @@ async function pushTests() {
   // reminders: every list of departures has the bell (depRow draws it only when told the stop)
   const depCalls = [...script.matchAll(/appendChild\(depRow\(([^)]*)\)/g)].map(m => m[1].split(',').length);
   ok(depCalls.length >= 3 && depCalls.every(n => n === 3), 'reminders: every list of departures offers the bell');
+  {
+    // a card that opens while the map is zooming in must not leave it halfway
+    const x = vm.createContext({ Math, Date });
+    vm.runInContext('const moves = [], map = { getZoom: () => 13, easeTo: o => moves.push(o) }, REDUCED = false, MOBILE_MQ = { matches: true }, info = { close() {} }, window = { innerHeight: 800 };\n' +
+      'const document = { body: { classList: { add() {}, contains: () => false } }, activeElement: null, getElementById: () => ({ replaceChildren() {} }) };\n' +
+      'const $ = () => ({ focus() {} }), closeSettings = () => {}, sheetState = () => "peek", setSheet = () => {}; let cardReturnFocus, cardPrevSheet, aim = { z: 0, until: 0 };\n' +
+      ['zoomIn', 'presentCard'].map(n => lift(script, n)).join('\n') +
+      '\npresentCard({}, { lat: 47, lng: 15 }); zoomIn(15.5, 700); presentCard({}, { lat: 47, lng: 15 }); this.__m = moves;', x);
+    ok(!('zoom' in x.__m[0]) && x.__m[1].zoom === 15.5, 'card: opened while the map zooms in, it takes that zoom over');
+  }
+  {
+    // the phone's answer to "which reminders are set?" may be older than a reminder just set
+    const x = vm.createContext({ Map, setTimeout });
+    vm.runInContext('let rems = new Map(), remsSet = 0, answer; const NATIVE = { reminders: () => new Promise(r => { answer = r; }) }, renderRems = () => {}, saveRems = () => {}, toast = () => {}, i18 = s => s, remNote = w => w;\n' +
+      ['loadRems', 'keepRem'].map(n => lift(script, n)).join('\n') +
+      '\nloadRems(); keepRem({ id: "a", lead: 3 }); answer([]); this.__later = new Promise(r => setTimeout(r)).then(() => [...rems.keys()].join());', x);
+    later.push(x.__later.then(v => ok(v === 'a', 'reminders: an older answer from the phone does not switch the bell off again')));
+  }
   const { remsLeft } = box(script, ['remsLeft']);
   ok(remsLeft([{ id: 'a', at: 1000, lead: 3 }, { id: 'b', at: 1000, lead: 0 }, null, {}], 100000).map(r => r.id).join() === 'a', 'reminders: one stays in the list until its departure is over');
   const { without } = box(fs.readFileSync(path.join(root, 'tools/push_server.js'), 'utf8').replace(/\r\n/g, '\n'), ['without']);
@@ -1005,7 +1024,7 @@ async function pushTests() {
     'trias card: a journey\'s file name is made of letters, digits and dashes only');
 }
 
-pushTests().catch(e => ok(false, 'push tests threw: ' + e.message)).then(() => {
+pushTests().catch(e => ok(false, 'push tests threw: ' + e.message)).then(() => Promise.all(later)).then(() => {
   console.log((failed ? 'FAILED ' : 'ok ') + passed + ' passed, ' + failed + ' failed');
   process.exit(failed ? 1 : 0);
 });
