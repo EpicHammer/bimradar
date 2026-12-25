@@ -184,7 +184,7 @@
     #setpane { display: none; }
     body.set-mode #setpane { display: block; }
     :is(body.card-mode, body.set-mode) :is(.tripform, #results, #livetxt, #triperr, #err, #favrow,
-      #nearrow, #himbar, #tripbar, .instrow, .footrow) { display: none; }
+      #nearrow, #remrow, #himbar, #tripbar, .instrow, .footrow) { display: none; }
     .cardback { display: inline-flex; align-items: center; gap: .25rem; border: 0;
       background: transparent; color: var(--accent); font: inherit; font-size: .92rem;
       font-weight: 650; padding: 0 .3rem .75rem 0; cursor: pointer; }
@@ -644,6 +644,14 @@
     .sechead.withx { display: flex; align-items: center; justify-content: space-between; }
     .nearx { flex: none; width: 40px; height: 40px; margin: -12px -8px -12px 0; border: 0; border-radius: 50%;
       background: transparent; color: var(--muted); cursor: pointer; display: grid; place-items: center; }
+    /* reminders set and still to ring, each with its × */
+    #remrow { margin: .1rem 0 .6rem; }
+    #remrow .rem { display: flex; align-items: center; gap: .6rem; min-height: 48px; }
+    #remrow .rem > svg { flex: none; width: 17px; height: 17px; color: var(--accent); }
+    #remrow .remtx { flex: 1; min-width: 0; font-size: .86rem; line-height: 1.3; }
+    #remrow .remtx b, #remrow .remtx span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #remrow .remtx span { color: var(--muted); font-size: .78rem; }
+    #remrow .nearx { margin: 0 -8px 0 0; }
     .nearx svg { width: 14px; height: 14px; display: block; }
     .nearx:hover { color: var(--fg); }
 
@@ -706,6 +714,7 @@
     <p class="err" id="err" aria-live="polite" hidden></p>
 
     <div id="himbar" hidden></div>
+    <div id="remrow" hidden></div>
     <div id="nearrow" hidden></div>
     <div id="favrow" hidden></div>
     <div class="tripform">
@@ -927,6 +936,10 @@
       "Reminders need the installed app (Add to Home Screen)":"Erinnerungen brauchen die installierte App (Zum Home-Bildschirm)",
       "Notifications are blocked for this site":"Mitteilungen sind für diese Seite blockiert",
       "Reminder set: ":"Erinnerung gesetzt: ",
+      "Reminders":"Erinnerungen",
+      "Reminder removed":"Erinnerung entfernt",
+      "Remove this reminder":"Diese Erinnerung entfernen",
+      "Could not remove the reminder":"Erinnerung konnte nicht entfernt werden",
       "Too late for a reminder: it leaves in ":"Zu spät für eine Erinnerung: Abfahrt in ",
       " min before it leaves":" min vor der Abfahrt",
       "Could not set the reminder":"Erinnerung konnte nicht gesetzt werden",
@@ -4675,12 +4688,69 @@
 
     // ---------- departure reminders (web push, one-shot) ----------
     const BELL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.6 2.2H4.4z"/><path d="M10 20.5a2.1 2.1 0 0 0 4 0"/></svg>';
-    const belled = new Set();      // set in this visit: the lists are drawn again every minute, and the bell stays on
+    // The reminders still to ring, by id. In the iPhone app the phone itself
+    // keeps them and is asked; elsewhere the server does, and this device
+    // remembers what it asked for until the departure is over.
+    let rems = new Map();
+    const remId = w => w.lid + '|' + w.jid;
+    const remNote = w => ({ id: remId(w), at: ringAt(w.live, w.lead, Date.now()), lead: w.lead,
+      title: i18('Line ') + w.line + (w.dir ? ' \u2192 ' + w.dir : ''),
+      body: i18('Leaves at ') + hafasTime(w.live) + ' ' + i18('from') + ' ' + w.stop });
+    const remsLeft = (list, now) => list.filter(r => r && r.id && r.at + (r.lead || 0) * 60000 > now);
+    const saveRems = () => { if (!NATIVE) try { localStorage.setItem('bm_rem', JSON.stringify([...rems.values()])); } catch (e) {} };
+    async function loadRems() {
+      let list = [];
+      try { list = NATIVE ? await NATIVE.reminders() : remsLeft(JSON.parse(localStorage.getItem('bm_rem') || '[]'), Date.now()); } catch (e) { return; }
+      rems = new Map(list.map(r => [r.id, r]));
+      renderRems();
+    }
+    function renderRems() {
+      for (const b of document.querySelectorAll('.bell')) paintBell(b);
+      const row = $('remrow'), list = [...rems.values()].sort((a, b) => (a.at || 0) - (b.at || 0));
+      row.hidden = !list.length;
+      const head = document.createElement('div'); head.className = 'sechead'; head.textContent = i18('Reminders');
+      row.replaceChildren(head, ...list.map(r => {
+        const el = document.createElement('div'); el.className = 'rem'; el.innerHTML = BELL;
+        const tx = document.createElement('div'), t = document.createElement('b'), s = document.createElement('span');
+        tx.className = 'remtx'; t.textContent = r.title; s.textContent = r.body; tx.append(t, s);
+        const x = document.createElement('button');
+        x.type = 'button'; x.className = 'nearx'; x.title = i18('Remove this reminder'); x.setAttribute('aria-label', x.title + ': ' + r.title);
+        x.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+        x.addEventListener('click', () => forgetRem(r.id));
+        el.append(tx, x);
+        return el;
+      }));
+    }
+    function paintBell(b) {
+      const on = rems.has(b.dataset.rem);
+      b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
+      b.title = on ? i18('Remove this reminder') : i18('Remind me before it leaves'); b.setAttribute('aria-label', b.title);
+    }
+    async function forgetRem(id) {
+      try {
+        if (NATIVE) await NATIVE.forget(id);
+        else {
+          const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
+          if (sub) {                                   // (no subscription any more: nothing can ring)
+            const r = await fetch('./push/forget', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: withTimeout(15000),
+              body: JSON.stringify({ sub: { endpoint: sub.endpoint }, id }) });
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+          }
+        }
+        rems.delete(id); saveRems(); renderRems();
+        toast(i18('Reminder removed'));
+      } catch (e) { const er = netErr(e); toast(i18('Could not remove the reminder') + ' (' + (er && er.message || er) + ')', 5000); }
+    }
+    function keepRem(watch) {
+      const r = remNote(watch);
+      rems.set(r.id, r); saveRems(); renderRems();
+      toast(i18('Reminder set: ') + watch.lead + i18(' min before it leaves'), 5000);
+    }
     function bellBtn(watch) {
       const bn = document.createElement('button');
-      bn.className = 'bell' + (belled.has(watch.lid + '|' + watch.jid) ? ' on' : ''); bn.innerHTML = BELL;
-      bn.title = i18('Remind me before it leaves'); bn.setAttribute('aria-label', bn.title);
-      bn.addEventListener('click', e => { e.stopPropagation(); remindMe(watch, bn); });
+      bn.type = 'button'; bn.className = 'bell'; bn.innerHTML = BELL; bn.dataset.rem = remId(watch);
+      paintBell(bn);
+      bn.addEventListener('click', e => { e.stopPropagation(); if (rems.has(remId(watch))) forgetRem(remId(watch)); else remindMe(watch); });
       return bn;
     }
     // when to ring, in ms: `lead` minutes before the departure t ([dd]HHMMSS)
@@ -4693,18 +4763,15 @@
     // In the iPhone app the phone itself rings, at the time known now: the
     // server's push needs a browser's push service, which an app does not have.
     async function remindNative(watch) {
-      return await NATIVE.remind({ id: watch.lid + '|' + watch.jid, at: ringAt(watch.live, watch.lead, Date.now()),
-        title: i18('Line ') + watch.line + (watch.dir ? ' \u2192 ' + watch.dir : ''),
-        body: i18('Leaves at ') + hafasTime(watch.live) + ' ' + i18('from') + ' ' + watch.stop }) === 'set';
+      return await NATIVE.remind(remNote(watch)) === 'set';
     }
-    async function remindMe(watch, bn) {
+    async function remindMe(watch) {
       const left = minsUntil(watch.live);
       if (left != null && left <= watch.lead) return toast(i18('Too late for a reminder: it leaves in ') + Math.max(0, left) + ' min', 5000);
       try {
         if (NATIVE) {
           if (!await remindNative(watch)) return toast(i18('Notifications are off for BimRadar. Turn them on in the iPhone settings.'), 6000);
-          belled.add(watch.lid + '|' + watch.jid); if (bn) bn.classList.add('on');
-          return toast(i18('Reminder set: ') + watch.lead + i18(' min before it leaves'), 5000);
+          return keepRem(watch);
         }
         if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window))
           return toast(i18('Reminders need the installed app (Add to Home Screen)'), 6000);
@@ -4719,8 +4786,7 @@
         const r = await fetch('./push/watch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: withTimeout(15000),
           body: JSON.stringify({ sub: sub.toJSON(), watch, lang: LANG }) });
         if (!r.ok) throw new Error(await r.text());
-        belled.add(watch.lid + '|' + watch.jid); if (bn) bn.classList.add('on');
-        toast(i18('Reminder set: ') + watch.lead + i18(' min before it leaves'), 5000);
+        keepRem(watch);
       } catch (e) { const er = netErr(e); toast(i18('Could not set the reminder') + ' (' + (er && er.message || er) + ')', 5000); }
     }
     function showJourney(j, prod) {
@@ -6400,6 +6466,8 @@
       for (const el of document.querySelectorAll('.tm[data-t]')) el.textContent = fmtDep(el.dataset.t);
     }, 30000);
     setInterval(() => refreshNearby(), 60000);
+    loadRems(); setInterval(() => { if (!document.hidden) loadRems(); }, 30000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) loadRems(); });
     // rotating a phone across the breakpoint must not strand the UI in the
     // other mode's body classes (card pane in the sidebar, orphaned sheet state)
     MOBILE_MQ.addEventListener('change', e => {

@@ -7,7 +7,8 @@
   root.classList.add('native');
   window.BIM_NATIVE = {
     remind: r => ask({ do: 'remind', ...r }),          // 'set' or 'denied'
-    reminders: () => ask({ do: 'reminders' })          // ids still to ring
+    forget: id => ask({ do: 'forget', id }),
+    reminders: () => ask({ do: 'reminders' })          // still to ring: [{ id, title, body, at }]
   };
 
   // ---- location: asked for once by the app, not a second time by the page ----

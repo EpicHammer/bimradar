@@ -40,6 +40,7 @@ node -e '
   need(r.locationState === "granted" && String(r.location) === "47.068,15.442", "location");
   need(r.departures > 0, "departures nearby");
   need(r.bell && r.bell[0] === true && r.waiting >= 1, "the bell sets a reminder");
+  need(r.removed === true, "a reminder can be removed");
   need(r.rings === true, "a reminder rings when it is due");
   need(r.language && r.language[1] === "de", "German on a German iPhone");
   need(r.headerHidden === true && r.installOffer === false, "no website parts");
