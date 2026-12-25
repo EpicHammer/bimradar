@@ -217,18 +217,26 @@ function takeToken() {
   tokens--;
   return true;
 }
+// taken back in the app: only who knows the subscription's address can do that
+const without = (list, endpoint, id) => list.filter(w => !(w.sub.endpoint === endpoint && w.lid + '|' + w.jid === id));
 const stopOf = lid => (/(^|@)L=(\d{1,12})@/.exec(lid) || [])[2];
 
 // ---- HTTP ----
 const send = (res, code, body, type) => { res.writeHead(code, { 'Content-Type': type || 'text/plain', 'Cache-Control': 'no-store' }); res.end(body); };
 http.createServer((req, res) => {
   if (req.method === 'GET' && req.url === '/push/key') return send(res, 200, PUB);
-  if (req.method !== 'POST' || req.url !== '/push/watch') return send(res, 404, '');
+  if (req.method !== 'POST' || (req.url !== '/push/watch' && req.url !== '/push/forget')) return send(res, 404, '');
   const chunks = []; let size = 0;
   req.on('data', c => { size += c.length; if (size > 8192) req.destroy(); else chunks.push(c); });
   req.on('end', () => {
     let b; try { b = JSON.parse(Buffer.concat(chunks).toString()); } catch (e) { return send(res, 400, 'bad json'); }
     const sub = b && b.sub, w = b && b.watch;
+    if (req.url === '/push/forget') {
+      if (!sub || typeof sub.endpoint !== 'string' || typeof b.id !== 'string') return send(res, 400, 'bad request');
+      const left = without(watches, sub.endpoint, b.id);
+      if (left.length < watches.length) { watches = left; save(); log('watch - (' + watches.length + ' active)'); }
+      return send(res, 200, 'ok');
+    }
     let host = ''; try { const u = new URL(sub.endpoint); if (u.protocol === 'https:') host = u.hostname; } catch (e) {}
     if (!host || !PUSH_HOSTS.some(re => re.test(host))) return send(res, 400, 'unsupported push service');
     if (!w || typeof w.lid !== 'string' || typeof w.jid !== 'string' || w.lid.length > 300 || w.jid.length > 200 ||

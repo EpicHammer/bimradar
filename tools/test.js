@@ -438,6 +438,12 @@ async function pushTests() {
   // reminders: every list of departures has the bell (depRow draws it only when told the stop)
   const depCalls = [...script.matchAll(/appendChild\(depRow\(([^)]*)\)/g)].map(m => m[1].split(',').length);
   ok(depCalls.length >= 3 && depCalls.every(n => n === 3), 'reminders: every list of departures offers the bell');
+  const { remsLeft } = box(script, ['remsLeft']);
+  ok(remsLeft([{ id: 'a', at: 1000, lead: 3 }, { id: 'b', at: 1000, lead: 0 }, null, {}], 100000).map(r => r.id).join() === 'a', 'reminders: one stays in the list until its departure is over');
+  const { without } = box(fs.readFileSync(path.join(root, 'tools/push_server.js'), 'utf8').replace(/\r\n/g, '\n'), ['without']);
+  const held = [['me', 's1', 'j1'], ['me', 's1', 'j2'], ['you', 's1', 'j1']].map(([endpoint, lid, jid]) => ({ sub: { endpoint }, lid, jid }));
+  ok(without(held, 'me', 's1|j1').length === 2 && without(held, 'me', 's1|j1').includes(held[2]) && without(held, 'x', 's1|j1').length === 3,
+    'reminders: taking one back removes that one, and nobody else\'s');
   // the iPhone app
   const { ringAt } = box(script, ['hafasMins', 'ringAt']);
   const at = (h, m, s) => new Date(2026, 11, 22, h, m, s || 0).getTime();

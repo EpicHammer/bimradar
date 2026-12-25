@@ -26,10 +26,16 @@ const bell = await until(() => { const r = [...document.querySelectorAll('main .
 out.departures = document.querySelectorAll('main .bell').length;
 if (bell) { bell.click(); await until(() => !document.getElementById('toast').hidden, 10); out.bell = [bell.classList.contains('on'), text('toast')]; }
 out.waiting = await attempt(async () => (await native.reminders()).length);
+// taken back: the × in the list of reminders, then none is left and the bell is off
+out.removed = await attempt(async () => {
+  const x = await until(() => document.querySelector('#remrow .rem button'), 5);
+  x.click();
+  return !!await until(async () => !(await native.reminders()).length && document.getElementById('remrow').hidden && !bell.classList.contains('on'), 8);
+});
 out.rings = await attempt(async () => {
   await native.remind({ id: 'check', at: Date.now() + 3000, title: 'BimRadar', body: 'check' });
-  const before = (await native.reminders()).includes('check');
-  return before && !!await until(async () => !(await native.reminders()).includes('check'), 12);
+  const there = async () => (await native.reminders()).some(r => r.id === 'check');
+  return await there() && !!await until(async () => !await there(), 12);
 });
 
 out.language = [navigator.language, document.documentElement.lang];

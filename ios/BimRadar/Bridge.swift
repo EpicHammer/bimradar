@@ -34,9 +34,15 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, CLLocationManager
             remind(ask, reply)
         case "reminders":
             UNUserNotificationCenter.current().getPendingNotificationRequests { list in
-                let ids = list.map(\.identifier)
-                DispatchQueue.main.async { reply(ids, nil) }
+                let left = list.map { r -> [String: Any] in
+                    ["id": r.identifier, "title": r.content.title, "body": r.content.body, "at": r.content.userInfo["at"] as? Double ?? 0]
+                }
+                DispatchQueue.main.async { reply(left, nil) }
             }
+        case "forget":
+            guard let id = ask["id"] as? String else { return reply(nil, "not understood") }
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [id])
+            reply(true, nil)
         case "tick":
             tick.impactOccurred()
             reply(true, nil)
@@ -105,6 +111,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, CLLocationManager
             note.title = title
             note.body = body
             note.sound = .default
+            note.userInfo = ["at": at]                // for the list of reminders in the app
             note.interruptionLevel = .active
             let wait = max(1, at / 1000 - Date().timeIntervalSince1970)
             let trigger = UNTimeIntervalNotificationTrigger(timeInterval: wait, repeats: false)
