@@ -50,12 +50,19 @@ const open = url => adb('shell', 'am', 'start', '-W', '-n', LAUNCHER, ...(url ? 
   r.chrome = (/versionName=(\S+)/.exec(adb('shell', 'dumpsys', 'package', 'com.android.chrome')) || [])[1];
   for (const p of ['ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION', 'POST_NOTIFICATIONS']) tryAdb('shell', 'pm', 'grant', 'com.android.chrome', 'android.permission.' + p);
   tryAdb('shell', 'settings', 'put', 'secure', 'location_mode', '3');
+  // the phone draws without a graphics card: fewer pixels, no animations, and no
+  // "Pixel Launcher is not responding" on top of what is to be tapped
+  adb('shell', 'wm', 'size', '720x1600'); adb('shell', 'wm', 'density', '280');
+  adb('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1');
+  for (const a of ['window_animation_scale', 'transition_animation_scale', 'animator_duration_scale']) adb('shell', 'settings', 'put', 'global', a, '0');
   tryAdb('shell', 'cmd', 'location', 'set-location-enabled', 'true');
   // a real phone keeps measuring; one single position is gone before Chrome asks for it
-  setInterval(() => execFile('adb', ['emu', 'geo', 'fix', '15.4418', '47.0676', '360', '8'], () => {}), 1500).unref();
+  setInterval(() => execFile('adb', ['emu', 'geo', 'fix', '15.4418', '47.0676', '360', '8'], () => {}), 3000).unref();
   adb('install', '-r', apk);
   adb('forward', 'tcp:9222', 'localabstract:chrome_devtools_remote');
 
+  // its first minutes are busy ones: go on once it has calmed down
+  r.calm = await until(() => +adb('shell', 'cat', '/proc/loadavg').split(' ')[0] < 6, 150);
   adb('logcat', '-c');
   open('https://bimradar.at/?nearby=1'); await sleep(3000);
   if (crash()) throw new Error('the app crashed:\n' + crash());
