@@ -35,5 +35,8 @@ out.removed = await attempt(async () => {
   x.click();
   return !!await until(() => document.getElementById('remrow').hidden && !bell.classList.contains('on'), 10);
 });
-out.shown = await attempt(async () => { await (await navigator.serviceWorker.ready).showNotification('BimRadar', { body: 'Test', tag: 'check' }); return true; });
+out.shown = await attempt(async () => { const sw = await navigator.serviceWorker.ready;
+  await sw.showNotification('BimRadar', { body: 'With the symbol of the app', tag: 'check' });
+  await sw.showNotification('BimRadar', { body: 'With the symbol of the website, like a reminder', tag: 'check2', icon: './icons/icon-192.png?v=3', badge: './icons/badge-96.png' });
+  return true; });
 return JSON.stringify(out);
