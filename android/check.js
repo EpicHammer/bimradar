@@ -35,6 +35,8 @@ async function tap(what, s) {
     return !!b;
   }, s);
 }
+// a crash of the app itself, in the words of Android's log
+const crash = () => { const l = tryAdb('logcat', '-d', '-s', 'AndroidRuntime:E').split('\n'), i = l.findIndex(x => x.includes('Process: ' + ID)); return i < 0 ? null : l.slice(i, i + 40).filter(x => /Process:|Exception/.test(x)).join('\n'); };
 const open = url => adb('shell', 'am', 'start', '-W', '-n', LAUNCHER, ...(url ? ['-a', 'android.intent.action.VIEW', '-d', "'" + url + "'"] : []));
 
 (async () => {
@@ -52,7 +54,9 @@ const open = url => adb('shell', 'am', 'start', '-W', '-n', LAUNCHER, ...(url ? 
   adb('install', '-r', apk);
   adb('forward', 'tcp:9222', 'localabstract:chrome_devtools_remote');
 
-  open('https://bimradar.at/?nearby=1');
+  adb('logcat', '-c');
+  open('https://bimradar.at/?nearby=1'); await sleep(3000);
+  if (crash()) throw new Error('the app crashed:\n' + crash());
   r.allowed = await tap(/^(Allow while visiting the site|Allow this time|Allow|Beim Besuch der Website zulassen|Zulassen)$/i, 60);
   const home = await page('nearby=1');
   if (!home) { shot('0-nothing'); keepLog(); throw new Error('the page did not open'); }
@@ -76,10 +80,11 @@ const open = url => adb('shell', 'am', 'start', '-W', '-n', LAUNCHER, ...(url ? 
   adb('shell', 'cmd', 'uimode', 'night', 'no');
   adb('shell', 'input', 'keyevent', 'KEYCODE_HOME'); await sleep(2000); shot('6-home');
 
-  keepLog();
+  r.crash = crash(); keepLog();
   fs.writeFileSync(path.join(out, 'check.json'), JSON.stringify(r, null, 1));
   console.log(JSON.stringify(r, null, 1));
   const bad = [], need = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (!ok) bad.push(what); };
+  need(!r.crash, 'no crash');
   need(r.fullScreen === true, 'full screen, no address bar');
   need(r.vehicles > 0, 'vehicles on the map');
   need(r.map === true, 'the map has drawn');
