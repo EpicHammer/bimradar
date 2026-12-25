@@ -57,6 +57,7 @@ const open = url => adb('shell', 'am', 'start', '-W', '-n', LAUNCHER, ...(url ? 
   for (const a of ['window_animation_scale', 'transition_animation_scale', 'animator_duration_scale']) adb('shell', 'settings', 'put', 'global', a, '0');
   tryAdb('shell', 'cmd', 'location', 'set-location-enabled', 'true');
   // a real phone keeps measuring; one single position is gone before Chrome asks for it
+  r.geo = tryAdb('emu', 'geo', 'fix', '15.4418', '47.0676', '360', '8').trim();
   setInterval(() => execFile('adb', ['emu', 'geo', 'fix', '15.4418', '47.0676', '360', '8'], () => {}), 3000).unref();
   adb('install', '-r', apk);
   adb('forward', 'tcp:9222', 'localabstract:chrome_devtools_remote');
@@ -67,8 +68,21 @@ const open = url => adb('shell', 'am', 'start', '-W', '-n', LAUNCHER, ...(url ? 
   open('https://bimradar.at/?nearby=1'); await sleep(3000);
   if (crash()) throw new Error('the app crashed:\n' + crash());
   r.allowed = await tap(/^(Allow while visiting the site|Allow this time|Allow|Beim Besuch der Website zulassen|Zulassen)$/i, 60);
-  const home = await page('nearby=1');
+  let home = await page('nearby=1');
   if (!home) { shot('0-nothing'); keepLog(); throw new Error('the page did not open'); }
+  // does a position reach the page? If the emulator's own does not, put one in by hand
+  const where = `return await new Promise(ok => navigator.geolocation.getCurrentPosition(p => ok('position'), e => ok('none: ' + e.code + ' ' + e.message), { timeout: 12000, enableHighAccuracy: true }))`;
+  r.position = [await ask(home, where, 20).catch(e => e.message)];
+  if (r.position[0] !== 'position') {
+    fs.writeFileSync(path.join(out, 'location.txt'), tryAdb('shell', 'dumpsys', 'location'));
+    tryAdb('shell', 'appops', 'set', 'com.android.shell', 'android:mock_location', 'allow');
+    for (const p of ['gps', 'fused', 'network']) for (const c of [['add-test-provider', p], ['set-test-provider-enabled', p, 'true']]) r.position.push(p + ' ' + tryAdb('shell', 'cmd', 'location', 'providers', ...c).trim());
+    const put = () => { for (const p of ['gps', 'fused', 'network']) execFile('adb', ['shell', 'cmd', 'location', 'providers', 'set-test-provider-location', p, '--location', '47.0676,15.4418', '--accuracy', '8'], () => {}); };
+    put(); setInterval(put, 3000).unref(); await sleep(4000);
+    r.position.push(await ask(home, where, 20).catch(e => e.message));
+    fs.writeFileSync(path.join(out, 'location2.txt'), tryAdb('shell', 'dumpsys', 'location'));
+    adb('shell', 'am', 'force-stop', 'com.android.chrome'); open('https://bimradar.at/?nearby=1'); home = await page('nearby=1');   // the page asks once, at its start
+  }
   const js = fs.readFileSync(path.join(__dirname, 'selfcheck.js'), 'utf8');
   const steps = js.split(/^\/\/ ---- .*$/m);
   try { Object.assign(r, JSON.parse(await ask(home, steps[0] + steps[1], 200))); } catch (e) { r.error1 = e.message; }
