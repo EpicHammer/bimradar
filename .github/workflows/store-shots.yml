@@ -3,9 +3,6 @@
 # adds the headlines).
 name: store-shots
 on:
-  push:
-    branches: [feat/store-kit]
-    paths: ['ios/store/s*', '.github/workflows/store-shots.yml']
   workflow_dispatch:
 concurrency:
   group: store-shots
