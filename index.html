@@ -1474,72 +1474,41 @@
     // gallery ring, roof cap) at its real OSM location — the Schlossberg has no
     // building footprints, so without it the city's landmark hill is a void.
     const UHRTURM = {"type":"FeatureCollection","features":[{"type":"Feature","properties":{"b":0,"h":19,"c":"#ded5c4"},"geometry":{"type":"Polygon","coordinates":[[[15.4376703,47.0734991],[15.4377891,47.0734991],[15.4377891,47.0735799],[15.4376703,47.0735799],[15.4376703,47.0734991]]]}},{"type":"Feature","properties":{"b":19,"h":23.5,"c":"#7a5b43"},"geometry":{"type":"Polygon","coordinates":[[[15.4376506,47.0734856],[15.4378088,47.0734856],[15.4378088,47.0735934],[15.4376506,47.0735934],[15.4376506,47.0734856]]]}},{"type":"Feature","properties":{"b":23.5,"h":30,"c":"#a34a38"},"geometry":{"type":"Polygon","coordinates":[[[15.4376809,47.0735063],[15.4377785,47.0735063],[15.4377785,47.0735727],[15.4376809,47.0735727],[15.4376809,47.0735063]]]}}]};
-    // CARTO's tiles carry real building heights; 12 m is the toy-town fallback.
-    // Shared "hide the real Uhrturm + its hilltop clutter" predicate. A `within`
-    // bbox fails here — footprints are clipped at a vector-tile boundary and
-    // `within` returns false for clipped geometry — so we key off CARTO's
-    // properties instead: `hide_3d` (CARTO's flag for the plain footprint of a
-    // detailed landmark) plus the tower/Schlossberg's distinctive OSM colours.
-    // Applied to both the 3D extrusion layer AND CARTO's flat `building` /
-    // `building-top` fills — otherwise those flat fills draw the tower's real
-    // footprint as a pale plate poking out around our hand-modeled base.
-    // CARTO's own extrusions of the hand-modeled landmarks are hidden BY ID, but
-    // CARTO ids are group ids (every building in a z14 tile with the same
-    // heights/colour is one feature), so hiding a landmark also hides unrelated
-    // buildings. tools/carto_hide.js decodes the tiles and writes
-    // carto_hide.json: the ids to hide + the innocent group members as GeoJSON,
-    // which 'b3d-restore' draws back with b3d's exact paint. Re-run the tool
-    // after adding or moving a landmark (it reads LMK_OCC below).
-    let CARTO_HIDE = null;                                                   // { ids, restore } once loaded
+    // CARTO's 3D houses. Their copies of our landmarks must go: tools/carto_hide.js
+    // writes the ids of those into carto_hide.json. Re-run it after adding or
+    // moving a landmark (it reads LMK_OCC below). From zoom 15 on only: further
+    // out CARTO merges the houses into groups that cannot be told apart.
+    let CARTO_HIDE = null;                                                   // ids, once loaded
     fetch('./data/carto_hide.json').then(r => r.ok ? r.json() : null).catch(() => null).then(d => {
       // missing/broken: still show the city in 3D (CARTO's landmark copies included)
-      CARTO_HIDE = d && Array.isArray(d.ids) ? d : { ids: [], restore: { type: 'FeatureCollection', features: [] } };
+      CARTO_HIDE = d && Array.isArray(d.ids) ? d.ids : [];
       refresh3D();
     });
-    const HIDE_TOWER = ['all',
-      ['!=', ['get', 'hide_3d'], true],
-      ['!=', ['get', 'colour'], '#dca96b'],                                  // Uhrturm tan shaft
-      ['!', ['all', ['==', ['get', 'colour'], '#5a3d29'],                    // Uhrturm brown galleries
-                    ['==', ['get', 'render_min_height'], 13]]],
-      ['!=', ['get', 'colour'], '#5a81a0'],                                  // Schlossberg bastion structures / terrace slabs
-      ['!=', ['get', 'colour'], 'white;#de9485']                             // Basilika Mariatrost building:parts (unique colour, ids unreliable)
-    ];
-    // the 3D layer additionally drops the landmark groups (flat 2D fills keep them:
-    // landmarks stay on the plain map, and our models cover their ground plates)
-    const b3dFilter = () => ['all', ...HIDE_TOWER.slice(1), ['!', ['in', ['id'], ['literal', CARTO_HIDE.ids]]]];
+    const houseH = p => p.height != null ? p.height : 9;                     // m; about half of the houses carry no height
     const B3D_PAINT = () => ({
       'fill-extrusion-color': isDark() ? '#30343c' : '#d9d6cf',
-      'fill-extrusion-height': ['coalesce', ['get', 'render_height'], ['get', 'height'], 12],
-      'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
+      // they rise while zooming in instead of popping up
+      'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 15, 0, 15.3, ['coalesce', ['get', 'height'], 9]],
+      'fill-extrusion-base': ['interpolate', ['linear'], ['zoom'], 15, 0, 15.3, ['coalesce', ['get', 'min_height'], 0]],
       'fill-extrusion-opacity': 0.85,
       'fill-extrusion-vertical-gradient': true
     });
     function ensure3D() {
       if (!map) return;
-      // Hide the tower's real footprint in CARTO's flat 2D fills (idempotent;
-      // re-run via refresh3D on every idle, so it survives a theme setStyle).
-      for (const lid of ['building', 'building-top'])
-        if (map.getLayer(lid)) try { map.setFilter(lid, HIDE_TOWER); } catch (e) {}
       // (waits for carto_hide.json: without it CARTO's grey landmark copies would
       // flash). Both stay BELOW the Uhrturm / three.js layers, which may already exist.
       const above = ['uhrturm', 'uhrturm3js'].find(l => map.getLayer(l));
-      if (CARTO_HIDE && !map.getLayer('b3d')) try {
+      const flat = map.getLayer('building');           // CARTO's flat houses: the 3D ones use the same data
+      if (CARTO_HIDE && !map.getLayer('b3d') && flat) try {
         map.addLayer({
-          id: 'b3d', type: 'fill-extrusion', source: 'carto', 'source-layer': 'building',
-          minzoom: 14,
-          filter: b3dFilter(),
+          id: 'b3d', type: 'fill-extrusion', source: flat.source, 'source-layer': flat.sourceLayer,
+          minzoom: 15,
+          filter: ['all', ['>=', ['coalesce', ['get', 'layer'], 0], 0],      // nothing below ground
+            ['!', ['in', ['id'], ['literal', CARTO_HIDE]]]],
           layout: { visibility: pitched ? 'visible' : 'none' },
           paint: B3D_PAINT()
         }, above);
       } catch (e) { /* style without a building layer: 3D quietly unavailable */ }
-      if (map.getLayer('b3d') && !map.getLayer('b3d-restore')) try {
-        if (!map.getSource('carto-restore')) map.addSource('carto-restore', { type: 'geojson', data: CARTO_HIDE.restore });
-        map.addLayer({
-          id: 'b3d-restore', type: 'fill-extrusion', source: 'carto-restore', minzoom: 14,
-          layout: { visibility: pitched ? 'visible' : 'none' },
-          paint: B3D_PAINT()
-        }, above);
-      } catch (e) {}
       if (!map.getLayer('uhrturm')) try {
         if (!map.getSource('uhrturm')) map.addSource('uhrturm', { type: 'geojson', data: UHRTURM });
         map.addLayer({
@@ -3285,9 +3254,9 @@
     function refresh3D() {
       if (!map) return;
       ensure3D();
-      for (const lid of ['b3d', 'b3d-restore']) if (map.getLayer(lid)) {
-        map.setPaintProperty(lid, 'fill-extrusion-color', isDark() ? '#30343c' : '#d9d6cf');
-        map.setLayoutProperty(lid, 'visibility', pitched ? 'visible' : 'none');
+      if (map.getLayer('b3d')) {
+        map.setPaintProperty('b3d', 'fill-extrusion-color', isDark() ? '#30343c' : '#d9d6cf');
+        map.setLayoutProperty('b3d', 'visibility', pitched ? 'visible' : 'none');
       }
       // modeled tower once three.js is in; blocky extrusion until then
       const modeled = !!threeLayerFactory;
@@ -5119,9 +5088,8 @@
             if (px.x >= 0 && px.y >= 0 && px.x <= innerWidth && px.y <= innerHeight) {
               const Lv = { lng: p.lng, lat: p.lat };
               const B = llLocal(Lv, cam.lng, cam.lat);
-              for (const f of map.queryRenderedFeatures(px, { layers: ['b3d', 'b3d-restore'].filter(l => map.getLayer(l)) })) {
-                const pr = f.properties || {};
-                const h = pr.render_height != null ? pr.render_height : (pr.height != null ? pr.height : 12);
+              for (const f of map.queryRenderedFeatures(px, { layers: map.getLayer('b3d') ? ['b3d'] : [] })) {
+                const h = houseH(f.properties || {});
                 const g = f.geometry;
                 const rings = g.type === 'Polygon' ? [g.coordinates[0]]
                   : g.type === 'MultiPolygon' ? g.coordinates.map(c => c[0]) : [];
