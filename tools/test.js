@@ -41,9 +41,10 @@ for (const [label, code] of [['index.html inline script', script], ['sw.js', fs.
 {
   let d = null; try { d = JSON.parse(fs.readFileSync(path.join(root, 'data', 'carto_hide.json'), 'utf8')); } catch (e) {}
   ok(d && Array.isArray(d.ids) && d.ids.length > 50 && d.ids.every(Number.isInteger), 'carto_hide.json: id list');
-  ok(d && d.restore && d.restore.type === 'FeatureCollection' && d.restore.features.every(f =>
-    f.geometry.type === 'Polygon' && f.geometry.coordinates[0].length >= 4 && typeof f.properties.render_height === 'number'),
-    'carto_hide.json: restore polygons carry heights');
+  ok(d && d.ids.every(id => id >= 2 ** 45), "carto_hide.json: ids of CARTO's new map data (OSM number plus kind)");
+  const app = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  ok(/source: flat\.source, 'source-layer': flat\.sourceLayer/.test(app) && !/source: 'carto'/.test(app),
+    "3D houses: drawn from whatever data CARTO's own flat houses use");
 }
 
 // ---- 0c. "my line": ?line= links and the remembered focus only accept line names ----

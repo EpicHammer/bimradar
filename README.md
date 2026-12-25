@@ -60,7 +60,7 @@ a static `/api/vehicles.json` that nginx serves to every client — one upstream
 request instead of one per user. Without it the client transparently falls back
 to querying HAFAS directly.
 
-Basemap tiles are keyless [CARTO](https://carto.com) vector styles rendered with
+Basemap tiles are [CARTO](https://carto.com) vector styles (free key), rendered with
 a self-hosted, pinned [MapLibre GL](https://maplibre.org) (BSD-3); the 3D
 landmarks use a self-hosted [three.js](https://threejs.org) (MIT), lazy-loaded
 the first time 3D is switched on.

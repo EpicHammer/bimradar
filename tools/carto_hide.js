@@ -1,36 +1,26 @@
 #!/usr/bin/env node
-/* BimRadar: which CARTO building extrusions to hide under the 3D landmarks,
-and which innocent buildings to draw back.        node tools/carto_hide.js
+/* BimRadar: which of CARTO's 3D houses to hide under our 3D landmarks.
+                                                   node tools/carto_hide.js
 
-WHY THIS EXISTS. The hand-built landmarks (three.js) sit where CARTO's own
-basemap already extrudes the same buildings; CARTO's grey copies must go.
-CARTO's feature ids look like OSM ids, but they are GROUP ids: CARTO merges
-every building in a z14 tile with identical render_height / min_height /
-colour into ONE feature carrying one member's id. Hiding an id therefore hides
-the whole group - one Neue Technik id also removed 125 ordinary 19 m buildings
-in Geidorf, the LKH Chirurgie shares its id with 44 m blocks a kilometre away.
-MapLibre filters work per feature, not per ring, so a group can't be split.
-
-So: hide every group that owns a landmark part, and draw the group's OTHER
-buildings back ourselves (a fill-extrusion layer with CARTO's exact geometry
-and paint - indistinguishable). If CARTO ever regroups, the worst case is an
-identical duplicate, not a hole in the city.
+WHY THIS EXISTS. The hand-built landmarks (three.js) sit where CARTO's basemap
+has the same buildings; CARTO's grey copies must go, their neighbours must stay.
+Since November 2026 CARTO's tiles come from Protomaps: at zoom 15 every building
+is a feature of its own, and its id is the OSM id (2 * 2^44 + way, 3 * 2^44 +
+relation). At zoom 14 buildings are still merged into groups, so the app draws
+the 3D houses from zoom 15 on only.
 
 INPUT  index.html: every landmark part polygon registered in LMK_OCC (local
-       metres around each landmark's lng/lat), plus SEED ids below.
-OUTPUT data/carto_hide.json: { ids: [...], restore: GeoJSON FeatureCollection }.
+       metres around each landmark's lng/lat), plus SEED ways below.
+OUTPUT data/carto_hide.json: { ids: [...] }.
 Re-run after adding or moving a landmark. Zero dependencies (Node >= 18). */
 'use strict';
 const fs = require('node:fs'), path = require('node:path'), zlib = require('node:zlib'), vm = require('node:vm');
 const ROOT = path.join(__dirname, '..');
 const OUT = path.join(ROOT, 'data', 'carto_hide.json');
-const TILES = 'https://tiles-a.basemaps.cartocdn.com/vectortiles/carto.streets/v1/{z}/{x}/{y}.mvt';
-const Z = 14;
-// the app's whole live-vehicle area (PROXY_RECT) plus a margin: hidden ids act everywhere
-const BBOX = { minLon: 15.28, maxLon: 15.62, minLat: 46.96, maxLat: 47.17 };
-// Hand-curated ids from before this tool (parts whose CARTO rings don't sit
-// inside a registered polygon: Murinsel pavilions, Burg member ways, ...).
-// A seed id's rings count as landmark only within SEED_REACH m of a landmark part.
+const Z = 15;
+// Hand-picked OSM ways that do not sit inside a registered polygon (Murinsel
+// pavilions, parts of the Burg, towers, ...). They only count within SEED_REACH m
+// of a landmark part.
 const SEED = [122074496,23786584,1445223691,1445223692,1445223693,82754770,189669884,189671729,189671731,189671732,189671733,189671734,
   189671735,189671736,189671737,189671738,189671739,189671740,189671741,189671742,189673812,189673813,189673814,189673815,189674865,
   189674866,189674867,190442413,190442414,86174340,385927810,1445223695,38163212,588711028,588711029,588711030,98928218,86174338,
@@ -39,7 +29,7 @@ const SEED = [122074496,23786584,1445223691,1445223692,1445223693,82754770,18966
   180107499,179416834,180107500,193651723,192602324,192602325,192602326,192602327,354342549,354636665,354354006,2395973,
   585330090, 588660663, 588660660, 588660662];   // Franziskaner + Stadtpfarr towers, Opera roof pyramids (2026-10)
 const SEED_REACH = 40;
-const MAX_RESTORE = 400;          // a bigger group is never hidden: fix the model instead (warned below)
+const COVERED = 0.4;              // share of a building inside our model from which on it is the landmark's copy
 
 // ---------------- landmark polygons from index.html ----------------
 const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').replace(/\r\n/g, '\n');
@@ -137,108 +127,60 @@ function feature(L, buf) {
   }
   return F;
 }
-// Sutherland-Hodgman against the tile square: tiles carry a buffer, so the same
-// building appears in two neighbouring tiles; clipping to the exact tile makes
-// the pieces meet edge to edge instead of overlapping (overlap = darker patch).
-function clipSquare(ring, ext) {
-  let pts = ring;
-  const edges = [[p => p[0] >= 0, (a, b) => { const t = -a[0] / (b[0] - a[0]); return [0, a[1] + t * (b[1] - a[1])]; }],
-                 [p => p[0] <= ext, (a, b) => { const t = (ext - a[0]) / (b[0] - a[0]); return [ext, a[1] + t * (b[1] - a[1])]; }],
-                 [p => p[1] >= 0, (a, b) => { const t = -a[1] / (b[1] - a[1]); return [a[0] + t * (b[0] - a[0]), 0]; }],
-                 [p => p[1] <= ext, (a, b) => { const t = (ext - a[1]) / (b[1] - a[1]); return [a[0] + t * (b[0] - a[0]), ext]; }]];
-  for (const [inside, cut] of edges) {
-    const out = [];
-    for (let i = 0; i < pts.length; i++) {
-      const a = pts[i], b = pts[(i + 1) % pts.length];
-      if (inside(a)) { out.push(a); if (!inside(b)) out.push(cut(a, b)); } else if (inside(b)) out.push(cut(a, b));
-    }
-    pts = out; if (pts.length < 3) return [];
-  }
-  return pts;
-}
-
 // ---------------- scan ----------------
 (async () => {
+  const get = async url => {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try { const r = await fetch(url, { signal: AbortSignal.timeout(30000) }); if (r.ok) return Buffer.from(await r.arrayBuffer()); } catch (e) {}
+    }
+    throw new Error(url.split('?')[0] + ' failed');
+  };
+  // the address of the tiles comes from the style the app itself loads
+  const key = /CARTO_KEY = '([^']+)'/.exec(script)[1];
+  const style = JSON.parse(await get('https://basemaps.cartocdn.com/gl/positron-gl-style/style.json?key=' + key));
+  const flat = style.layers.find(l => l.id === 'building');
+  const tiles = style.sources[flat.source].tiles[0];
+
   const tx = lng => Math.floor((lng + 180) / 360 * 2 ** Z);
   const ty = lat => { const s = Math.sin(lat * Math.PI / 180); return Math.floor((0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * 2 ** Z); };
-  const list = [];
-  for (let x = tx(BBOX.minLon); x <= tx(BBOX.maxLon); x++) for (let y = ty(BBOX.maxLat); y <= ty(BBOX.minLat); y++) list.push([x, y]);
-  const rings = [];                                  // { id, h, min, lng, lat, geo }
-  let done = 0;
-  const work = async ([x, y]) => {
-    let buf = null;
-    for (let attempt = 0; attempt < 3 && !buf; attempt++) {
-      try { const r = await fetch(TILES.replace('{z}', Z).replace('{x}', x).replace('{y}', y), { signal: AbortSignal.timeout(30000) });
-        if (r.ok) buf = Buffer.from(await r.arrayBuffer()); } catch (e) {}
-    }
-    if (!buf) throw new Error('tile ' + x + '/' + y + ' failed');
+  const want = new Set(), M = 0.0006;                // the tiles around every landmark part
+  for (const p of parts) for (const [lng, lat] of p.ring) for (const dx of [-M, M]) for (const dy of [-M, M]) want.add(tx(lng + dx) + '/' + ty(lat + dy));
+
+  const seen = new Map();                            // id -> { in, all, h, names, near }
+  await Promise.all([...want].map(async t => {
+    const [x, y] = t.split('/').map(Number);
+    let buf = await get(tiles.replace('{z}', Z).replace('{x}', x).replace('{y}', y));
     if (buf[0] === 0x1f && buf[1] === 0x8b) buf = zlib.gunzipSync(buf);
-    const L = layers(buf).find(l => l.name === 'building');
+    const L = layers(buf).find(l => l.name === flat['source-layer']);
     if (L) for (const fb of L.feats) {
       const F = feature(L, fb);
-      for (const ring of F.rings) {
-        let A = 0; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) A += ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1];
-        if (A <= 0 || ring.length < 4) continue;       // MVT (y down): exterior rings positive, holes negative
-        const c = clipSquare(ring.slice(0, ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1] ? -1 : undefined), L.extent);
-        if (c.length < 3) continue;
-        const geo = c.map(([a, b]) => { const lng = (x + a / L.extent) / 2 ** Z * 360 - 180, n = Math.PI - 2 * Math.PI * (y + b / L.extent) / 2 ** Z;
-          return [+lng.toFixed(6), +(180 / Math.PI * Math.atan(Math.sinh(n))).toFixed(6)]; });
-        let cx = 0, cy = 0; geo.forEach(p => { cx += p[0]; cy += p[1]; }); cx /= geo.length; cy /= geo.length;
-        rings.push({ id: F.id, h: F.props.render_height, min: F.props.render_min_height || 0, colour: F.props.colour, hide3d: F.props.hide_3d, lng: cx, lat: cy, geo });
+      if (F.props.kind === 'address') continue;
+      const geo = F.rings.map(ring => ring.map(([a, b]) => { const n = Math.PI - 2 * Math.PI * (y + b / L.extent) / 2 ** Z;
+        return [(x + a / L.extent) / 2 ** Z * 360 - 180, 180 / Math.PI * Math.atan(Math.sinh(n))]; }));
+      const S = seen.get(F.id) || seen.set(F.id, { in: 0, all: 0, h: F.props.height, names: new Set(), near: false }).get(F.id);
+      const xs = geo.flat().map(p => p[0]), ys = geo.flat().map(p => p[1]);
+      const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), N = 24;
+      if (!parts.some(p => p.ring.some(([a, b]) => a > x0 - M && a < x1 + M && b > y0 - M && b < y1 + M))) continue;
+      for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+        const px = x0 + (i + 0.5) / N * (x1 - x0), py = y0 + (j + 0.5) / N * (y1 - y0);
+        if (geo.reduce((c, R) => c !== inRing(px, py, R), false) === false) continue;
+        S.all++; const p = partAt(px, py); if (p) { S.in++; S.names.add(p.name); }
       }
+      S.near = S.near || nearPart((x0 + x1) / 2, (y0 + y1) / 2, SEED_REACH);
     }
-    if (++done % 20 === 0) process.stderr.write('  tiles ' + done + '/' + list.length + '\n');
-  };
-  for (let i = 0; i < list.length; i += 8) await Promise.all(list.slice(i, i + 8).map(work));
+  }));
 
-  // a ring is LANDMARK if its centre sits in a registered part, or (seed ids
-  // only) within SEED_REACH m of one; everything else is somebody's house
-  const seed = new Set(SEED);
-  const isLandmark = r => !!partAt(r.lng, r.lat) || (seed.has(r.id) && nearPart(r.lng, r.lat, SEED_REACH));
-  // ...but a landmark ring only MATTERS if it pokes out of our model: taller
-  // than the part it stands in, or reaching > 1 m outside the landmark's parts.
-  // (The three.js layer draws over CARTO, so anything inside is invisible.)
-  const pokes = r => {
-    const inside = parts.filter(p => inRing(r.lng, r.lat, p.ring));
-    const top = Math.max(0, ...inside.map(p => p.h));
-    if (r.h > top - 0.3) return true;
-    const mine = parts.filter(p => p.name === (inside[0] || {}).name);
-    return r.geo.some(([x, y]) => !mine.some(p => inRing(x, y, p.ring) || distM(x, y, p.ring) < 1));
-  };
-  const cost = new Map();                             // id -> innocent buildings it would take along
-  for (const r of rings) if (!isLandmark(r)) cost.set(r.id, (cost.get(r.id) || 0) + 1);
-  const hide = new Set(seed), skipped = new Map();
-  for (const r of rings) {
-    if (hide.has(r.id) || !isLandmark(r) || !pokes(r)) continue;
-    if ((cost.get(r.id) || 0) > MAX_RESTORE) { (skipped.get(r.id) || skipped.set(r.id, []).get(r.id)).push(r); continue; }
-    hide.add(r.id);
+  const osm = id => id >= 2 ** 44 * 2 ? id % 2 ** 44 : id, seed = new Set(SEED);
+  const hide = [], left = [];
+  for (const [id, S] of seen) {
+    const share = S.all ? S.in / S.all : 0;
+    if (share >= COVERED || (seed.has(osm(id)) && S.near)) hide.push(id);
+    else if (share > 0.1) left.push(osm(id) + ' (' + Math.round(share * 100) + ' % in ' + [...S.names].join(', ') + ', ' + (S.h == null ? 'no height' : S.h + ' m') + ')');
   }
-  for (const [id, rs] of skipped) if (!hide.has(id)) for (const r of rs) {
-    const p = partAt(r.lng, r.lat);
-    console.warn('NOT hidden (group of ' + cost.get(id) + '): id ' + id + ' ' + r.h + ' m in ' + (p ? p.name + ' part h ' + p.h : '?') +
-      ' @ ' + r.lat.toFixed(6) + ',' + r.lng.toFixed(6) + ' -> taller than our part: raise the model; else a neighbour overlapping its outline (fine)');
-  }
-  const restore = [];
-  for (const r of rings) {
-    if (!hide.has(r.id) || isLandmark(r)) continue;
-    // property-filtered buildings stay hidden anyway (Uhrturm colours etc.)
-    if (r.hide3d === true) continue;
-    restore.push({ type: 'Feature', properties: { render_height: r.h, render_min_height: r.min },
-      geometry: { type: 'Polygon', coordinates: [[...r.geo, r.geo[0]]] } });
-  }
-  const out = { generated: new Date().toISOString().slice(0, 10), source: 'carto.streets v1 z' + Z,
-    note: 'written by tools/carto_hide.js - do not edit', ids: [...hide].sort((a, b) => a - b),
-    restore: { type: 'FeatureCollection', features: restore } };
-  fs.writeFileSync(OUT, JSON.stringify(out));
-  console.log('tiles', list.length, '| rings', rings.length, '| landmark parts', parts.length,
-    '| hidden ids', hide.size, '| buildings drawn back', restore.length, '|', (fs.statSync(OUT).size / 1024).toFixed(0) + ' KB');
-  if (process.argv.includes('--stats')) {           // which ids cost the most drawn-back buildings
-    const per = new Map();
-    for (const r of rings) if (hide.has(r.id) && !isLandmark(r)) per.set(r.id, (per.get(r.id) || 0) + 1);
-    for (const [id, n] of [...per].sort((a, b) => b[1] - a[1]).slice(0, 30)) {
-      const own = rings.filter(r => r.id === id && isLandmark(r));
-      console.log(String(id).padEnd(12), String(n).padStart(6), seed.has(id) ? 'seed' : '    ',
-        own.length + ' landmark rings:', [...new Set(own.map(r => (partAt(r.lng, r.lat) || { name: '(seed reach)' }).name))].join(', '));
-    }
-  }
+  fs.writeFileSync(OUT, JSON.stringify({ generated: new Date().toISOString().slice(0, 10), source: 'CARTO ' + flat['source-layer'] + ' z' + Z,
+    note: 'written by tools/carto_hide.js - do not edit', ids: hide.sort((a, b) => a - b) }));
+  console.log('tiles', want.size, '| buildings', seen.size, '| landmark parts', parts.length, '| hidden', hide.length, '|', fs.statSync(OUT).size, 'bytes');
+  const bare = [...new Set(parts.map(p => p.name))].filter(n => !hide.some(id => seen.get(id).names.has(n)));
+  if (bare.length) console.log('landmarks without a hidden copy:', bare.join(', '));
+  if (left.length) console.log('kept, partly under a landmark:\n  ' + left.join('\n  '));
 })().catch(e => { console.error(e); process.exit(1); });
