@@ -615,6 +615,7 @@ async function pushTests() {
       'board: a stop shows eight departures and keeps the later ones ready, up to three hours ahead');
     ok(+/BOARD_ALL = (\d+)/.exec(script)[1] === P.BOARD_MAX, 'board: the app asks for as many as the poller hands out');
   }
+  ok((html.match(/<input id="(from|to)"[^>]*autocorrect="off" spellcheck="false"/g) || []).length === 2, 'search: the phone does not mark or change the names of streets and stops');
   const { triasRef } = box(script, ['triasRef']);
   const { orNone } = box(script, ['orNone'], 'const i18 = s => s;');
   ok(orNone({ children: [], textContent: '', classList: { add() {} } }).textContent === 'No departures right now.' && orNone({ children: [{}], textContent: '4 Liebenau' }).textContent === '4 Liebenau' &&
