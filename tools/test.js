@@ -444,6 +444,8 @@ async function pushTests() {
   ok([...bridge.matchAll(/do: '(\w+)'/g)].every(m => swift.includes('case "' + m[1] + '"')), 'iPhone app: everything the page asks for has an answer in Bridge.swift');
   const iconPng = fs.readFileSync(path.join(root, 'ios/BimRadar/Assets.xcassets/AppIcon.appiconset/AppIcon.png'));
   ok(iconPng.readUInt32BE(16) === 1024 && iconPng.readUInt32BE(20) === 1024 && iconPng[25] === 2, 'iPhone app: the icon is 1024 px and has no transparency');
+  const upload = fs.readFileSync(path.join(root, '.github/workflows/testflight.yml'), 'utf8').replace(/\r/g, '');
+  ok(/\non:\n  workflow_dispatch:\n\S/.test(upload) && /\n    environment: app-store\n/.test(upload), 'iPhone app: the upload to Apple only starts by hand, with the key kept for main');
   // pulling the panel above its top stop
   const { sheetPull } = box(script, ['sheetPull']);
   const pulls = [0, -1, -20, -100, -400, -5000].map(y => sheetPull(y, 500));

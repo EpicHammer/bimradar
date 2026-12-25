@@ -1,0 +1,58 @@
+# Sends the iPhone app from main to TestFlight. Started by hand only (Actions >
+# testflight > Run workflow). Apple's key is in the environment "app-store",
+# which only main can use; how to set it up: ios/README.md
+name: testflight
+on:
+  workflow_dispatch:
+concurrency:
+  group: testflight
+permissions:
+  contents: read
+jobs:
+  upload:
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+    environment: app-store
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      # unsigned: signing here would need a certificate and a registered iPhone;
+      # the export below signs for the store with a certificate Apple keeps
+      - name: build
+        run: |
+          set -o pipefail
+          xcodebuild -version
+          xcodebuild -project ios/BimRadar.xcodeproj -scheme BimRadar -configuration Release \
+            -destination generic/platform=iOS -archivePath "$RUNNER_TEMP/BimRadar.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION=${{ github.run_number }} archive \
+            | grep -E "error:|warning: |\*\* ARCHIVE"
+          app="$RUNNER_TEMP/BimRadar.xcarchive/Products/Applications/BimRadar.app"
+          test -s "$app/web/index.html"
+          plutil -p "$app/Info.plist" | grep -E "CFBundleIdentifier|CFBundleVersion|ShortVersion|DTSDKName"
+      - name: sign and upload
+        env:
+          KEY: ${{ secrets.ASC_KEY }}
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          TEAM: ${{ vars.APPLE_TEAM_ID }}
+        run: |
+          for v in KEY KEY_ID ISSUER TEAM; do
+            [ -n "${!v}" ] || { echo "::error::$v is missing in the environment app-store (see ios/README.md)"; exit 1; }
+          done
+          key="$RUNNER_TEMP/key.p8"
+          trap 'rm -f "$key"' EXIT
+          (umask 077; printf '%s\n' "$KEY" > "$key")
+          cat > "$RUNNER_TEMP/export.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>$TEAM</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/BimRadar.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates -authenticationKeyPath "$key" \
+            -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER"
