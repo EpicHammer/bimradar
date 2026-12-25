@@ -28,7 +28,7 @@ trams.sort((a, b) => mid(a) - mid(b))[0].click(); await sleep(9000); return '{}'
 document.activeElement.blur(); document.getElementById('go').click();
 await until(() => document.querySelector('#results .opt'), 30); await sleep(5000); return '{}'` },
   { id: '5-dark', query: 'lat=47.0688&lon=15.4404&z=15.5', look: 'dark',
-    de: ['Auch schön bei Nacht', 'Graz in 3D, vom Uhrturm bis zum Rathaus'], en: ['Made for the night, too', 'Graz in 3D, from the clock tower to the city hall'],
+    de: ['Graz in 3D', 'Vom Uhrturm bis zum Rathaus, bei Tag und Nacht'], en: ['Graz in 3D', 'From the clock tower to the city hall, day and night'],
     go: until + `const seen = () => [...document.querySelectorAll('.veh')].filter(e => { const b = e.getBoundingClientRect(); return b.x > 40 && b.right < innerWidth - 40 && b.y > innerHeight * .25 && b.bottom < innerHeight * .72; }).length;
 for (let i = 0; i < 90 && seen() < 4; i++) await sleep(1000);      // a picture with trams in it, if some come by
 await sleep(4000); return '{}'` }
