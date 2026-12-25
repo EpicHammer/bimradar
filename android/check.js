@@ -61,10 +61,15 @@ const open = url => adb('shell', 'am', 'start', '-W', '-n', LAUNCHER, ...(url ? 
   r.geo = tryAdb('emu', 'geo', 'fix', '15.4579', '47.0767', '360', '8').trim();
   setInterval(() => execFile('adb', ['emu', 'geo', 'fix', '15.4579', '47.0767', '360', '8'], () => {}), 3000).unref();
   adb('install', '-r', apk);
+  // Android, too, asks the site whether the app belongs to it, and names the app to
+  // Chrome only then. For this test build it is said by hand, like the flag above.
+  tryAdb('shell', 'pm', 'set-app-links', '--package', ID, '1', 'bimradar.at');
+  tryAdb('shell', 'pm', 'set-app-links-user-selection', '--user', '0', '--package', ID, 'true', 'bimradar.at');
+  r.links = tryAdb('shell', 'pm', 'get-app-links', '--user', '0', ID).replace(/\s+/g, ' ').replace(/Signatures: \S+/, '').trim();
   adb('forward', 'tcp:9222', 'localabstract:chrome_devtools_remote');
 
   // its first minutes are busy ones: go on once it has calmed down
-  r.calm = await until(() => +adb('shell', 'cat', '/proc/loadavg').split(' ')[0] < 6, 150);
+  r.calm = await until(() => +adb('shell', 'cat', '/proc/loadavg').split(' ')[0] < 8, 60);
   adb('logcat', '-c');
   open('https://bimradar.at/?nearby=1'); await sleep(3000);
   if (crash()) throw new Error('the app crashed:\n' + crash());
