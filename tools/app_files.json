@@ -1,6 +1,8 @@
 [
   "index.html",
   "app/",
+  "privacy/",
+  "support/",
   "sw.js",
   "manifest.json",
   "icons/",

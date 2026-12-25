@@ -196,6 +196,15 @@ async function check() {
   if (done.size) watches = watches.filter(w => !done.has(w));
   if (done.size || changed) save();
 }
+// The texts of sent reminders: the phone fetches its own right away, so after a day they go.
+function clearTexts(dir, now) {
+  for (const f of fs.readdirSync(dir)) {
+    if (!/^[0-9a-f]{64}\.json$/.test(f)) continue;
+    try { if (now - fs.statSync(path.join(dir, f)).mtimeMs > 24 * 3600e3) fs.unlinkSync(path.join(dir, f)); } catch (e) {}
+  }
+}
+const tidy = () => { try { clearTexts(MSG_DIR, Date.now()); } catch (e) { log('cannot clear old texts: ' + e.message); } };
+tidy(); setInterval(tidy, 3600e3);
 // A slow check (HAFAS or a push service timing out) must not overlap the next
 // one: both would hold the same due watch and push it twice.
 let checking = false;

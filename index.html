@@ -549,6 +549,8 @@
     #setpane .sechead { margin: 1.1rem 0 .4rem; scroll-margin-top: .6rem; }
     .about { margin-top: .35rem; }
     .about p { margin: 0 0 .5rem; }
+    .about .more { display: flex; gap: 1.4rem; }
+    .about .more a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); }
     .strow.tap { cursor: pointer; border-radius: 8px; margin: 0 -.35rem; padding: .1rem .35rem; transition: background .12s ease; }
     .strow.tap:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
     .strow.tap::after { content: '\203A'; color: var(--muted); margin-left: .2rem; }
@@ -834,6 +836,7 @@
       <p data-i18="Unofficial: not affiliated with any transport company or association. Timetable and live times come from a public transport data interface, and the vehicles are placed on the map from those times. The map is from OpenStreetMap contributors and CARTO. All information without guarantee.">Unofficial: not affiliated with any transport company or association. Timetable and live times come from a public transport data interface, and the vehicles are placed on the map from those times. The map is from OpenStreetMap contributors and CARTO. All information without guarantee.</p>
       <p data-i18="Privacy: no cookies, no tracking, no accounts. Favourites, recent places and settings stay on this device. Your location is sent only for what you ask for: nearby departures and routes from where you are.">Privacy: no cookies, no tracking, no accounts. Favourites, recent places and settings stay on this device. Your location is sent only for what you ask for: nearby departures and routes from where you are.</p>
       <p data-i18="The app loads vehicles, departures and trips from its own server, which asks the transport data interface without passing on your IP address. Map tiles come from CARTO, place search from Photon (Komoot) and walking routes from routing.openstreetmap.de; these services see your IP address, and so does the transport information service while the new data source is switched off. The server (Hetzner, Germany, behind Cloudflare) keeps its access log for 14 days, for troubleshooting and anonymous visit counts. A departure reminder is stored until it has been sent.">The app loads vehicles, departures and trips from its own server, which asks the transport data interface without passing on your IP address. Map tiles come from CARTO, place search from Photon (Komoot) and walking routes from routing.openstreetmap.de; these services see your IP address, and so does the transport information service while the new data source is switched off. The server (Hetzner, Germany, behind Cloudflare) keeps its access log for 14 days, for troubleshooting and anonymous visit counts. A departure reminder is stored until it has been sent.</p>
+      <p class="more"><a href="./privacy/" data-page="privacy" data-i18="Privacy in detail">Privacy in detail</a><a href="./support/" data-page="support" data-i18="Help and contact">Help and contact</a></p>
     </div>
     </section>
 
@@ -864,6 +867,8 @@
       "Could not get your location — type a start instead.":"Standort nicht verfügbar — bitte einen Start eingeben.",
       "Departures unavailable.":"Abfahrten nicht verfügbar.",
       "Destination":"Ziel",
+      "Privacy in detail":"Datenschutz im Detail",
+      "Help and contact":"Hilfe und Kontakt",
       "Favourites":"Favoriten",
       "Find connections":"Verbindungen suchen",
       "Geolocation is not available in this browser.":"Dieser Browser unterstützt keine Standortbestimmung.",
@@ -1160,6 +1165,7 @@
       $('go').textContent = i18('Find connections');
       if (!lastOk) $('livetxt').textContent = i18('connecting…');
       for (const o of document.querySelectorAll('[data-i18]')) o.textContent = i18(o.dataset.i18);
+      if (NATIVE) for (const a of document.querySelectorAll('[data-page]')) a.href = 'https://bimradar.at/' + a.dataset.page + '/?lang=' + LANG;   // not in the iPhone app: opens in the browser
       const back = $('cardback'); if (back && back.lastChild && back.lastChild.nodeType === 3) back.lastChild.textContent = i18('Map');
       $('setpane').setAttribute('aria-label', i18('Settings'));
       $('setlang').setAttribute('aria-label', i18('Language'));

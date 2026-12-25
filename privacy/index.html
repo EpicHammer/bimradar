@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>BimRadar: Datenschutz</title>
+  <meta name="description" content="Welche Daten BimRadar verwendet, wofür und wie lange.">
+  <meta name="theme-color" content="#0d0f12" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f5f6f8" media="(prefers-color-scheme: light)">
+  <link rel="apple-touch-icon" href="../icons/icon-180.png?v=3">
+  <link rel="icon" href="../icons/icon-32.png?v=4" sizes="32x32">
+  <style>    :root { color-scheme: dark; --bg: #0d0f12; --fg: #e8eaed; --muted: #9aa0a6; --accent: #6ea8fe; --onaccent: #0d0f12; --line: #23262b; --card: #14171c; }
+    :root[data-theme="light"] { color-scheme: light; --bg: #f5f6f8; --fg: #1a1c1e; --muted: #5f6368; --accent: #1a6dff; --onaccent: #fff; --line: #e4e4e1; --card: #fff; }
+    @media (prefers-color-scheme: light) {
+      :root:not([data-theme="dark"]) { color-scheme: light; --bg: #f5f6f8; --fg: #1a1c1e; --muted: #5f6368; --accent: #1a6dff; --onaccent: #fff; --line: #e4e4e1; --card: #fff; }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--fg); line-height: 1.5;
+      font: 1rem/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    /* both languages are in the page; the one not chosen is hidden */
+    html[lang="de"] .en, html[lang="en"] .de, [hidden] { display: none !important; }
+    .wrap { max-width: 980px; margin: 0 auto; padding: max(1rem, env(safe-area-inset-top)) 1.1rem calc(2rem + env(safe-area-inset-bottom)); }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 44px; }
+    .brand { display: flex; align-items: center; gap: .6rem; font-weight: 750; font-size: 1.1rem; color: inherit; text-decoration: none; }
+    .brand img { width: 34px; height: 34px; border-radius: 9px; }
+    .lang { min-height: 44px; min-width: 44px; background: none; border: 0; color: var(--muted); font: inherit; font-size: .9rem; cursor: pointer; }
+    h1 { font-size: clamp(1.9rem, 6.5vw, 3rem); line-height: 1.1; letter-spacing: -.02em; margin: 0 0 .7rem; text-wrap: balance; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    h2 { font-size: 1.3rem; margin: 2.4rem 0 .8rem; letter-spacing: -.01em; }
+    .hint { color: var(--muted); font-size: .9rem; margin: .9rem 0 0; }
+    footer { margin-top: 2.6rem; padding-top: 1rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .85rem; }
+
+    .wrap { max-width: 720px; }
+    main p, main ul { margin: 0 0 .9rem; }
+    main ul { padding-left: 1.2rem; }
+    main li { margin-bottom: .45rem; }
+    a { color: var(--accent); }
+    .brand { color: inherit; }
+    h1 { margin-top: 1.4rem; }
+    h2 { margin: 1.9rem 0 .6rem; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="brand" href="../"><img src="../icons/icon-180.png?v=3" alt="" width="34" height="34">BimRadar</a>
+    <button class="lang" id="lang" type="button"><span class="de" lang="en">English</span><span class="en" lang="de">Deutsch</span></button>
+  </header>
+  <main>
+    <h1><span class="de">Datenschutz</span><span class="en">Privacy</span></h1>
+    <p class="de">Gilt für die Website bimradar.at und die BimRadar-App für das iPhone. Stand: 25. Dezember 2026.</p>
+    <p class="en">For the website bimradar.at and the BimRadar app for iPhone. As of 25 December 2026.</p>
+    <p class="de"><strong>Kurz gesagt:</strong> kein Konto, keine Werbung, kein Tracking, keine Cookies. Favoriten und Einstellungen bleiben auf deinem Gerät. Dein Standort wird nur für das verwendet, worum du bittest.</p>
+    <p class="en"><strong>In short:</strong> no account, no ads, no tracking, no cookies. Favourites and settings stay on your device. Your location is used only for what you ask for.</p>
+    <h2><span class="de">Wer verantwortlich ist</span><span class="en">Who is responsible</span></h2>
+    <p class="de">Elias Hammer, Graz, Österreich. Kontakt: <a href="mailto:hallo@bimradar.at">hallo@bimradar.at</a></p>
+    <p class="en">Elias Hammer, Graz, Austria. Contact: <a href="mailto:hallo@bimradar.at">hallo@bimradar.at</a></p>
+    <h2><span class="de">Was auf deinem Gerät bleibt</span><span class="en">What stays on your device</span></h2>
+    <p class="de">Favoriten, zuletzt gewählte Orte, Sprache, Darstellung und der letzte Kartenausschnitt. Du löschst sie, indem du die App entfernst oder im Browser die Websitedaten löschst. Auch die Liste deiner Erinnerungen liegt auf dem Gerät.</p>
+    <p class="en">Favourites, recent places, language, appearance and the last map view. You delete them by removing the app, or by clearing the website data in your browser. The list of your reminders is kept on the device too.</p>
+    <h2><span class="de">Dein Standort</span><span class="en">Your location</span></h2>
+    <p class="de">BimRadar fragt nur dann nach dem Standort, wenn du eine Funktion dafür antippst, und speichert ihn nicht auf dem Server. Hast du ihn schon erlaubt, kann er auch gleich beim Öffnen für die Abfahrten in der Nähe verwendet werden. Haltestellen in deiner Nähe sucht das Gerät selbst; an den Server geht nur, welche Haltestelle es ist. Für eine Route ab deinem Standort gehen die Koordinaten an unseren Server, von dort ohne deine IP-Adresse an die Fahrplanauskunft, und an den Dienst für Fußwege (siehe unten). Du kannst die Erlaubnis jederzeit in den Einstellungen des Geräts zurücknehmen; alles andere geht auch ohne.</p>
+    <p class="en">BimRadar asks for your location only when you tap something that needs it, and does not store it on the server. Once you have allowed it, it can also be used right when you open BimRadar, for the departures near you. Your device finds nearby stops by itself; the server only learns which stop it is. For a trip from your location, the coordinates go to our server, from there to the timetable service without your IP address, and to the service for walking routes (see below). You can withdraw the permission in your device settings at any time; everything else works without it.</p>
+    <h2><span class="de">Unser Server</span><span class="en">Our server</span></h2>
+    <p class="de">Der Server steht in Deutschland (Hetzner). Er führt ein Zugriffs- und Fehlerprotokoll: IP-Adresse, Zeit, aufgerufene Adresse (zum Beispiel, welche Haltestelle geöffnet wurde) und Art des Browsers oder der App. Es dient dazu, Fehler zu finden, Missbrauch zu erkennen und die Besuche zu zählen, und wird nach 14 Tagen gelöscht. Aufgehoben werden nur Tageszahlen ohne Personenbezug. Rechtsgrundlage ist das berechtigte Interesse an einem sicheren und funktionierenden Dienst (Art. 6 Abs. 1 lit. f DSGVO).</p>
+    <p class="en">The server is in Germany (Hetzner). It keeps an access and error log: IP address, time, address requested (for example which stop was opened) and kind of browser or app. It is used to find faults, notice abuse and count visits, and is deleted after 14 days. Only daily totals that say nothing about a person are kept. The legal basis is the legitimate interest in a safe and working service (Art. 6(1)(f) GDPR).</p>
+    <h2><span class="de">Erinnerungen</span><span class="en">Reminders</span></h2>
+    <p class="de">In der iPhone-App stellt sich das Gerät die Erinnerung selbst; der Server erfährt nichts davon. Auf der Website speichert der Server die Abfahrt und die Adresse für Mitteilungen, die dein Browser dafür anlegt, bis die Erinnerung verschickt oder verfallen ist oder du sie entfernst, höchstens sechs Stunden. Der Text der Mitteilung wird nach einem Tag gelöscht. Die Mitteilung selbst stellt der Dienst deines Browsers zu (Apple, Google, Mozilla oder Microsoft).</p>
+    <p class="en">In the iPhone app, the device sets the reminder itself and the server does not learn of it. On the website, the server stores the departure and the address for notifications that your browser creates for this, until the reminder has been sent, has expired or you remove it, for six hours at most. The text of the notification is deleted after a day. The notification itself is delivered by the service of your browser (Apple, Google, Mozilla or Microsoft).</p>
+    <h2><span class="de">Wenn du uns schreibst</span><span class="en">When you write to us</span></h2>
+    <p class="de">E-Mails an die Adresse oben leitet Cloudflare an ein Postfach bei Google (Gmail) weiter. Wir verwenden sie nur, um dir zu antworten und Fehler zu beheben, und löschen sie auf Wunsch.</p>
+    <p class="en">Emails to the address above are passed on by Cloudflare to a mailbox at Google (Gmail). We use them only to answer you and to fix faults, and delete them if you ask.</p>
+    <h2><span class="de">Andere Dienste</span><span class="en">Other services</span></h2>
+    <p class="de">Dein Gerät ruft diese Dienste direkt auf. Sie sehen dabei deine IP-Adresse und das, was hier steht:</p>
+    <p class="en">Your device calls these services directly. They see your IP address and what is listed here:</p>
+    <ul class="de">
+      <li><strong>CARTO</strong> (Kartenbild): welcher Ausschnitt der Karte geladen wird. CARTO kürzt IP-Adressen und bewahrt sie 30 Tage in den USA auf. <a href="https://carto.com/privacy">Datenschutz</a></li>
+      <li><strong>Photon</strong> von komoot, Deutschland (Ortssuche): was du ins Suchfeld tippst. <a href="https://www.komoot.com/privacy">Datenschutz</a></li>
+      <li><strong>routing.openstreetmap.de</strong> des Vereins FOSSGIS, Deutschland (Fußwege): Anfang und Ende des Fußwegs; das kann dein Standort sein. Der Dienst protokolliert Anfragen. <a href="https://www.fossgis.de/datenschutzerklärung">Datenschutz</a></li>
+      <li><strong>Cloudflare</strong>, USA (Schutz und Auslieferung von bimradar.at): alle Anfragen an unseren Server laufen darüber. <a href="https://www.cloudflare.com/privacypolicy/">Datenschutz</a></li>
+    </ul>
+    <ul class="en">
+      <li><strong>CARTO</strong> (map): which part of the map is loaded. CARTO shortens IP addresses and keeps them for 30 days in the USA. <a href="https://carto.com/privacy">Privacy</a></li>
+      <li><strong>Photon</strong> by komoot, Germany (place search): what you type into the search field. <a href="https://www.komoot.com/privacy">Privacy</a></li>
+      <li><strong>routing.openstreetmap.de</strong> by the association FOSSGIS, Germany (walking routes): start and end of the walk, which can be your location. The service logs requests. <a href="https://www.fossgis.de/datenschutzerklärung">Privacy</a></li>
+      <li><strong>Cloudflare</strong>, USA (protects and delivers bimradar.at): every request to our server passes through it. <a href="https://www.cloudflare.com/privacypolicy/">Privacy</a></li>
+    </ul>
+    <p class="de">Wer auf der Website in den Einstellungen die neue Datenquelle ausschaltet, ruft die bisherige Fahrplanauskunft direkt auf; sie sieht dann ebenfalls die IP-Adresse und was abgefragt wird, bei Routen und Abfahrten in der Nähe auch den Standort.</p>
+    <p class="en">If you switch off the new data source in the settings of the website, your browser calls the previous timetable service directly, which then sees your IP address and what is asked for, including your location for trips and departures near you.</p>
+    <h2><span class="de">Deine Rechte</span><span class="en">Your rights</span></h2>
+    <p class="de">Du hast das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung, Datenübertragbarkeit und Widerspruch. Schreib dafür an die Adresse oben. Weil es keine Konten gibt, finden wir Einträge im Zugriffsprotokoll nur mit deiner IP-Adresse und der Zeit. Beschweren kannst du dich bei der <a href="https://www.dsb.gv.at/">Österreichischen Datenschutzbehörde</a>.</p>
+    <p class="en">You have the right to access, correction, deletion, restriction, portability and objection. Write to the address above. As there are no accounts, we can only find entries in the access log with your IP address and the time. You can complain to the <a href="https://www.dsb.gv.at/">Austrian data protection authority</a>.</p>
+  </main>
+</div>
+<script>
+(() => {
+  'use strict';
+  const root = document.documentElement;
+  // language: ?lang= from the iPhone app, else as chosen on the website, else the phone's
+  let lang = new URLSearchParams(location.search).get('lang');
+  if (lang !== 'de' && lang !== 'en') {
+    lang = (navigator.language || 'de').toLowerCase().startsWith('de') ? 'de' : 'en';
+    try { lang = localStorage.getItem('bm_lang') || lang; } catch (e) {}
+  }
+  try { const t = localStorage.getItem('bm_theme'); if (t) root.dataset.theme = t; } catch (e) {}
+  const paint = () => { root.lang = lang === 'de' ? 'de' : 'en'; document.title = lang === 'de' ? 'BimRadar: Datenschutz' : 'BimRadar: privacy'; };
+  paint();
+  document.getElementById('lang').addEventListener('click', () => { lang = lang === 'de' ? 'en' : 'de'; try { localStorage.setItem('bm_lang', lang); } catch (e) {} paint(); });
+})();
+</script>
+</body>
+</html>
