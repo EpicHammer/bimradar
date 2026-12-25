@@ -30,7 +30,8 @@ await sleep(4000); return '{}'` },
 const row = await until(() => [...document.querySelectorAll('main .strow:has(.bell)')].find(later), 90);
 row.querySelector('.bell').click(); await until(() => row.querySelector('.bell.on'), 20);
 if (row.getBoundingClientRect().bottom > innerHeight * .9) document.body.classList.remove('panel-half');      // pull the panel up: the bell is what this picture is about
-await sleep(8000); return '{}'` },
+await sleep(8000); if (!row.isConnected || !row.querySelector('.bell.on') || window.__map.getZoom() < 15) throw new Error('bell ' + !!document.querySelector('main .bell.on') + ', same row ' + row.isConnected + ', zoom ' + window.__map.getZoom());
+return '{}'` },
   { id: '4-trip', query: 'plan=1', look: 'light',
     de: ['Von A nach B in Graz', 'Jetzt, später oder pünktlich zur Ankunft'], en: ['From A to B in Graz', 'Leave now, leave later or arrive on time'],
     go: until + `for (const b of document.querySelectorAll('#remrow .rem button')) b.click();      // the reminders of the picture before
