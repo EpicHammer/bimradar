@@ -76,6 +76,7 @@
     #mapstage { position: fixed; inset: 0; z-index: 1; }
     #map { width: 100%; height: 100%; background: #242f3e; }
     :root[data-theme="light"] #map { background: #e9ecef; }
+    @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) #map { background: #e9ecef; } }
 
     :root { --glasshi: rgba(255,255,255,.07); }
     :root[data-theme="light"] { --glasshi: rgba(255,255,255,.65); }
@@ -369,6 +370,9 @@
     .iw .extras .attr, .iw .extras .warnmsg { margin-top: 0; }
     .iw .extras + .stops { margin-top: .7rem; padding-top: .55rem; }
     .iw .stops .strow + .strow { margin-top: .2rem; }
+    .laterbtn { display: block; width: 100%; min-height: 40px; margin-top: .5rem; border: 0; border-radius: 12px;
+      background: color-mix(in srgb, var(--fg) 7%, transparent); color: var(--accent);
+      font: inherit; font-size: .84rem; font-weight: 650; cursor: pointer; }
     /* the phone card has the whole sheet: a little larger and roomier */
     #cardbody .iw b { font-size: 1.12rem; }
     #cardbody .iw .canon { font-size: 1.02rem; }
@@ -891,6 +895,7 @@
       "No connections found (":"Keine Verbindungen gefunden (",
       "No connections found.":"Keine Verbindungen gefunden.",
       "No departures right now.":"Derzeit keine Abfahrten.",
+      "Later departures":"Spätere Abfahrten",
       "No stop found nearby":"Keine Haltestelle in der Nähe",
       "Nothing found near Graz":"Nichts in der Nähe von Graz gefunden",
       "Nothing moving in this view — zoom out, or it may simply be a quiet hour":"Hier fährt gerade nichts — zoome hinaus, oder es ist einfach eine ruhige Stunde",
@@ -3356,6 +3361,9 @@
       window.__map = map;                        // debug/testing hook
       limitMap();
       map.on('resize', limitMap);
+      // MapLibre skips the first size change it sees: a window that grows while
+      // the map starts (the Android app) would leave an empty strip at the bottom
+      map.once('load', () => { const c = map.getCanvas(), box = map.getContainer(); if (c.clientHeight !== box.clientHeight || c.clientWidth !== box.clientWidth) map.resize(); });
       map.on('moveend', () => {
         if (feedSrc === 'trias' && map.getMinZoom() < zoomFloor() - 0.001 && map.getZoom() >= zoomFloor()) limitMap();
       });
@@ -3679,6 +3687,16 @@
     }
     // the same departure card, openable without a marker (favourite chips,
     // the ?nearby shortcut)
+    // A stop's card opens with the next few departures; the rest is one tap away.
+    // At a big stop those few leave within minutes: too soon to walk there, too
+    // soon for a reminder. What is more than three hours off (at night: the
+    // first runs of tomorrow) stays out of the rest.
+    const BOARD_FIRST = 8;
+    const BOARD_ALL = 30;
+    function splitBoard(jnyL) {
+      const rest = jnyL.slice(BOARD_FIRST), far = rest.findIndex(j => minsUntil((j.stbStop || {}).dTimeR || (j.stbStop || {}).dTimeS) > 180);
+      return [jnyL.slice(0, BOARD_FIRST), far < 0 ? rest : rest.slice(0, far)];
+    }
     async function openStopData(f) {
       const box = document.createElement('div');
       box.className = 'iw';
@@ -3701,12 +3719,19 @@
       box.append(h, acts, document.createTextNode(i18('Loading departures…')));
       presentCard(box, { lat: f.lat, lng: f.lng });
       try {
-        const res = await boardFetch(f.lid, 8);
+        const res = await boardFetch(f.lid, BOARD_ALL);
         noteHim(res.common);
         const prodL = (res.common && res.common.prodL) || [];
         const rows = document.createElement('div'); rows.className = 'stops';
-        for (const j of (res.jnyL || [])) rows.appendChild(depRow(prodL, j, f));
+        const [first, rest] = splitBoard(res.jnyL || []);
+        for (const j of first) rows.appendChild(depRow(prodL, j, f));
         box.replaceChildren(h, acts, rows.children.length ? rows : document.createTextNode(i18('No departures right now.')));
+        if (rest.length) {
+          const lb = document.createElement('button');
+          lb.className = 'laterbtn'; lb.textContent = i18('Later departures');
+          lb.addEventListener('click', () => { lb.remove(); for (const j of rest) rows.appendChild(depRow(prodL, j, f)); });
+          box.appendChild(lb);
+        }
       } catch (e) {
         box.replaceChildren(h, acts, document.createTextNode(i18('Departures unavailable.')));
       }

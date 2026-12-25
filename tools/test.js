@@ -607,6 +607,14 @@ async function pushTests() {
   ok(C.lineName(bd.common.prodL[bd.jnyL[1].prodX]) === '5' && C.kindOf(bd.common.prodL[bd.jnyL[1].prodX]) === 'tram' && bd.jnyL[1].dirTxt === 'Krenngasse & mehr' &&
     P.toBoard(more, at('20:21:00'), 1).jnyL.length === 1, 'board: the client reads line, kind and direction; no more rows than asked for');
   ok(P.BOARD_N >= 4 * P.BOARD_BACK_MIN + 2 * P.BOARD_MAX, 'board: at four departures a minute the request still reaches the ones to come');
+  {
+    // the card of a stop: the next eight, the rest on request, nothing hours away
+    const { splitBoard } = box(script, ['BOARD_FIRST', 'BOARD_ALL', 'splitBoard'], 'const minsUntil = t => t;');
+    const mk = a => a.map(m => ({ stbStop: { dTimeS: m } })), n = a => splitBoard(mk(a)).map(l => l.length).join();
+    ok(n([1, 2, 3]) === '3,0' && n([0, 1, 2, 3, 4, 5, 5, 5, 6, 9, 14]) === '8,3' && n([0, 1, 2, 3, 4, 5, 5, 5, 6, 400, 401]) === '8,1' && n([]) === '0,0',
+      'board: a stop shows eight departures and keeps the later ones ready, up to three hours ahead');
+    ok(+/BOARD_ALL = (\d+)/.exec(script)[1] === P.BOARD_MAX, 'board: the app asks for as many as the poller hands out');
+  }
   const { triasRef } = box(script, ['triasRef']);
   const { orNone } = box(script, ['orNone'], 'const i18 = s => s;');
   ok(orNone({ children: [], textContent: '', classList: { add() {} } }).textContent === 'No departures right now.' && orNone({ children: [{}], textContent: '4 Liebenau' }).textContent === '4 Liebenau' &&
