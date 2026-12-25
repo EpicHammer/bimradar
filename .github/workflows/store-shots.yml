@@ -19,6 +19,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: start the largest iPhone (goes on in the background)
         run: |
+          sudo systemsetup -settimezone Europe/Vienna > /dev/null      # the simulator takes the Mac's; the app compares with the phone's clock
           SIM=$(xcrun simctl list devices available -j | node -e '
             const d = JSON.parse(require("fs").readFileSync(0, "utf8")).devices, want = "iPhone 17 Pro Max";
             const ios = Object.keys(d).filter(k => /iOS-\d/.test(k) && d[k].some(x => x.name === want)).sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
