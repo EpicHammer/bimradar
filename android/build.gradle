@@ -1,0 +1,21 @@
+// The Android app around https://bimradar.at (see README.md). No code of its own.
+plugins { id 'com.android.application' version '9.5.3' }
+
+android {
+    namespace = 'at.bimradar.app'
+    compileSdk = 36
+    defaultConfig {
+        applicationId = 'at.bimradar.app'
+        minSdk = 26
+        targetSdk = 36                       // Google Play asks for 36 since 31 Aug 2026
+        versionCode = (findProperty('build') ?: '1').toInteger()
+        versionName = '1.0'
+    }
+    androidResources { localeFilters += ['en', 'de'] }
+    buildTypes { release { minifyEnabled = true; shrinkResources = true
+        proguardFiles getDefaultProguardFile('proguard-android-optimize.txt') } }
+    lint { abortOnError = true; checkReleaseBuilds = true
+        disable 'GradleDependency', 'AndroidGradlePluginVersion', 'OldTargetApi' }   // versions are raised by hand
+}
+
+dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0' }

@@ -3,3 +3,5 @@ api/
 ios/build/
 build/
 xcuserdata/
+.gradle/
+android/local.properties

@@ -1,0 +1,52 @@
+# Builds the Android app and tries it on a simulated phone. Needs no Google
+# account: nothing here is signed for Google Play or uploaded.
+name: android
+on:
+  push:
+    paths: ['android/**', '!android/**.md', '.github/workflows/android.yml']
+  workflow_dispatch:
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      IMAGE: system-images;android-36;google_apis;x86_64
+    steps:
+      - uses: actions/checkout@v4
+      - name: start a phone (goes on in the background)
+        run: |
+          sudo chmod 666 /dev/kvm
+          echo "$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator" | tr : '\n' >> "$GITHUB_PATH"
+          nohup bash -c '
+            SDK="$ANDROID_HOME/cmdline-tools/latest/bin"
+            yes | "$SDK/sdkmanager" --install emulator "$IMAGE" > /dev/null
+            echo no | "$SDK/avdmanager" create avd -n phone -k "$IMAGE" -d pixel_7
+            exec "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 -change-locale de-AT
+          ' > phone.log 2>&1 &
+      - name: build
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          gradle --version | grep Gradle
+          gradle -p android --no-daemon --console=plain lintRelease assembleDebug bundleRelease
+          ls -la android/build/outputs/apk/debug android/build/outputs/bundle/release
+      - name: the phone is up
+        run: |
+          timeout 420 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done' || { tail -40 phone.log; exit 1; }
+          adb shell input keyevent 82
+      - name: try it
+        run: node android/check.js android/build/outputs/apk/debug/BimRadar-debug.apk shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android
+          path: |
+            shots
+            phone.log
+            android/build/reports/lint-results-release.html
+            android/build/outputs/bundle/release
+          if-no-files-found: ignore
