@@ -1412,13 +1412,16 @@
     // floating popup stays for desktop. The camera nudges so the tapped point
     // remains visible above the half-height sheet.
     let cardReturnFocus = null, cardPrevSheet = null;
-    // Where a camera move that has just started is zooming to. On a phone the
+    // The zoom a camera move under way is heading for (0: none). On a phone the
     // card that opens with it moves the map as well, which ends the first move:
-    // it has to take the zoom over, or the map stays wherever the zoom had got to.
-    let aim = { z: 0, until: 0 };
-    function zoomIn(z, ms) {
-      aim = { z: Math.max(map.getZoom(), z), until: Date.now() + ms };
-      return aim.z;
+    // it has to take the zoom over, or the map stays wherever the zoom had got
+    // to. Every end of a move clears it (initMap); going by the clock would
+    // fail on a slow phone, where the move has not even begun when time is up.
+    let aim = 0;
+    function zoomIn(pos, z, ms, how) {
+      z = Math.max(map.getZoom(), z);
+      map[how || 'easeTo']({ center: [pos.lng, pos.lat], zoom: z, duration: REDUCED ? 0 : ms });
+      aim = map.isEasing() ? z : 0;
     }
     function presentCard(node, pos) {
       if (MOBILE_MQ.matches) {
@@ -1432,9 +1435,12 @@
         document.body.classList.add('card-mode');
         setSheet('half');
         $('cardpane').focus({ preventScroll: true });   // screen readers land in the card (no focus ring on "Map")
-        const zooming = Date.now() < aim.until;
-        if (map && pos) map.easeTo({ center: [pos.lng, pos.lat], ...(zooming ? { zoom: aim.z } : {}),
-          offset: [0, -Math.round(window.innerHeight * 0.16)], duration: REDUCED ? 0 : zooming ? 700 : 380 });
+        if (map && pos) {
+          const z = aim;
+          map.easeTo({ center: [pos.lng, pos.lat], ...(z ? { zoom: z } : {}),
+            offset: [0, -Math.round(window.innerHeight * 0.16)], duration: REDUCED ? 0 : z ? 700 : 380 });
+          aim = z && map.isEasing() ? z : 0;
+        }
       } else {
         info.setContent(node);
         info.open({ lngLat: pos });
@@ -3373,6 +3379,7 @@
       // MapLibre skips the first size change it sees: a window that grows while
       // the map starts (the Android app) would leave an empty strip at the bottom
       map.once('load', () => { const c = map.getCanvas(), box = map.getContainer(); if (c.clientHeight !== box.clientHeight || c.clientWidth !== box.clientWidth) map.resize(); });
+      map.on('moveend', () => { aim = 0; });
       map.on('moveend', () => {
         if (feedSrc === 'trias' && map.getMinZoom() < zoomFloor() - 0.001 && map.getZoom() >= zoomFloor()) limitMap();
       });
@@ -3778,7 +3785,7 @@
           lbl.className = 'lbl'; lbl.textContent = shortStop(f.name);
           b.append(badge, lbl);
           b.addEventListener('click', () => {
-            if (map) map.flyTo({ center: [f.lng, f.lat], zoom: zoomIn(15.5, 700), duration: REDUCED ? 0 : 700 });
+            if (map) zoomIn(f, 15.5, 700, 'flyTo');
             openStopData(f);
           });
           scroll.appendChild(b);
@@ -4687,7 +4694,7 @@
       const v = vehicles.get(w.jid);
       if (v && v.marker.getMap()) {
         const p = v.marker.getPosition();
-        if (map) map.easeTo({ center: [p.lng, p.lat], zoom: zoomIn(15.5, 600), duration: REDUCED ? 0 : 600 });
+        if (map) zoomIn(p, 15.5, 600);
         openInfo(v);
       } else setLineFocus(w.line, w.jid, w.kind);
     };
@@ -5429,7 +5436,7 @@
       if (map) {
         dropPin(which, { lat: item.lat, lng: item.lon }, item.name);
         // typing an address means "show me this place" — jump there
-        map.flyTo({ center: [item.lon, item.lat], zoom: zoomIn(15.5, 900), duration: REDUCED ? 0 : 900 });
+        zoomIn({ lat: item.lat, lng: item.lon }, 15.5, 900, 'flyTo');
       }
       updateClearBtn();
     }
@@ -6414,7 +6421,7 @@
           const ll = { lat: pos.coords.latitude, lng: pos.coords.longitude };
           meDot(ll);
           if (awayFromGraz(ll)) return;
-          if (map) map.easeTo({ center: [ll.lng, ll.lat], zoom: zoomIn(15.8, 700), duration: REDUCED ? 0 : 700 });
+          if (map) zoomIn(ll, 15.8, 700);
           try {
             const res = await stopsNear(ll.lat, ll.lng, 600, 1);
             const near = (res.locL || []).find(l => l.type === 'S' && l.crd);
