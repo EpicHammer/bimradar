@@ -65,7 +65,7 @@ self.addEventListener('push', e => {
       if (r.ok) msg = await r.json();
     } catch (err) {}
     await self.registration.showNotification(msg.title, {
-      body: msg.body, icon: './icons/icon-192.png?v=3', badge: './icons/icon-192.png?v=3', tag: 'bimradar-dep' });
+      body: msg.body, icon: './icons/icon-192.png?v=3', badge: './icons/badge-96.png', tag: 'bimradar-dep' });
   })());
 });
 self.addEventListener('notificationclick', e => {
