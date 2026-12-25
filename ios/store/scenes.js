@@ -27,7 +27,10 @@ await sleep(4000); return '{}'` },
   { id: '3-stop', query: 'nearby=1', look: 'light',
     de: ['Was fährt gleich bei dir?', 'Abfahrten in der Nähe, mit Erinnerung davor'], en: ['What leaves near you?', 'Departures nearby, with a reminder before'],
     go: until + `const later = r => { const t = r.querySelector('.tm').textContent; return t.includes(':') || parseInt(t, 10) >= 5; };   // closer ones are too late for a reminder
-(await until(() => [...document.querySelectorAll('main .strow:has(.bell)')].find(later), 30)).querySelector('.bell').click(); await sleep(8000); return '{}'` },
+const row = await until(() => [...document.querySelectorAll('main .strow:has(.bell)')].find(later), 90);
+row.querySelector('.bell').click(); await until(() => row.querySelector('.bell.on'), 20);
+if (row.getBoundingClientRect().bottom > innerHeight * .9) document.body.classList.remove('panel-half');      // pull the panel up: the bell is what this picture is about
+await sleep(8000); return '{}'` },
   { id: '4-trip', query: 'plan=1', look: 'light',
     de: ['Von A nach B in Graz', 'Jetzt, später oder pünktlich zur Ankunft'], en: ['From A to B in Graz', 'Leave now, leave later or arrive on time'],
     go: until + `for (const b of document.querySelectorAll('#remrow .rem button')) b.click();      // the reminders of the picture before

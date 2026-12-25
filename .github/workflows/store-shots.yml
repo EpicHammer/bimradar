@@ -5,7 +5,7 @@ name: store-shots
 on:
   workflow_dispatch:
     inputs:
-      only: { description: 'just this scene, e.g. 5-dark (empty: all)', required: false, default: '' }
+      only: { description: 'just these scenes, e.g. 5-dark or 3-stop 4-trip (empty: all)', required: false, default: '' }
 concurrency:
   group: store-shots
   cancel-in-progress: true

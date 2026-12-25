@@ -1,20 +1,20 @@
 #!/bin/bash
 # The App Store pictures from a simulated iPhone: ios/store/shots.sh <BimRadar.app> <out folder>
-# SIM is the id of the simulator; ONLY=5-dark takes just that scene. frame.js puts the headlines around them.
+# SIM is the id of the simulator; ONLY=5-dark takes just that scene, ONLY='3-stop 4-trip' those two. frame.js puts the headlines around them.
 set -euo pipefail
 app="$1"; out="$2"; id=at.bimradar.app; here="$(cd "$(dirname "$0")" && pwd)"
 mkdir -p "$out"
 xcrun simctl bootstatus "$SIM" -b >/dev/null
 xcrun simctl install "$SIM" "$app"
 xcrun simctl privacy "$SIM" grant location $id
-xcrun simctl location "$SIM" set 47.0676,15.4418
+xcrun simctl location "$SIM" set 47.0710,15.4384      # Hauptplatz: at Jakominiplatz all that is shown can leave too soon for a reminder
 xcrun simctl status_bar "$SIM" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 || true
 data="$(xcrun simctl get_app_container "$SIM" $id data)"; bad=0
 for lang in de en; do
   [ $lang = de ] && region=de_AT || region=en_GB
   for i in $(seq 0 $(($(node "$here/scenes.js") - 1))); do
     name="$lang-$(node "$here/scenes.js" "$i" id)"
-    case "$name" in *"${ONLY:-}"*) ;; *) continue ;; esac
+    [ -z "${ONLY:-}" ] || case " $ONLY " in *" ${name#*-} "*) ;; *) continue ;; esac
     xcrun simctl ui "$SIM" appearance "$(node "$here/scenes.js" "$i" look)"
     rm -f "$data/Documents/check.json"
     SIMCTL_CHILD_BIM_QUERY="$(node "$here/scenes.js" "$i" query)" SIMCTL_CHILD_BIM_CHECK="$(node "$here/scenes.js" "$i" go)" \
