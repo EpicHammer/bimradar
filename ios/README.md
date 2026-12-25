@@ -26,3 +26,21 @@ needs the paid developer account.
 iphone > Run workflow, after changing the web app). It builds the app, starts it
 on a simulated iPhone, runs `selfcheck.js` inside it (vehicles, map, location,
 departures, trip, reminder) and keeps the screenshots as the artifact `iphone`.
+
+## To the phone (TestFlight)
+
+Actions > testflight > Run workflow sends the app from `main` to TestFlight. The
+build number is the number of the run. It never starts by itself.
+
+Set up once, all in the owner's hands:
+
+1. developer.apple.com > Identifiers: the app id `at.bimradar.app`.
+2. App Store Connect > Apps: a new iOS app with that id.
+3. App Store Connect > Users and Access > Integrations: a team key with the role
+   Admin (a lower role cannot sign for the store). It can be downloaded once.
+4. GitHub > Settings > Environments > `app-store`, usable from `main` only:
+   the secrets `ASC_KEY` (the text of the .p8 file), `ASC_KEY_ID` and
+   `ASC_ISSUER_ID`, and the variable `APPLE_TEAM_ID`.
+
+The key can do anything in the developer account. Never put it in the repo; if it
+gets out, revoke it in App Store Connect.

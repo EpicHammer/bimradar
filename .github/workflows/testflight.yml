@@ -3,8 +3,6 @@
 # which only main can use; how to set it up: ios/README.md
 name: testflight
 on:
-  push:
-    branches: [feat/testflight]
   workflow_dispatch:
 concurrency:
   group: testflight
@@ -14,6 +12,7 @@ jobs:
   upload:
     runs-on: macos-26-intel
     timeout-minutes: 45
+    environment: app-store
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
@@ -31,7 +30,6 @@ jobs:
           test -s "$app/web/index.html"
           plutil -p "$app/Info.plist" | grep -E "CFBundleIdentifier|CFBundleVersion|ShortVersion|DTSDKName"
       - name: sign and upload
-        if: github.event_name == 'workflow_dispatch'
         env:
           KEY: ${{ secrets.ASC_KEY }}
           KEY_ID: ${{ secrets.ASC_KEY_ID }}
