@@ -620,6 +620,11 @@
     /* departure rows + nearby section (outside .iw cards too) */
     .strow { display: flex; gap: .5rem; font-size: .82rem; align-items: baseline; }
     .strow .dir { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* on a phone every bell is wide and high enough for a finger */
+    @media (max-width: 44rem), (pointer: coarse) and (max-width: 62rem) and (max-height: 30rem) {
+      .strow:has(.bell) { align-items: center; min-height: 40px; }
+      .strow .bell { width: 40px; height: 40px; margin: 0 -.3rem 0 -.15rem; }
+    }
     .strow .clk { color: var(--ink-3); font-size: .72rem; font-variant-numeric: tabular-nums; }
     .tm { font-variant-numeric: tabular-nums; min-width: 2.8em; color: var(--muted); }
     .tm.rt { color: var(--ok); font-weight: 650; }
@@ -922,6 +927,7 @@
       "Reminders need the installed app (Add to Home Screen)":"Erinnerungen brauchen die installierte App (Zum Home-Bildschirm)",
       "Notifications are blocked for this site":"Mitteilungen sind für diese Seite blockiert",
       "Reminder set: ":"Erinnerung gesetzt: ",
+      "Too late for a reminder: it leaves in ":"Zu spät für eine Erinnerung: Abfahrt in ",
       " min before it leaves":" min vor der Abfahrt",
       "Could not set the reminder":"Erinnerung konnte nicht gesetzt werden",
       "Now":"Jetzt",
@@ -4669,9 +4675,10 @@
 
     // ---------- departure reminders (web push, one-shot) ----------
     const BELL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.6 2.2H4.4z"/><path d="M10 20.5a2.1 2.1 0 0 0 4 0"/></svg>';
+    const belled = new Set();      // set in this visit: the lists are drawn again every minute, and the bell stays on
     function bellBtn(watch) {
       const bn = document.createElement('button');
-      bn.className = 'bell'; bn.innerHTML = BELL;
+      bn.className = 'bell' + (belled.has(watch.lid + '|' + watch.jid) ? ' on' : ''); bn.innerHTML = BELL;
       bn.title = i18('Remind me before it leaves'); bn.setAttribute('aria-label', bn.title);
       bn.addEventListener('click', e => { e.stopPropagation(); remindMe(watch, bn); });
       return bn;
@@ -4691,10 +4698,12 @@
         body: i18('Leaves at ') + hafasTime(watch.live) + ' ' + i18('from') + ' ' + watch.stop }) === 'set';
     }
     async function remindMe(watch, bn) {
+      const left = minsUntil(watch.live);
+      if (left != null && left <= watch.lead) return toast(i18('Too late for a reminder: it leaves in ') + Math.max(0, left) + ' min', 5000);
       try {
         if (NATIVE) {
           if (!await remindNative(watch)) return toast(i18('Notifications are off for BimRadar. Turn them on in the iPhone settings.'), 6000);
-          if (bn) bn.classList.add('on');
+          belled.add(watch.lid + '|' + watch.jid); if (bn) bn.classList.add('on');
           return toast(i18('Reminder set: ') + watch.lead + i18(' min before it leaves'), 5000);
         }
         if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window))
@@ -4710,7 +4719,7 @@
         const r = await fetch('./push/watch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: withTimeout(15000),
           body: JSON.stringify({ sub: sub.toJSON(), watch, lang: LANG }) });
         if (!r.ok) throw new Error(await r.text());
-        if (bn) bn.classList.add('on');
+        belled.add(watch.lid + '|' + watch.jid); if (bn) bn.classList.add('on');
         toast(i18('Reminder set: ') + watch.lead + i18(' min before it leaves'), 5000);
       } catch (e) { const er = netErr(e); toast(i18('Could not set the reminder') + ' (' + (er && er.message || er) + ')', 5000); }
     }
@@ -4913,10 +4922,10 @@
         const gd = document.createElement('span');
         gd.className = 'gd'; gd.textContent = dist + ' m · ' + Math.max(1, Math.round(dist * 1.3 / 80)) + i18('′ walk');
         srow.append(badge, nm, gd);
-        srow.addEventListener('click', () =>
-          openStopData({ lid: near.lid, name: shortStop(near.name), tram: isTram, lat: nlat, lng: nlng }));
+        const fdata = { lid: near.lid, name: shortStop(near.name), tram: isTram, lat: nlat, lng: nlng };
+        srow.addEventListener('click', () => openStopData(fdata));
         const rows = document.createElement('div'); rows.className = 'stops';
-        for (const j of (sb.jnyL || [])) rows.appendChild(depRow(prodL, j));
+        for (const j of (sb.jnyL || [])) rows.appendChild(depRow(prodL, j, fdata));
         box.append(head, srow, orNone(rows));
         slot.replaceChildren(box);
       } catch (e) { /* the story card stands alone */ }
@@ -5019,7 +5028,7 @@
             const k2 = lineName((sb.common.prodL || [])[j.prodX] || {}) + '|' + (j.dirTxt || '');
             if (seenLine.has(k2)) continue;
             seenLine.add(k2);
-            rows.appendChild(depRow(prodL, j));
+            rows.appendChild(depRow(prodL, j, fdata));
             if (rows.children.length >= 3) break;
           }
           block.append(srow, orNone(rows));

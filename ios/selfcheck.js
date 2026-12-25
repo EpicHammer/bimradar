@@ -20,7 +20,9 @@ out.location = await attempt(() => new Promise((ok, bad) => navigator.geolocatio
   p => ok([p.coords.latitude.toFixed(3), p.coords.longitude.toFixed(3)]), bad, { timeout: 15000 })));
 
 // the way a person sets a reminder: the nearest stop (?nearby=1), then the bell
-const bell = await until(() => document.querySelector('main .bell'), 25);
+// of a departure at least 5 min away (closer ones are too late for a reminder)
+const later = r => { const t = r.querySelector('.tm').textContent; return t.includes(':') || parseInt(t, 10) >= 5; };
+const bell = await until(() => { const r = [...document.querySelectorAll('main .strow:has(.bell)')].find(later); return r && r.querySelector('.bell'); }, 25);
 out.departures = document.querySelectorAll('main .bell').length;
 if (bell) { bell.click(); await until(() => !document.getElementById('toast').hidden, 10); out.bell = [bell.classList.contains('on'), text('toast')]; }
 out.waiting = await attempt(async () => (await native.reminders()).length);

@@ -434,6 +434,9 @@ async function pushTests() {
   const keys = [...html.matchAll(/data-i18="([^"]+)"/g)].map(m => m[1]);
   const missing = keys.filter(k => DE[k] == null);
   ok(keys.length >= 5 && missing.length === 0, 'markup: every data-i18 text has a German entry' + (missing.length ? ' — missing: ' + missing.map(s => s.slice(0, 40)).join(' | ') : ''));
+  // reminders: every list of departures has the bell (depRow draws it only when told the stop)
+  const depCalls = [...script.matchAll(/appendChild\(depRow\(([^)]*)\)/g)].map(m => m[1].split(',').length);
+  ok(depCalls.length >= 3 && depCalls.every(n => n === 3), 'reminders: every list of departures offers the bell');
   // the iPhone app
   const { ringAt } = box(script, ['hafasMins', 'ringAt']);
   const at = (h, m, s) => new Date(2026, 11, 22, h, m, s || 0).getTime();
