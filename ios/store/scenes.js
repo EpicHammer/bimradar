@@ -28,7 +28,8 @@ await sleep(4000); return '{}'` },
     de: ['Was fährt gleich bei dir?', 'Abfahrten in der Nähe, mit Erinnerung davor'], en: ['What leaves near you?', 'Departures nearby, with a reminder before'],
     go: until + `const later = r => { const t = r.querySelector('.tm').textContent; return t.includes(':') || parseInt(t, 10) >= 5; };   // closer ones are too late for a reminder
 const row = await until(() => [...document.querySelectorAll('main .strow:has(.bell)')].find(later), 90);
-row.querySelector('.bell').click(); await until(() => row.querySelector('.bell.on'), 20);
+if (!row.querySelector('.bell.on')) row.querySelector('.bell').click();      // on already: set for the picture in the other language
+await until(() => row.querySelector('.bell.on'), 20);
 if (row.getBoundingClientRect().bottom > innerHeight * .9) document.body.classList.remove('panel-half');      // pull the panel up: the bell is what this picture is about
 await sleep(8000); if (!row.isConnected || !row.querySelector('.bell.on') || window.__map.getZoom() < 15) throw new Error('bell ' + !!document.querySelector('main .bell.on') + ', same row ' + row.isConnected + ', zoom ' + window.__map.getZoom());
 return '{}'` },
