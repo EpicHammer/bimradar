@@ -26,7 +26,7 @@ for (const t of trams.sort((a, b) => mid(a) - mid(b)).slice(0, 4)) {      // the
 await sleep(4000); return '{}'` },
   { id: '3-stop', query: 'nearby=1', look: 'light',
     de: ['Was fährt gleich bei dir?', 'Abfahrten in der Nähe, mit Erinnerung davor'], en: ['What leaves near you?', 'Departures nearby, with a reminder before'],
-    go: until + `const later = r => { const t = r.querySelector('.tm').textContent; return t.includes(':') || parseInt(t, 10) >= 5; };   // closer ones are too late for a reminder
+    go: until + `const later = r => { const t = r.querySelector('.tm').textContent; return t.includes(':') || parseInt(t, 10) >= 8; };   // a closer one rings before the picture is taken, and its bell goes off
 const row = await until(() => [...document.querySelectorAll('main .strow:has(.bell)')].find(later), 90);
 if (!row.querySelector('.bell.on')) row.querySelector('.bell').click();      // on already: set for the picture in the other language
 await until(() => row.querySelector('.bell.on'), 20);
