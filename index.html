@@ -1154,11 +1154,14 @@
       pressSeg('setlang', LANG);
       paintSrcBtn();
     }
-    // Keyless MapLibre vector basemaps (CARTO): no API key, no per-load billing.
-    // dark-matter / positron mirror the app's own dark / light theme.
+    // MapLibre vector basemaps (CARTO). dark-matter / positron mirror the app's own
+    // dark / light theme. The key is BimRadar's own and free (non-commercial, 5 million
+    // requests a month); it is not a secret, every browser sends it. CARTO writes it
+    // into the addresses of tiles, fonts and symbols by itself.
+    const CARTO_KEY = 'cb1_5v9r_1_5aef2650686b80186f6f9fb1';
     const STYLE = {
-      dark:  'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json',
-      light: 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json'
+      dark:  'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json?key=' + CARTO_KEY,
+      light: 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json?key=' + CARTO_KEY
     };
     const GRAZ = { lat: 47.0707, lng: 15.4395 };
 
