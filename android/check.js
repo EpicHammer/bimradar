@@ -1,7 +1,7 @@
 // Runs the built app on a simulated Android phone: node android/check.js <app.apk> <out folder>
 // Talks to the phone through adb and to the page through Chrome's debugging port.
 'use strict';
-const { execFileSync } = require('child_process'), fs = require('fs'), path = require('path');
+const { execFile, execFileSync } = require('child_process'), fs = require('fs'), path = require('path');
 const [apk, out] = process.argv.slice(2), ID = 'at.bimradar.app', LAUNCHER = ID + '/com.google.androidbrowserhelper.trusted.LauncherActivity';
 fs.mkdirSync(out, { recursive: true });
 const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', timeout: 120000, maxBuffer: 1 << 26 });
@@ -50,7 +50,9 @@ const open = url => adb('shell', 'am', 'start', '-W', '-n', LAUNCHER, ...(url ? 
   r.chrome = (/versionName=(\S+)/.exec(adb('shell', 'dumpsys', 'package', 'com.android.chrome')) || [])[1];
   for (const p of ['ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION', 'POST_NOTIFICATIONS']) tryAdb('shell', 'pm', 'grant', 'com.android.chrome', 'android.permission.' + p);
   tryAdb('shell', 'settings', 'put', 'secure', 'location_mode', '3');
-  adb('emu', 'geo', 'fix', '15.4418', '47.0676');
+  tryAdb('shell', 'cmd', 'location', 'set-location-enabled', 'true');
+  // a real phone keeps measuring; one single position is gone before Chrome asks for it
+  setInterval(() => execFile('adb', ['emu', 'geo', 'fix', '15.4418', '47.0676', '360', '8'], () => {}), 1500).unref();
   adb('install', '-r', apk);
   adb('forward', 'tcp:9222', 'localabstract:chrome_devtools_remote');
 
