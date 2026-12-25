@@ -451,6 +451,23 @@ async function pushTests() {
   const pulls = [0, -1, -20, -100, -400, -5000].map(y => sheetPull(y, 500));
   ok(sheetPull(120, 500) === 120 && sheetPull(900, 500) === 500, 'panel: between its stops it follows the finger, and never goes below the lowest');
   ok(pulls.every((p, i) => !i || p < pulls[i - 1] && p > -64) && pulls[1] < -0.5 && pulls[3] > -40, 'panel: above the top stop it follows less and less, never 64 px');
+  // the privacy and help pages: both languages, a contact, reachable from the app, not swallowed by the service worker
+  for (const p of ['privacy', 'support']) {
+    const t = fs.readFileSync(path.join(root, p, 'index.html'), 'utf8'), n = c => (t.match(new RegExp('class="' + c + '"', 'g')) || []).length;
+    ok(n('de') > 4 && n('de') === n('en') && !/verbund ?linie|busbahnbim|holding/i.test(t), p + ' page: every text in both languages, no name of a transport company');
+    ok(/href="mailto:[^"]+@[^"]+"/.test(t) && !/CONTACT/.test(t), p + ' page: names a contact address');
+    ok(html.includes('href="./' + p + '/" data-page="' + p + '"') && JSON.parse(fs.readFileSync(path.join(root, 'tools/app_files.json'), 'utf8')).includes(p + '/') &&
+      new RegExp('app\\|privacy\\|support').test(fs.readFileSync(path.join(root, 'sw.js'), 'utf8')), p + ' page: linked in the app and deployed');
+  }
+  {
+    const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'texts-')), at = Date.now(), name = c => c.repeat(64) + '.json';
+    const { clearTexts } = vm.runInNewContext('(() => { ' + lift(fs.readFileSync(path.join(root, 'tools/push_server.js'), 'utf8').replace(/\r\n/g, '\n'), 'clearTexts') + '; return { clearTexts }; })()', { fs, path });
+    for (const n of [name('a'), name('b'), 'other.txt']) fs.writeFileSync(path.join(dir, n), '{}');
+    for (const n of [name('a'), 'other.txt']) fs.utimesSync(path.join(dir, n), at / 1000 - 90000, at / 1000 - 90000);
+    clearTexts(dir, at);
+    ok(fs.readdirSync(dir).sort().join() === [name('b'), 'other.txt'].join(), 'reminders: the text of a sent one is deleted after a day, nothing else is');
+    fs.rmSync(dir, { recursive: true });
+  }
   // the page that shows how to install the app
   const page = fs.readFileSync(path.join(root, 'app/index.html'), 'utf8'), body = page.slice(page.indexOf('<body>'), page.indexOf('<script>'));
   const files = [...page.matchAll(/(?:href|src)="(\.\.?\/[^"?]*)/g)].map(m => m[1]);
