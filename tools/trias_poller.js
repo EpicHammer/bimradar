@@ -109,8 +109,8 @@ const BOARD_PER_MIN = 20;       // …and all stops together at most this often:
 // stop has about four departures a minute in rush hour, so the number asked
 // for has to reach past the minutes asked back: 30 from ten minutes ago were
 // all gone by the time they arrived.
-const BOARD_N = 50;
-const BOARD_MAX = 12;
+const BOARD_N = 80;
+const BOARD_MAX = 30;
 const BOARD_BACK_MIN = 5;
 // The reminder service (push_server.js) asks for the departures of a stop
 // around the time a watched run is due there, at most this often altogether,
