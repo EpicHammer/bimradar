@@ -18,7 +18,7 @@ trams.sort((a, b) => mid(a) - mid(b))[0].click(); await sleep(9000); return '{}'
     de: ['Was fährt gleich bei dir?', 'Abfahrten in der Nähe, mit Erinnerung davor'], en: ['What leaves near you?', 'Departures nearby, with a reminder before'],
     go: until + `(await until(() => [...document.querySelectorAll('main .bell')][2], 30)).click(); await sleep(8000); return '{}'` },
   { id: '4-trip', query: 'plan=1', look: 'light',
-    de: ['Von A nach B in Graz', 'Verbindungen mit Umstieg und Fußweg'], en: ['From A to B in Graz', 'Trips with changes and the walk'],
+    de: ['Von A nach B in Graz', 'Jetzt, später oder pünktlich zur Ankunft'], en: ['From A to B in Graz', 'Leave now, leave later or arrive on time'],
     go: until + `await sleep(1500); for (const [id, text] of [['from', 'Hauptbahnhof'], ['to', 'Universität']]) {
   const f = document.getElementById(id); f.focus(); f.value = text; f.dispatchEvent(new Event('input', { bubbles: true }));
   await until(() => document.querySelector('#sugg-' + id + ' [role=option]'), 20); await sleep(1500);

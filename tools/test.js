@@ -446,6 +446,12 @@ async function pushTests() {
   ok(iconPng.readUInt32BE(16) === 1024 && iconPng.readUInt32BE(20) === 1024 && iconPng[25] === 2, 'iPhone app: the icon is 1024 px and has no transparency');
   const upload = fs.readFileSync(path.join(root, '.github/workflows/testflight.yml'), 'utf8').replace(/\r/g, '');
   ok(/\non:\n  workflow_dispatch:\n\S/.test(upload) && /\n    environment: app-store\n/.test(upload), 'iPhone app: the upload to Apple only starts by hand, with the key kept for main');
+  // the App Store texts: Apple's limits, and no names the data source's terms rule out
+  const store = JSON.parse(fs.readFileSync(path.join(root, 'ios/store/texts.json'), 'utf8')), LIMIT = { name: 30, subtitle: 30, promo: 170, description: 4000, whatsNew: 4000 };
+  const tooLong = ['de', 'en'].flatMap(l => Object.keys(LIMIT).filter(k => !store[l][k] || [...store[l][k]].length > LIMIT[k]).map(k => l + '.' + k)
+    .concat(Buffer.byteLength(store[l].keywords) > 100 ? [l + '.keywords'] : []));
+  ok(tooLong.length === 0 && Buffer.byteLength(store.review) <= 4000, 'App Store: every text within its limit' + (tooLong.length ? ' — not: ' + tooLong.join(', ') : ''));
+  ok(!/verbund ?linie|busbahnbim|vstg|holding graz|graz linien|android|google/i.test(JSON.stringify(store)), 'App Store: no name of a transport company, no other platform');
   // pulling the panel above its top stop
   const { sheetPull } = box(script, ['sheetPull']);
   const pulls = [0, -1, -20, -100, -400, -5000].map(y => sheetPull(y, 500));
