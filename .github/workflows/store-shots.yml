@@ -4,6 +4,8 @@
 name: store-shots
 on:
   workflow_dispatch:
+    inputs:
+      only: { description: 'just this scene, e.g. 5-dark (empty: all)', required: false, default: '' }
 concurrency:
   group: store-shots
   cancel-in-progress: true
@@ -30,6 +32,7 @@ jobs:
             -destination "platform=iOS Simulator,id=$SIM" -derivedDataPath build CODE_SIGNING_ALLOWED=NO build \
             | grep -E "error:|\*\* BUILD"
       - name: take them
+        env: { ONLY: '${{ inputs.only }}' }
         run: bash ios/store/shots.sh build/Build/Products/Debug-iphonesimulator/BimRadar.app shots
       - uses: actions/upload-artifact@v4
         if: always()

@@ -1,6 +1,6 @@
 #!/bin/bash
 # The App Store pictures from a simulated iPhone: ios/store/shots.sh <BimRadar.app> <out folder>
-# SIM is the id of the simulator. frame.js puts the headlines around them.
+# SIM is the id of the simulator; ONLY=5-dark takes just that scene. frame.js puts the headlines around them.
 set -euo pipefail
 app="$1"; out="$2"; id=at.bimradar.app; here="$(cd "$(dirname "$0")" && pwd)"
 mkdir -p "$out"
@@ -14,6 +14,7 @@ for lang in de en; do
   [ $lang = de ] && region=de_AT || region=en_GB
   for i in $(seq 0 $(($(node "$here/scenes.js") - 1))); do
     name="$lang-$(node "$here/scenes.js" "$i" id)"
+    case "$name" in *"${ONLY:-}"*) ;; *) continue ;; esac
     xcrun simctl ui "$SIM" appearance "$(node "$here/scenes.js" "$i" look)"
     rm -f "$data/Documents/check.json"
     SIMCTL_CHILD_BIM_QUERY="$(node "$here/scenes.js" "$i" query)" SIMCTL_CHILD_BIM_CHECK="$(node "$here/scenes.js" "$i" go)" \
