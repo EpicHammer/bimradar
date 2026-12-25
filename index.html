@@ -76,6 +76,7 @@
     #mapstage { position: fixed; inset: 0; z-index: 1; }
     #map { width: 100%; height: 100%; background: #242f3e; }
     :root[data-theme="light"] #map { background: #e9ecef; }
+    @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) #map { background: #e9ecef; } }
 
     :root { --glasshi: rgba(255,255,255,.07); }
     :root[data-theme="light"] { --glasshi: rgba(255,255,255,.65); }
@@ -3356,6 +3357,9 @@
       window.__map = map;                        // debug/testing hook
       limitMap();
       map.on('resize', limitMap);
+      // MapLibre skips the first size change it sees: a window that grows while
+      // the map starts (the Android app) would leave an empty strip at the bottom
+      map.once('load', () => { const c = map.getCanvas(), box = map.getContainer(); if (c.clientHeight !== box.clientHeight || c.clientWidth !== box.clientWidth) map.resize(); });
       map.on('moveend', () => {
         if (feedSrc === 'trias' && map.getMinZoom() < zoomFloor() - 0.001 && map.getZoom() >= zoomFloor()) limitMap();
       });
