@@ -21,6 +21,7 @@ function ask(target, js, s) {
       const r = d.result || {}; r.exceptionDetails || d.error ? bad(new Error(JSON.stringify(r.exceptionDetails || d.error))) : ok(r.result.value); };
   });
 }
+const keepLog = () => fs.writeFileSync(path.join(out, 'logcat.txt'), tryAdb('logcat', '-d').split('\n').filter(l => /bimradar|chrom|TWA|TrustedWeb|AndroidRuntime| cr_/i.test(l)).join('\n'));
 const page = query => until(async () => {
   try { return (await (await fetch('http://127.0.0.1:9222/json/list')).json()).find(t => t.type === 'page' && t.url.startsWith('https://bimradar.at/') && t.url.includes(query)); } catch (e) { return null; }
 }, 60);
@@ -54,7 +55,7 @@ const open = url => adb('shell', 'am', 'start', '-W', '-n', LAUNCHER, ...(url ? 
   open('https://bimradar.at/?nearby=1');
   r.allowed = await tap(/^(Allow while visiting the site|Allow this time|Allow|Beim Besuch der Website zulassen|Zulassen)$/i, 60);
   const home = await page('nearby=1');
-  if (!home) { shot('0-nothing'); fs.writeFileSync(path.join(out, 'logcat.txt'), tryAdb('logcat', '-d', '-t', '4000')); throw new Error('the page did not open'); }
+  if (!home) { shot('0-nothing'); keepLog(); throw new Error('the page did not open'); }
   const js = fs.readFileSync(path.join(__dirname, 'selfcheck.js'), 'utf8');
   const steps = js.split(/^\/\/ ---- .*$/m);
   try { Object.assign(r, JSON.parse(await ask(home, steps[0] + steps[1], 200))); } catch (e) { r.error1 = e.message; }
@@ -75,6 +76,7 @@ const open = url => adb('shell', 'am', 'start', '-W', '-n', LAUNCHER, ...(url ? 
   adb('shell', 'cmd', 'uimode', 'night', 'no');
   adb('shell', 'input', 'keyevent', 'KEYCODE_HOME'); await sleep(2000); shot('6-home');
 
+  keepLog();
   fs.writeFileSync(path.join(out, 'check.json'), JSON.stringify(r, null, 1));
   console.log(JSON.stringify(r, null, 1));
   const bad = [], need = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (!ok) bad.push(what); };
@@ -93,4 +95,4 @@ const open = url => adb('shell', 'am', 'start', '-W', '-n', LAUNCHER, ...(url ? 
   need(r.headerHidden === true && r.installOffer === false, 'no website parts');
   need(r.size && r.size[2] <= r.size[0], 'nothing sticks out sideways');
   process.exit(bad.length ? 1 : 0);
-})().catch(e => { console.error(e); try { shot('0-error'); } catch (x) {} process.exit(1); });
+})().catch(e => { console.error(e); try { shot('0-error'); keepLog(); } catch (x) {} process.exit(1); });

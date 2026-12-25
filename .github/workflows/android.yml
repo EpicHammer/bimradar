@@ -37,12 +37,14 @@ jobs:
           ls -la android/build/outputs/apk/debug android/build/outputs/bundle/release
       - name: the phone is up
         run: |
+          # started, restarted in German (it does that by itself), and the home screen in front
+          up() { adb shell 'getprop sys.boot_completed; getprop persist.sys.locale; dumpsys window | grep mCurrentFocus' | tr -d '\r' | tr '\n' ' ' | grep -q '^1 de-AT .*[Ll]auncher'; }
           for i in $(seq 1 120); do
-            adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1 && break
+            up 2>/dev/null && sleep 4 && up && break
             [ "$i" -gt 5 ] && ! pgrep -f 'avd phone|sdkmanager|avdmanager' > /dev/null && { echo "the phone is gone"; tail -40 phone.log; exit 1; }
             sleep 3
           done
-          adb shell getprop sys.boot_completed | grep -q 1 || { tail -40 phone.log; exit 1; }
+          up || { tail -40 phone.log; adb shell dumpsys window | grep mCurrentFocus; exit 1; }
           adb shell input keyevent 82
       - name: try it
         run: node android/check.js android/build/outputs/apk/debug/BimRadar-debug.apk shots
