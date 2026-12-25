@@ -27,6 +27,13 @@ iphone > Run workflow, after changing the web app). It builds the app, starts it
 on a simulated iPhone, runs `selfcheck.js` inside it (vehicles, map, location,
 departures, trip, reminder) and keeps the screenshots as the artifact `iphone`.
 
+## App Store
+
+`store/` holds what the listing needs: `texts.json` (texts in both languages and
+the note for Apple's reviewer; the tests check the lengths), and the pictures.
+Those are taken by Actions > store-shots (`scenes.js` says what is on them), then
+`node ios/store/frame.js <downloaded folder> <out folder>` adds the headlines.
+
 ## To the phone (TestFlight)
 
 Actions > testflight > Run workflow sends the app from `main` to TestFlight. The

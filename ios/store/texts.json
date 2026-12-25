@@ -1,0 +1,27 @@
+{
+  "de": {
+    "name": "BimRadar",
+    "subtitle": "Bim und Bus in Graz, live",
+    "promo": "Sieh auf der Karte, wo deine Bim gerade ist, wann sie kommt und ob sie pünktlich ist. Ohne Werbung und ohne Konto.",
+    "keywords": "straßenbahn,abfahrt,haltestelle,fahrplan,öffis,verspätung,route,karte,tram,steiermark,verkehr",
+    "description": "BimRadar zeigt dir die Straßenbahnen und Busse in Graz auf einer Karte, während sie unterwegs sind.\n\nLIVE AUF DER KARTE\nJedes Fahrzeug mit Linie, Richtung und Farbe. Tippe eines an und du siehst seine Strecke, die nächsten Halte und ob es pünktlich ist.\n\nABFAHRTEN\nTippe auf eine Haltestelle oder lass dir zeigen, was in deiner Nähe als Nächstes fährt. Haltestellen, die du oft brauchst, speicherst du als Favoriten.\n\nVON A NACH B\nGib Start und Ziel ein: eine Haltestelle, eine Adresse, einen Ort oder deinen Standort. Du bekommst Verbindungen für jetzt, für später oder für eine Ankunftszeit, mit Fußwegen.\n\nERINNERUNG\nTippe auf die Glocke neben einer Abfahrt und dein iPhone meldet sich ein paar Minuten davor. Es zählt die Abfahrtszeit, die beim Einstellen bekannt war.\n\nGRAZ IN 3D\nUhrturm, Kunsthaus, Oper und weitere Wahrzeichen stehen als kleine Modelle auf der Karte. Hell oder dunkel, auf Deutsch oder Englisch.\n\nPRIVAT\nKeine Werbung, kein Konto, kein Tracking. Favoriten und letzte Ziele bleiben auf deinem iPhone.\n\nGUT ZU WISSEN\nBimRadar ist ein privates, nicht kommerzielles Projekt aus Graz und gehört zu keinem Verkehrsunternehmen und keinem Verkehrsverbund. Die Positionen werden aus Fahrplan und Echtzeiten berechnet und können von der Wirklichkeit abweichen. Alle Angaben ohne Gewähr. Für Karte und Abfahrten braucht die App eine Internetverbindung.",
+    "whatsNew": "Die erste Version von BimRadar für das iPhone."
+  },
+  "en": {
+    "name": "BimRadar",
+    "subtitle": "Live trams and buses in Graz",
+    "promo": "See on the map where your tram is right now, when it arrives and whether it is on time. No ads, no account.",
+    "keywords": "departures,timetable,transit,public transport,stop,delay,route,map,austria,styria,streetcar,öffis",
+    "description": "BimRadar shows the trams and buses of Graz, Austria, on a map while they are on their way. “Bim” is what people in Austria call a tram.\n\nLIVE ON THE MAP\nEvery vehicle with its line, direction and colour. Tap one to see its route, its next stops and whether it is on time.\n\nDEPARTURES\nTap a stop, or see what leaves near you next. Save the stops you use often as favourites.\n\nFROM A TO B\nEnter a start and a destination: a stop, an address, a place or your location. You get trips for now, for later or for an arrival time, including the walks.\n\nREMINDERS\nTap the bell next to a departure and your iPhone tells you a few minutes before. It goes by the departure time known when you set it.\n\nGRAZ IN 3D\nThe clock tower, the Kunsthaus, the opera house and more landmarks stand on the map as small models. Light or dark, in English or German.\n\nPRIVATE\nNo ads, no account, no tracking. Favourites and recent places stay on your iPhone.\n\nGOOD TO KNOW\nBimRadar is a private, non-commercial project from Graz and is not affiliated with any transport company or association. Positions are worked out from timetable and live times and can differ from reality. All information without guarantee. The map and the departures need an internet connection.",
+    "whatsNew": "The first version of BimRadar for iPhone."
+  },
+  "both": {
+    "copyright": "2026 Elias Hammer",
+    "marketingUrl": "https://bimradar.at/",
+    "supportUrl": "https://bimradar.at/support/",
+    "privacyUrl": "https://bimradar.at/privacy/",
+    "category": "Navigation",
+    "secondCategory": "Travel"
+  },
+  "review": "BimRadar shows the trams and buses of the city of Graz, Austria. No login is needed.\n\nPLEASE NOTE THE TIME: vehicles are on the road from about 05:00 to 24:00 in Graz (CET/CEST). In the night there the map shows few vehicles or none; that is correct.\n\nHOW TO TRY IT WITHOUT BEING IN GRAZ\n1. The app opens on the map of Graz. Tap a moving vehicle to see its route and next stops.\n2. Tap a stop sign (H) on the map to see its departures. Tap the bell next to one to set a reminder (a local notification).\n3. Pull up the panel, enter \"Hauptbahnhof\" and \"Jakominiplatz\" and tap \"Find connections\".\nLocation is optional. Outside the Graz area the map stays on Graz on purpose, because there is no data elsewhere. To see \"departures near me\", simulate the location 47.0676, 15.4418.\n\nThe app is a private, non-commercial project, free, without ads, purchases or accounts. It is not affiliated with a transport company. Timetable and live data come from a public transport data interface the developer has been given access to; the confirmation can be provided on request. The map is by CARTO and OpenStreetMap contributors, credited on the map.\n\nThe interface is built with web technology that ships inside the app. Location, reminders, haptics and appearance use the iPhone's own functions."
+}

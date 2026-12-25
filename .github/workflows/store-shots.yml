@@ -1,0 +1,39 @@
+# The App Store pictures, taken on a simulated iPhone. Started by hand; the
+# result is the artifact "store-shots" (screens as they are; ios/store/frame.js
+# adds the headlines).
+name: store-shots
+on:
+  workflow_dispatch:
+    inputs:
+      only: { description: 'just this scene, e.g. 5-dark (empty: all)', required: false, default: '' }
+concurrency:
+  group: store-shots
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  shots:
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: start the largest iPhone (goes on in the background)
+        run: |
+          SIM=$(xcrun simctl list devices available -j | node -e '
+            const d = JSON.parse(require("fs").readFileSync(0, "utf8")).devices, want = "iPhone 17 Pro Max";
+            const ios = Object.keys(d).filter(k => /iOS-\d/.test(k) && d[k].some(x => x.name === want)).sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+            console.log(d[ios.pop()].find(x => x.name === want).udid)')
+          echo "SIM=$SIM" >> "$GITHUB_ENV"
+          xcrun simctl boot "$SIM"
+      - name: build
+        run: |
+          set -o pipefail
+          xcodebuild -project ios/BimRadar.xcodeproj -scheme BimRadar -configuration Debug \
+            -destination "platform=iOS Simulator,id=$SIM" -derivedDataPath build CODE_SIGNING_ALLOWED=NO build \
+            | grep -E "error:|\*\* BUILD"
+      - name: take them
+        env: { ONLY: '${{ inputs.only }}' }
+        run: bash ios/store/shots.sh build/Build/Products/Debug-iphonesimulator/BimRadar.app shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: store-shots, path: shots, if-no-files-found: ignore }
