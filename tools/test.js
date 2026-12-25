@@ -11,6 +11,7 @@ const script = html.slice(html.lastIndexOf('<script>') + 8, html.lastIndexOf('</
 const poller = fs.readFileSync(path.join(root, 'tools/feed_poller.js'), 'utf8').replace(/\r\n/g, '\n');
 
 let failed = 0, passed = 0;
+const later = [];                                   // checks that need a moment; waited for at the end
 const ok = (cond, name) => { if (cond) passed++; else { failed++; console.error('FAIL  ' + name); } };
 const near = (a, b, eps) => Math.abs(a - b) <= (eps == null ? 1e-6 : eps);
 
@@ -319,7 +320,7 @@ async function pushTests() {
     'const MOBILE_MQ = { matches: true }, info = { close() {} }, map = null, REDUCED = true, window = { innerHeight: 800 };\n' +
     'const $ = () => ({ focus() {}, setAttribute() {} }), clearRoute = () => {}, dismissKeyboard = () => {}, sheetState = () => state, setSheet = s => { state = s; };\n' +
     'let cardReturnFocus = null, cardPrevSheet = null;\n' +
-    ['presentCard', 'closeCard', 'cardSheetAfter', 'openSettings', 'closeSettings'].map(n => lift(script, n)).join('\n') +
+    'let aim = { z: 0, until: 0 };\n' + ['presentCard', 'closeCard', 'cardSheetAfter', 'openSettings', 'closeSettings'].map(n => lift(script, n)).join('\n') +
     '\nthis.__x = { presentCard, closeCard, openSettings, closeSettings, state: () => state, set: s => { state = s; }, card: () => cls.has("card-mode"), sett: () => cls.has("set-mode"), MOBILE_MQ };', ctx);
   const c = ctx.__x;
   c.presentCard({}, null);
@@ -358,7 +359,7 @@ async function pushTests() {
     'const $ = () => ({ focus() {}, setAttribute() {} }), clearRoute = () => {}, dismissKeyboard = () => {};\n' +
     'const isMobile = () => true, updatePeek = () => {}, refreshNearby = () => {};\n' +
     'let cardReturnFocus = null, cardPrevSheet = null;\n' +
-    ['presentCard', 'closeCard', 'cardSheetAfter', 'setSheet', 'sheetState', 'openSettings', 'closeSettings'].map(n => lift(script, n)).join('\n') +
+    'let aim = { z: 0, until: 0 };\n' + ['presentCard', 'closeCard', 'cardSheetAfter', 'setSheet', 'sheetState', 'openSettings', 'closeSettings'].map(n => lift(script, n)).join('\n') +
     '\nthis.__x = { presentCard, setSheet, sheetState, openSettings, card: () => cls.has("card-mode"), sett: () => cls.has("set-mode") };', ctx);
   const c = ctx.__x;
   c.setSheet('peek'); c.presentCard({}, null);
@@ -438,6 +439,24 @@ async function pushTests() {
   // reminders: every list of departures has the bell (depRow draws it only when told the stop)
   const depCalls = [...script.matchAll(/appendChild\(depRow\(([^)]*)\)/g)].map(m => m[1].split(',').length);
   ok(depCalls.length >= 3 && depCalls.every(n => n === 3), 'reminders: every list of departures offers the bell');
+  {
+    // a card that opens while the map is zooming in must not leave it halfway
+    const x = vm.createContext({ Math, Date });
+    vm.runInContext('const moves = [], map = { getZoom: () => 13, easeTo: o => moves.push(o) }, REDUCED = false, MOBILE_MQ = { matches: true }, info = { close() {} }, window = { innerHeight: 800 };\n' +
+      'const document = { body: { classList: { add() {}, contains: () => false } }, activeElement: null, getElementById: () => ({ replaceChildren() {} }) };\n' +
+      'const $ = () => ({ focus() {} }), closeSettings = () => {}, sheetState = () => "peek", setSheet = () => {}; let cardReturnFocus, cardPrevSheet, aim = { z: 0, until: 0 };\n' +
+      ['zoomIn', 'presentCard'].map(n => lift(script, n)).join('\n') +
+      '\npresentCard({}, { lat: 47, lng: 15 }); zoomIn(15.5, 700); presentCard({}, { lat: 47, lng: 15 }); this.__m = moves;', x);
+    ok(!('zoom' in x.__m[0]) && x.__m[1].zoom === 15.5, 'card: opened while the map zooms in, it takes that zoom over');
+  }
+  {
+    // the phone's answer to "which reminders are set?" may be older than a reminder just set
+    const x = vm.createContext({ Map, setTimeout });
+    vm.runInContext('let rems = new Map(), remsSet = 0, answer; const NATIVE = { reminders: () => new Promise(r => { answer = r; }) }, renderRems = () => {}, saveRems = () => {}, toast = () => {}, i18 = s => s, remNote = w => w;\n' +
+      ['loadRems', 'keepRem'].map(n => lift(script, n)).join('\n') +
+      '\nloadRems(); keepRem({ id: "a", lead: 3 }); answer([]); this.__later = new Promise(r => setTimeout(r)).then(() => [...rems.keys()].join());', x);
+    later.push(x.__later.then(v => ok(v === 'a', 'reminders: an older answer from the phone does not switch the bell off again')));
+  }
   const { remsLeft } = box(script, ['remsLeft']);
   ok(remsLeft([{ id: 'a', at: 1000, lead: 3 }, { id: 'b', at: 1000, lead: 0 }, null, {}], 100000).map(r => r.id).join() === 'a', 'reminders: one stays in the list until its departure is over');
   const { without } = box(fs.readFileSync(path.join(root, 'tools/push_server.js'), 'utf8').replace(/\r\n/g, '\n'), ['without']);
@@ -456,6 +475,13 @@ async function pushTests() {
   ok(iconPng.readUInt32BE(16) === 1024 && iconPng.readUInt32BE(20) === 1024 && iconPng[25] === 2, 'iPhone app: the icon is 1024 px and has no transparency');
   const upload = fs.readFileSync(path.join(root, '.github/workflows/testflight.yml'), 'utf8').replace(/\r/g, '');
   ok(/\non:\n  workflow_dispatch:\n\S/.test(upload) && /\n    environment: app-store\n/.test(upload), 'iPhone app: the upload to Apple only starts by hand, with the key kept for main');
+  // the Android app: only settings, so check that they fit the website
+  const droid = f => fs.readFileSync(path.join(root, 'android', f), 'utf8'), manifest = droid('src/main/AndroidManifest.xml');
+  const jumps = [...droid('src/main/res/xml/shortcuts.xml').matchAll(/android:data="https:\/\/bimradar\.at\/\?(\w+)=1"/g)].map(m => m[1]);
+  ok(jumps.length === 2 && jumps.every(j => fs.readFileSync(path.join(root, 'manifest.json'), 'utf8').includes('"./?' + j + '=1"')), 'Android app: the icon\'s shortcuts are the website\'s');
+  ok(['', '_dark'].every((d, i) => html.includes('content="' + (new RegExp('name="ground' + d + '">(#\\w+)').exec(droid('src/main/res/values/colors.xml')) || [])[1] + '" media="(prefers-color-scheme: ' + ['light', 'dark'][i] + ')"')),
+    'Android app: the bars have the website\'s colours');
+  ok([...manifest.matchAll(/<uses-permission android:name="android\.permission\.(\w+)"/g)].map(m => m[1]).join() === 'INTERNET,POST_NOTIFICATIONS', 'Android app: asks for nothing but internet and notifications');
   // the App Store texts: Apple's limits, and no names the data source's terms rule out
   const store = JSON.parse(fs.readFileSync(path.join(root, 'ios/store/texts.json'), 'utf8')), LIMIT = { name: 30, subtitle: 30, promo: 170, description: 4000, whatsNew: 4000 };
   const tooLong = ['de', 'en'].flatMap(l => Object.keys(LIMIT).filter(k => !store[l][k] || [...store[l][k]].length > LIMIT[k]).map(k => l + '.' + k)
@@ -616,6 +642,11 @@ async function pushTests() {
     ok(+/BOARD_ALL = (\d+)/.exec(script)[1] === P.BOARD_MAX, 'board: the app asks for as many as the poller hands out');
   }
   ok((html.match(/<input id="(from|to)"[^>]*autocorrect="off" spellcheck="false"/g) || []).length === 2, 'search: the phone does not mark or change the names of streets and stops');
+  {
+    // Android draws the small symbol of a notification from its transparency alone: an icon without any becomes a plain square
+    const f = (/badge: '\.\/([^'?]+)/.exec(fs.readFileSync(path.join(root, 'sw.js'), 'utf8')) || [])[1], png = fs.readFileSync(path.join(root, f));
+    ok(f === 'icons/badge-96.png' && png.readUInt32BE(16) === 96 && png.readUInt32BE(20) === 96 && png[25] === 6, 'reminder: its small symbol is a picture with transparency');
+  }
   const { triasRef } = box(script, ['triasRef']);
   const { orNone } = box(script, ['orNone'], 'const i18 = s => s;');
   ok(orNone({ children: [], textContent: '', classList: { add() {} } }).textContent === 'No departures right now.' && orNone({ children: [{}], textContent: '4 Liebenau' }).textContent === '4 Liebenau' &&
@@ -993,7 +1024,7 @@ async function pushTests() {
     'trias card: a journey\'s file name is made of letters, digits and dashes only');
 }
 
-pushTests().catch(e => ok(false, 'push tests threw: ' + e.message)).then(() => {
+pushTests().catch(e => ok(false, 'push tests threw: ' + e.message)).then(() => Promise.all(later)).then(() => {
   console.log((failed ? 'FAILED ' : 'ok ') + passed + ' passed, ' + failed + ' failed');
   process.exit(failed ? 1 : 0);
 });

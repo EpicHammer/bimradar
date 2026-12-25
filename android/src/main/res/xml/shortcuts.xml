@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="trip" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/trip">
+        <intent android:action="android.intent.action.VIEW" android:data="https://bimradar.at/?plan=1"
+            android:targetPackage="at.bimradar.app" android:targetClass="com.google.androidbrowserhelper.trusted.ShortcutTrampolineActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="nearby" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/nearby">
+        <intent android:action="android.intent.action.VIEW" android:data="https://bimradar.at/?nearby=1"
+            android:targetPackage="at.bimradar.app" android:targetClass="com.google.androidbrowserhelper.trusted.ShortcutTrampolineActivity" />
+    </shortcut>
+</shortcuts>

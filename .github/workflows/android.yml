@@ -1,0 +1,60 @@
+# Builds the Android app and tries it on a simulated phone. Needs no Google
+# account: nothing here is signed for Google Play or uploaded.
+name: android
+on:
+  push:
+    paths: ['android/**', '!android/**.md', '.github/workflows/android.yml']
+  workflow_dispatch:
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      IMAGE: system-images;android-36;google_apis;x86_64
+    steps:
+      - uses: actions/checkout@v4
+      - name: start a phone (goes on in the background)
+        run: |
+          sudo chmod 666 /dev/kvm
+          export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"      # the two tools have different ideas of it
+          echo "$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator" | tr : '\n' >> "$GITHUB_PATH"
+          nohup bash -c '
+            SDK="$ANDROID_HOME/cmdline-tools/latest/bin"
+            yes | "$SDK/sdkmanager" --install emulator "$IMAGE" > /dev/null
+            echo no | "$SDK/avdmanager" create avd -n phone -k "$IMAGE" -d pixel_7
+            exec "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 -change-locale de-AT -timezone Europe/Vienna
+          ' > phone.log 2>&1 &
+      - name: build
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          gradle --version | grep Gradle
+          gradle -p android --no-daemon --console=plain lintRelease assembleDebug bundleRelease
+          ls -la android/build/outputs/apk/debug android/build/outputs/bundle/release
+      - name: the phone is up
+        run: |
+          # started, restarted in German (it does that by itself), and the home screen in front
+          up() { adb shell 'getprop sys.boot_completed; getprop persist.sys.locale; dumpsys window | grep mCurrentFocus' | tr -d '\r' | tr '\n' ' ' | grep -q '^1 de-AT .*[Ll]auncher'; }
+          for i in $(seq 1 120); do
+            up 2>/dev/null && sleep 4 && up && break
+            [ "$i" -gt 5 ] && ! pgrep -f 'avd phone|sdkmanager|avdmanager' > /dev/null && { echo "the phone is gone"; tail -40 phone.log; exit 1; }
+            sleep 3
+          done
+          up || { tail -40 phone.log; adb shell dumpsys window | grep mCurrentFocus; exit 1; }
+          adb shell input keyevent 82
+      - name: try it
+        run: node android/check.js android/build/outputs/apk/debug/BimRadar-debug.apk shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android
+          path: |
+            shots
+            phone.log
+            android/build/reports/lint-results-release.html
+            android/build/outputs/bundle/release
+          if-no-files-found: ignore

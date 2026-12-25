@@ -1412,6 +1412,14 @@
     // floating popup stays for desktop. The camera nudges so the tapped point
     // remains visible above the half-height sheet.
     let cardReturnFocus = null, cardPrevSheet = null;
+    // Where a camera move that has just started is zooming to. On a phone the
+    // card that opens with it moves the map as well, which ends the first move:
+    // it has to take the zoom over, or the map stays wherever the zoom had got to.
+    let aim = { z: 0, until: 0 };
+    function zoomIn(z, ms) {
+      aim = { z: Math.max(map.getZoom(), z), until: Date.now() + ms };
+      return aim.z;
+    }
     function presentCard(node, pos) {
       if (MOBILE_MQ.matches) {
         info.close();
@@ -1424,8 +1432,9 @@
         document.body.classList.add('card-mode');
         setSheet('half');
         $('cardpane').focus({ preventScroll: true });   // screen readers land in the card (no focus ring on "Map")
-        if (map && pos) map.easeTo({ center: [pos.lng, pos.lat],
-          offset: [0, -Math.round(window.innerHeight * 0.16)], duration: REDUCED ? 0 : 380 });
+        const zooming = Date.now() < aim.until;
+        if (map && pos) map.easeTo({ center: [pos.lng, pos.lat], ...(zooming ? { zoom: aim.z } : {}),
+          offset: [0, -Math.round(window.innerHeight * 0.16)], duration: REDUCED ? 0 : zooming ? 700 : 380 });
       } else {
         info.setContent(node);
         info.open({ lngLat: pos });
@@ -3769,7 +3778,7 @@
           lbl.className = 'lbl'; lbl.textContent = shortStop(f.name);
           b.append(badge, lbl);
           b.addEventListener('click', () => {
-            if (map) map.flyTo({ center: [f.lng, f.lat], zoom: Math.max(map.getZoom(), 15.5), duration: REDUCED ? 0 : 700 });
+            if (map) map.flyTo({ center: [f.lng, f.lat], zoom: zoomIn(15.5, 700), duration: REDUCED ? 0 : 700 });
             openStopData(f);
           });
           scroll.appendChild(b);
@@ -4678,7 +4687,7 @@
       const v = vehicles.get(w.jid);
       if (v && v.marker.getMap()) {
         const p = v.marker.getPosition();
-        if (map) map.easeTo({ center: [p.lng, p.lat], zoom: Math.max(map.getZoom(), 15.5), duration: REDUCED ? 0 : 600 });
+        if (map) map.easeTo({ center: [p.lng, p.lat], zoom: zoomIn(15.5, 600), duration: REDUCED ? 0 : 600 });
         openInfo(v);
       } else setLineFocus(w.line, w.jid, w.kind);
     };
@@ -4691,6 +4700,7 @@
     // keeps them and is asked; elsewhere the server does, and this device
     // remembers what it asked for until the departure is over.
     let rems = new Map();
+    let remsSet = 0;                // counts what is set and taken back here
     const remId = w => w.lid + '|' + w.jid;
     const remNote = w => ({ id: remId(w), at: ringAt(w.live, w.lead, Date.now()), lead: w.lead,
       title: i18('Line ') + w.line + (w.dir ? ' \u2192 ' + w.dir : ''),
@@ -4699,7 +4709,9 @@
     const saveRems = () => { if (!NATIVE) try { localStorage.setItem('bm_rem', JSON.stringify([...rems.values()])); } catch (e) {} };
     async function loadRems() {
       let list = [];
+      const asked = remsSet;
       try { list = NATIVE ? await NATIVE.reminders() : remsLeft(JSON.parse(localStorage.getItem('bm_rem') || '[]'), Date.now()); } catch (e) { return; }
+      if (asked !== remsSet) return;   // a reminder was set or removed since: this answer is older than that
       rems = new Map(list.map(r => [r.id, r]));
       renderRems();
     }
@@ -4736,13 +4748,13 @@
             if (!r.ok) throw new Error('HTTP ' + r.status);
           }
         }
-        rems.delete(id); saveRems(); renderRems();
+        rems.delete(id); remsSet++; saveRems(); renderRems();
         toast(i18('Reminder removed'));
       } catch (e) { const er = netErr(e); toast(i18('Could not remove the reminder') + ' (' + (er && er.message || er) + ')', 5000); }
     }
     function keepRem(watch) {
       const r = remNote(watch);
-      rems.set(r.id, r); saveRems(); renderRems();
+      rems.set(r.id, r); remsSet++; saveRems(); renderRems();
       toast(i18('Reminder set: ') + watch.lead + i18(' min before it leaves'), 5000);
     }
     function bellBtn(watch) {
@@ -5417,7 +5429,7 @@
       if (map) {
         dropPin(which, { lat: item.lat, lng: item.lon }, item.name);
         // typing an address means "show me this place" — jump there
-        map.flyTo({ center: [item.lon, item.lat], zoom: Math.max(map.getZoom(), 15.5), duration: REDUCED ? 0 : 900 });
+        map.flyTo({ center: [item.lon, item.lat], zoom: zoomIn(15.5, 900), duration: REDUCED ? 0 : 900 });
       }
       updateClearBtn();
     }
@@ -6402,7 +6414,7 @@
           const ll = { lat: pos.coords.latitude, lng: pos.coords.longitude };
           meDot(ll);
           if (awayFromGraz(ll)) return;
-          if (map) map.easeTo({ center: [ll.lng, ll.lat], zoom: Math.max(map.getZoom(), 15.8), duration: REDUCED ? 0 : 700 });
+          if (map) map.easeTo({ center: [ll.lng, ll.lat], zoom: zoomIn(15.8, 700), duration: REDUCED ? 0 : 700 });
           try {
             const res = await stopsNear(ll.lat, ll.lng, 600, 1);
             const near = (res.locL || []).find(l => l.type === 'S' && l.crd);

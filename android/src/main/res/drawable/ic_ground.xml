@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- continues the picture's sky and road to the edge of the icon -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <gradient android:angle="270" android:startColor="#4a9ade" android:endColor="#d6cbbb" />
+</shape>
