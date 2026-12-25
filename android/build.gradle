@@ -8,7 +8,7 @@ android {
         applicationId = 'at.bimradar.app'
         minSdk = 26
         targetSdk = 36                       // Google Play asks for 36 since 31 Aug 2026
-        versionCode = (findProperty('build') ?: '1').toInteger()
+        versionCode = (findProperty('buildNumber') ?: '1').toInteger()
         versionName = '1.0'
     }
     androidResources { localeFilters += ['en', 'de'] }
