@@ -616,6 +616,11 @@ async function pushTests() {
     ok(+/BOARD_ALL = (\d+)/.exec(script)[1] === P.BOARD_MAX, 'board: the app asks for as many as the poller hands out');
   }
   ok((html.match(/<input id="(from|to)"[^>]*autocorrect="off" spellcheck="false"/g) || []).length === 2, 'search: the phone does not mark or change the names of streets and stops');
+  {
+    // Android draws the small symbol of a notification from its transparency alone: an icon without any becomes a plain square
+    const f = (/badge: '\.\/([^'?]+)/.exec(fs.readFileSync(path.join(root, 'sw.js'), 'utf8')) || [])[1], png = fs.readFileSync(path.join(root, f));
+    ok(f === 'icons/badge-96.png' && png.readUInt32BE(16) === 96 && png.readUInt32BE(20) === 96 && png[25] === 6, 'reminder: its small symbol is a picture with transparency');
+  }
   const { triasRef } = box(script, ['triasRef']);
   const { orNone } = box(script, ['orNone'], 'const i18 = s => s;');
   ok(orNone({ children: [], textContent: '', classList: { add() {} } }).textContent === 'No departures right now.' && orNone({ children: [{}], textContent: '4 Liebenau' }).textContent === '4 Liebenau' &&
