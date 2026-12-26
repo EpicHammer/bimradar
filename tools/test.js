@@ -585,7 +585,7 @@ async function pushTests() {
   // the only URLs in it are the XML namespaces; the access URL comes from the environment
   ok((src.match(/https?:\/\/[^\s'"<>]+/g) || []).every(u => /^http:\/\/www\.(vdv\.de\/trias|siri\.org\.uk\/siri)$/.test(u)) && /process\.env\.TRIAS_URL/.test(src),
     'trias: the access URL is not in the source');
-  const P = box(src, ['RECT', 'VIENNA', 'xmlTag', 'xmlAll', 'xmlText', 'xmlPlain', 'own', 'parseCall', 'parseStopEvents', 'parseStops', 'stopKey',
+  const P = box(src, ['RECT', 'VIENNA', 'xmlTag', 'xmlAll', 'xmlText', 'xmlPlain', 'own', 'modeOf', 'parseCall', 'parseStopEvents', 'parseStops', 'stopKey',
     'arrOf', 'depOf', 'whereAt', 'bearing', 'metres', 'placeAt', 'inRect', 'onRoad', 'VIENNA_OFF', 'viennaOffset', 'hafasClock', 'drivePlan', 'runId', 'encodePoly', 'runDetails', 'toFeed',
     'normStop', 'normLineName', 'compareFeeds',
     'AHEAD_DEP', 'AHEAD_ARR', 'RARE_EVERY', 'EVICT_MIN', 'farStop', 'isOver', 'packJourneys', 'unpackJourneys', 'LATE_MIN', 'AUTO_RUNS', 'AUTO_MAX', 'entryStop', 'lateFrom', 'noteLate', 'addAuto', 'autoHubs', 'nextHub', 'nextCount', 'HUBS', 'resolveHubs', 'stopEventRequest', 'learn', 'BOARD_N', 'BOARD_MAX', 'BOARD_BACK_MIN', 'boardRef', 'boardRequest', 'parseBoard', 'toBoard', 'UNSERVED_DAYS', 'saysUnserved', 'noteUnserved', 'stopsFile', 'TRIP_N', 'TRIP_MAX', 'TRIP_CHANGES', 'tripEnd', 'tripQuery', 'planRequest', 'parseTrips', 'stopName', 'toTrips',
@@ -614,6 +614,13 @@ async function pushTests() {
   const js = P.parseStopEvents(xml), j = js[0], at = s => Date.parse('2026-11-30T' + s + 'Z');
   ok(js.length === 2 && j.key === 'j1|2026-11-30' && j.line === '5' && j.mode === 'Straßenbahn' && j.dest === 'Krenngasse & mehr',
     'trias: a stop event becomes a journey with line, mode and destination');
+  {
+    // runs put in on the day come with the source's own code instead of the name (2026-12-26: a grey tram called "at:stv:5:")
+    const kind = (pt, line, code) => { const m = P.parseStopEvents(xml.replace(/<trias:PtMode>tram</g, '<trias:PtMode>' + pt + '<').replace(/>Straßenbahn</g, '>' + code + '<')
+      .replace(/(PublishedLineName><trias:Text>)5</g, '$1' + line + '<'))[0].mode; return m + '/' + C.kindOf({ nameS: line, prodCtx: { catOutL: m } }); };
+    ok(kind('tram', '5', 'at:stv:5:') === 'Straßenbahn/tram' && kind('bus', '31E', 'at:stv:31E:') === 'Stadtbus/bus' && kind('bus', '470', 'at:stv:470:') === 'RegioBus/regio' &&
+      kind('rail', 'S1', '') === 'Zug/train' && kind('bus', '63', 'Stadtbus') === 'Stadtbus/bus', 'trias: a code in place of the name does not reach the app');
+  }
   ok(j.calls.length === 3 && j.here === 1 && j.calls[0].de === at('20:21:30') && j.calls[0].at === null && j.calls[2].ae === null && j.calls[1].ref === 'at:46:2:0:1',
     'trias: all stops of the run, timetabled and live times');
   ok(P.whereAt(j, at('20:21:10')).state === 'not started' && P.whereAt(j, at('23:10:00')).state === 'finished', 'trias: before the first departure / after the last arrival');
