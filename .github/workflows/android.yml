@@ -1,20 +1,28 @@
 # Builds the Android app and tries it on a simulated phone. Needs no Google
-# account: nothing here is signed for Google Play or uploaded.
+# account: nothing here is signed for Google Play or uploaded. Started by hand
+# with "pictures", it takes the Google Play pictures instead (android/store).
 name: android
 on:
   push:
     paths: ['android/**', '!android/**.md', '.github/workflows/android.yml']
   workflow_dispatch:
+    inputs:
+      pictures: { description: 'take the Google Play pictures instead of the checks', type: boolean, default: false }
+      only: { description: 'just these scenes, e.g. 5-dark or 3-stop 4-trip (empty: all)', required: false, default: '' }
 concurrency:
-  group: android-${{ github.ref }}
+  group: android-${{ github.ref }}-${{ inputs.pictures && 'pictures' || 'checks' }}
   cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   build:
+    strategy:      # pictures: one phone for each language, at the same time
+      fail-fast: false
+      matrix: { part: "${{ fromJSON(inputs.pictures && '[\"de\",\"en\"]' || '[\"checks\"]') }}" }
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
+      LOCALE: ${{ matrix.part == 'en' && 'en-GB' || 'de-AT' }}
       IMAGE: system-images;android-36;google_apis;x86_64
     steps:
       - uses: actions/checkout@v4
@@ -27,7 +35,7 @@ jobs:
             SDK="$ANDROID_HOME/cmdline-tools/latest/bin"
             yes | "$SDK/sdkmanager" --install emulator "$IMAGE" > /dev/null
             echo no | "$SDK/avdmanager" create avd -n phone -k "$IMAGE" -d pixel_7
-            exec "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 -change-locale de-AT -timezone Europe/Vienna
+            exec "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 -change-locale "$LOCALE" -timezone Europe/Vienna
           ' > phone.log 2>&1 &
       - name: build
         run: |
@@ -37,8 +45,8 @@ jobs:
           ls -la android/build/outputs/apk/debug android/build/outputs/bundle/release
       - name: the phone is up
         run: |
-          # started, restarted in German (it does that by itself), and the home screen in front
-          up() { adb shell 'getprop sys.boot_completed; getprop persist.sys.locale; dumpsys window | grep mCurrentFocus' | tr -d '\r' | tr '\n' ' ' | grep -q '^1 de-AT .*[Ll]auncher'; }
+          # started, restarted in its language (it does that by itself), and the home screen in front
+          up() { adb shell 'getprop sys.boot_completed; getprop persist.sys.locale; dumpsys window | grep mCurrentFocus' | tr -d '\r' | tr '\n' ' ' | grep -q "^1 $LOCALE .*[Ll]auncher"; }
           for i in $(seq 1 120); do
             up 2>/dev/null && sleep 4 && up && break
             [ "$i" -gt 5 ] && ! pgrep -f 'avd phone|sdkmanager|avdmanager' > /dev/null && { echo "the phone is gone"; tail -40 phone.log; exit 1; }
@@ -46,12 +54,17 @@ jobs:
           done
           up || { tail -40 phone.log; adb shell dumpsys window | grep mCurrentFocus; exit 1; }
           adb shell input keyevent 82
+      - name: take the pictures
+        if: inputs.pictures
+        env: { ONLY: '${{ inputs.only }}', PART: '${{ matrix.part }}' }
+        run: node android/store/shots.js android/build/outputs/apk/debug/BimRadar-debug.apk shots
       - name: try it
+        if: ${{ !inputs.pictures }}
         run: node android/check.js android/build/outputs/apk/debug/BimRadar-debug.apk shots
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: android
+          name: ${{ inputs.pictures && format('pictures-{0}', matrix.part) || 'android' }}
           path: |
             shots
             phone.log
