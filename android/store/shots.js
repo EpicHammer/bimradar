@@ -14,6 +14,8 @@ function statusBar() {
   demo('network', '-e', 'wifi', 'show', '-e', 'level', '4', '-e', 'fully', 'true');
   demo('clock', '-e', 'hhmm', adb('shell', 'date', '+%H%M').trim());
 }
+// the page itself asks for a rough position, which this phone has only once somebody has asked for an exact one
+const locate = `return await new Promise(ok => navigator.geolocation.getCurrentPosition(() => ok('there'), e => ok(e.message), { timeout: 20000, enableHighAccuracy: true }))`;
 const start = async query => {
   adb('shell', 'am', 'force-stop', 'com.android.chrome');      // else the page of the scene before is still there
   open('https://bimradar.at/?' + query);
@@ -31,7 +33,7 @@ const start = async query => {
     for (let i = 0; i < 2 && answer !== '{}'; i++) try {        // a second try: the phone is slow, and now and then too slow
       adb('shell', 'cmd', 'uimode', 'night', s.look === 'dark' ? 'yes' : 'no');
       const p = await start(s.query);
-      if (s.id === '3-stop') await tap(/^(Allow while visiting the site|Beim Besuch der Website zulassen)$/i, 40);
+      if (s.id === '3-stop') await tap(/^(Allow while visiting the site|Beim Besuch der Website zulassen)$/i, 40).then(() => ask(p, locate, 25)).then(v => console.log('location: ' + v));
       const done = ask(p, s.go, 200);
       if (s.id === '3-stop') tap(/^(Allow|Zulassen)$/i, 60).catch(() => {});      // may BimRadar send notifications
       answer = await done;
