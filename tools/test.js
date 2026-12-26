@@ -285,6 +285,8 @@ async function pushTests() {
   const det = F.fillLive({ journey: { stopL: [{ aTimeS: '120000' }, { aTimeS: '120200' }, { aTimeS: '120400' }, { aTimeS: '120600' }] } }, [1, '120230', null, '120710', '120900']);
   ok(det.journey.stopL.map(s => s.aTimeR || '-').join() === '-,120230,-,120710' && F.fillLive({ journey: { stopL: [{}] } }, null).journey.stopL.length === 1,
     'test switch: live times go to the stops they belong to; none known leaves the timetable');
+  ok(det.journey.stopL.map(s => s.past ? 1 : 0).join('') === '1000' && /stops\.filter\(st => !st\.past\)/.test(lift(script, 'drawRoute')),
+    'card: stops behind a vehicle that is ahead of its timetable are not listed as coming');
 }
 {
   // ingest(): the first part to report a journey draws it, and a redraw from
@@ -295,7 +297,7 @@ async function pushTests() {
     'const shortStop = s => s, openInfo = () => {}, vIcon = () => null, buildGlidePath = () => null;\n' +
     'const basePos = v => v.to, deoverlap = () => {}, applyFilter = () => {}, updateOcclusion = () => {};\n' +
     'const makeMarker = () => ({ el: { classList: { add() {} } }, addListener() {}, setIcon() {}, setMap() {} });\n' +
-    ['lineName', 'kindOf', 'hafasTime', 'hafasMins', 'delayOf', 'metresBetween', 'ingest'].map(n => lift(script, n)).join('\n') +
+    ['lineName', 'kindOf', 'hafasTime', 'hafasMins', 'delayOf', 'EARLY_MAX', 'metresBetween', 'ingest'].map(n => lift(script, n)).join('\n') +
     '\nthis.vehicles = vehicles; this.ingest = ingest;', ctx);
   const res = (...jids) => ({ common: { prodL: [{ prodCtx: { catOutL: 'Straßenbahn', line: '4' } }] },
     jnyL: jids.map(([jid, lng]) => ({ jid, prodX: 0, pos: { x: Math.round(lng * 1e6), y: 47070000 } })) });
@@ -308,6 +310,11 @@ async function pushTests() {
   ctx.ingest([{ stamp: 'p2', res: res(['a', 15.411]) }, { stamp: 'h1', res: res(['a', 15.5], ['d', 15.8]) }]);
   ok(a.t0 !== 1 && a.stamp === 'p2' && a.to.lng === 15.411, 'ingest: the first part to report a journey wins');
   ok(ctx.vehicles.size === 2 && ctx.vehicles.has('d') && !ctx.vehicles.has('b'), 'ingest: vehicles no part reports are removed');
+  const lead = (jid, sched, live) => ({ stamp: jid, res: { common: { prodL: [{ prodCtx: { catOutL: 'Straßenbahn', line: '5' } }], locL: [{ name: 'x' }] },
+    jnyL: [{ jid, prodX: 0, pos: { x: 15410000, y: 47070000 }, stopL: [{ locX: 0, dTimeS: sched, dTimeR: sched }, { locX: 0 }, { locX: 0, aTimeS: sched, aTimeR: live }, { locX: 0 }] }] } });
+  ctx.ingest([lead('far', '095900', '092300'), lead('few', '095900', '095400'), lead('late', '095900', '101500')]);
+  ok(ctx.vehicles.get('far').delay === null && ctx.vehicles.get('far').nextTime === '09:23' && ctx.vehicles.get('few').delay === -5 && ctx.vehicles.get('late').delay === 16,
+    'ingest: a vehicle on the wrong run (36 min "early") keeps its live time and gets no punctuality; a few minutes early or late are told');
 }
 {
   // phone: closing a card puts the sheet back where it was. 'half' is the
@@ -588,7 +595,7 @@ async function pushTests() {
   const P = box(src, ['RECT', 'VIENNA', 'xmlTag', 'xmlAll', 'xmlText', 'xmlPlain', 'own', 'modeOf', 'parseCall', 'parseStopEvents', 'parseStops', 'stopKey',
     'arrOf', 'depOf', 'whereAt', 'bearing', 'metres', 'placeAt', 'inRect', 'onRoad', 'VIENNA_OFF', 'viennaOffset', 'hafasClock', 'drivePlan', 'runId', 'encodePoly', 'runDetails', 'toFeed',
     'normStop', 'normLineName', 'compareFeeds',
-    'AHEAD_DEP', 'AHEAD_ARR', 'RARE_EVERY', 'EVICT_MIN', 'farStop', 'isOver', 'packJourneys', 'unpackJourneys', 'LATE_MIN', 'AUTO_RUNS', 'AUTO_MAX', 'entryStop', 'lateFrom', 'noteLate', 'addAuto', 'autoHubs', 'nextHub', 'nextCount', 'HUBS', 'resolveHubs', 'stopEventRequest', 'learn', 'BOARD_N', 'BOARD_MAX', 'BOARD_BACK_MIN', 'boardRef', 'boardRequest', 'parseBoard', 'toBoard', 'UNSERVED_DAYS', 'saysUnserved', 'noteUnserved', 'stopsFile', 'TRIP_N', 'TRIP_MAX', 'TRIP_CHANGES', 'tripEnd', 'tripQuery', 'planRequest', 'parseTrips', 'stopName', 'toTrips',
+    'AHEAD_DEP', 'AHEAD_ARR', 'RARE_EVERY', 'EVICT_MIN', 'farStop', 'isOver', 'packJourneys', 'unpackJourneys', 'LATE_MIN', 'AUTO_RUNS', 'AUTO_MAX', 'entryStop', 'lateFrom', 'noteLate', 'addAuto', 'autoHubs', 'nextHub', 'nextCount', 'HUBS', 'resolveHubs', 'stopEventRequest', 'EARLY_MIN', 'moveUp', 'learn', 'BOARD_N', 'BOARD_MAX', 'BOARD_BACK_MIN', 'boardRef', 'boardRequest', 'parseBoard', 'toBoard', 'UNSERVED_DAYS', 'saysUnserved', 'noteUnserved', 'stopsFile', 'TRIP_N', 'TRIP_MAX', 'TRIP_CHANGES', 'tripEnd', 'tripQuery', 'planRequest', 'parseTrips', 'stopName', 'toTrips',
     'PATH_RETRY_H', 'PATH_OFF_M', 'cumOf', 'mkPath', 'nearestOn', 'slicePath', 'simplify', 'splitLeg', 'pointAt', 'pathJob', 'retrySoon', 'tripRequest', 'parseTripLegs']);
   const C = box(script, ['lineName', 'kindOf', 'hafasMins', 'delayOf']);
   // one tram, three stops: left A at 20:21:30Z (30 s late), due at B 20:23:00Z (live 20:23:30Z), ends at C
@@ -914,6 +921,20 @@ async function pushTests() {
   const k4 = table.get('k');
   ok(k4 === full && k4.calls[1].at === 60000 && k4.calls[1].ae === 80000 && k4.calls[2].ae === 150000 && k4.calls[0].ae === 30000 && k4.seen === 4,
     'trias: a whole-run answer takes over, with the times it lacks kept from the one before');
+  // the source puts a tram on a run 36 min later; the hub's arrivals answer says so first
+  const ahead = (n, min, dwell) => ({ key: 'e', day: '2026-11-30', line: '5', mode: 'Straßenbahn', dest: '', cancelled: false, here: 0, calls: ['at:46:1:0:1', 'at:46:2:0:1', 'at:46:3:0:1'].slice(0, n).map((ref, k) => {
+    const t = at('20:40:00') + k * 600000, hub = n === 2 && k === 1;
+    return { ref, name: 's' + k, at: k ? t : null, ae: k && min != null ? t + min * 60000 : null, dt: hub ? null : t, de: hub || min == null ? null : t + (min + (dwell || 0)) * 60000 };
+  }) });
+  const merge = (first, second) => { const m = new Map(); P.learn(m, first, 1); P.learn(m, second, 2); return m.get('e'); };
+  const jumped = merge(ahead(3, 0), ahead(2, -36)), blank = merge(ahead(3, null), ahead(2, -36));
+  ok([jumped, blank].every(e => e.calls[1].de === at('20:14:00') && e.calls[2].ae === at('20:24:00') && P.whereAt(e, at('20:19:00')).state === 'moving' && near(P.whereAt(e, at('20:19:00')).frac, 0.5)),
+    'trias: a tram put on a run half an hour later drives on past the hub instead of standing there until the old time');
+  ok(merge(ahead(3, 0), ahead(2, -5)).calls[1].de === at('20:50:00') && merge(ahead(3, 0), ahead(2, -5)).calls[2].ae === at('21:00:00') &&
+    merge(ahead(3, 0), ahead(2, 12)).calls[2].ae === at('21:00:00') && merge(ahead(3, -36), ahead(2, -36)).calls[2].ae === at('20:24:00') &&
+    merge(ahead(3, -36), ahead(2, null)).calls[1].ae === at('20:14:00') && merge(ahead(3, 0), ahead(2, null)).calls[2].ae === at('21:00:00') &&
+    merge(ahead(3, -34), ahead(2, -36)).calls[2].ae === at('20:26:00') && merge(ahead(2, -36), ahead(3, 0)).calls[2].ae === at('21:00:00'),
+    'trias: a few minutes early leaves the later stops alone, and so do later stops that know already');
   ok(P.hafasClock(at('22:59:59'), '2026-11-30') === '235959' && P.hafasClock(at('23:00:00'), '2026-11-30') === '01000000' && P.hafasClock(Date.parse('2026-03-29T00:59:59Z')) === '015959' &&
     P.hafasClock(Date.parse('2026-03-29T01:00:00Z')) === '030000' && P.hafasClock(Date.parse('2026-10-25T00:30:00Z')) === '023000' && P.hafasClock(Date.parse('2026-10-25T01:30:00Z')) === '023000',
     'trias: clock strings across midnight and across both summer-time changes');
