@@ -1,10 +1,10 @@
 // The Google Play pictures from a simulated Android phone: node android/store/shots.js <app.apk> <out folder>
 // Same scenes as for the App Store (ios/store/scenes.js); frame.js puts the headlines above.
-// ONLY='3-stop 4-trip' takes just those, PART=de just one language.
+// The language is the phone's (PART=de or en); ONLY='3-stop 4-trip' takes just those.
 'use strict';
 const fs = require('fs'), scenes = require('../../ios/store/scenes.js'), phone = require('../phone.js');
 const { adb, tryAdb, sleep, ask, page, tap, open, prepare } = phone, [apk, out] = process.argv.slice(2);
-const only = (process.env.ONLY || '').split(/\s+/).filter(Boolean);
+const only = (process.env.ONLY || '').split(/\s+/).filter(Boolean), lang = process.env.PART || 'de';
 const demo = (...a) => tryAdb('shell', 'am', 'broadcast', '-a', 'com.android.systemui.demo', '-e', 'command', ...a);
 // a tidy status bar with the real time, which is the one the departures go by
 function statusBar() {
@@ -23,19 +23,19 @@ const start = async query => {
 (async () => {
   fs.mkdirSync(out, { recursive: true });
   // Hauptplatz, like the iPhone's; the size is the one the picture has room for
-  prepare({ apk, out, size: '960x1520', density: 350, lat: 47.0710, lon: 15.4384 });
-  open('https://bimradar.at/?nearby=1'); await tap(/^(Allow while visiting the site|Allow this time|Allow|Beim Besuch der Website zulassen|Zulassen)$/i, 60);
+  prepare({ apk, out, size: '960x1520', density: 310, lat: 47.0710, lon: 15.4384 });
   let bad = 0;
-  for (const lang of process.env.PART ? [process.env.PART] : ['de', 'en']) for (const s of scenes) {
+  for (const s of scenes) {
     const name = lang + '-' + s.id; if (only.length && !only.includes(s.id)) continue;
     let answer = 'no answer';
     for (let i = 0; i < 2 && answer !== '{}'; i++) try {        // a second try: the phone is slow, and now and then too slow
       adb('shell', 'cmd', 'uimode', 'night', s.look === 'dark' ? 'yes' : 'no');
-      let p = await start(s.query);
-      if (await ask(p, `const was = document.documentElement.lang; localStorage.setItem('bm_lang', '${lang}'); return was`, 60) !== lang) { await sleep(3000); p = await start(s.query); }
-      const done = ask(p, s.go, 280);
+      const p = await start(s.query);
+      if (s.id === '3-stop') await tap(/^(Allow while visiting the site|Beim Besuch der Website zulassen)$/i, 40);
+      const done = ask(p, s.go, 200);
       if (s.id === '3-stop') tap(/^(Allow|Zulassen)$/i, 60).catch(() => {});      // may BimRadar send notifications
       answer = await done;
+      const is = await ask(p, 'return document.documentElement.lang', 20); if (is !== lang) answer = 'the page is in ' + is;
     } catch (e) { answer = e.message; }
     statusBar(); await sleep(1500); phone.shot(out, name);
     console.log(name, answer); if (answer !== '{}') bad = 1;
