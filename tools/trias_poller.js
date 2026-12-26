@@ -238,6 +238,14 @@ function parseCall(c) {
     at: ms(xmlTag(a, 'TimetabledTime')), ae: ms(xmlTag(a, 'EstimatedTime')),
     dt: ms(xmlTag(d, 'TimetabledTime')), de: ms(xmlTag(d, 'EstimatedTime')) };
 }
+// What kind of line it is, in words. For runs put in on the day the source sends
+// its own code there ("at:stv:5:") instead of "Straßenbahn"; then its PtMode tells.
+function modeOf(svc) {
+  const m = xmlTag(svc, 'Mode') || '', name = own(xmlText(xmlTag(m, 'Name')) || '');
+  if (name && !/^[a-z]{2}:/.test(name)) return name;
+  const pt = xmlTag(m, 'PtMode'), line = xmlText(xmlTag(svc, 'PublishedLineName')) || '';
+  return pt === 'tram' ? 'Straßenbahn' : pt === 'rail' ? 'Zug' : pt === 'bus' ? (/^\d{1,2}[A-Z]?$/.test(line) ? 'Stadtbus' : 'RegioBus') : '';
+}
 /** StopEventResponse -> journeys: every stop of the run in order, times in epoch ms
  *  (at/dt timetabled arrival/departure, ae/de estimated; null when not given). */
 function parseStopEvents(xml) {
@@ -253,7 +261,7 @@ function parseStopEvents(xml) {
     const day = own(xmlTag(svc, 'OperatingDayRef') || '');
     out.push({ key: own(jref + '|' + day), day, line: own(xmlText(xmlTag(svc, 'PublishedLineName')) || '?'),
       lineRef: own(xmlTag(svc, 'LineRef') || ''), dirRef: own(xmlTag(svc, 'DirectionRef') || ''),
-      mode: own(xmlText(xmlTag(xmlTag(svc, 'Mode') || '', 'Name')) || ''), dest: own(xmlText(xmlTag(svc, 'DestinationText')) || ''),
+      mode: modeOf(svc), dest: own(xmlText(xmlTag(svc, 'DestinationText')) || ''),
       cancelled: xmlTag(svc, 'Cancelled') === 'true', here: tc ? here : -1, calls });
   }
   return out;
@@ -691,7 +699,7 @@ function parseBoard(xml) {
     if (c.dt == null && c.de == null) continue;
     const day = own(xmlTag(svc, 'OperatingDayRef') || '');
     out.push({ key: own(jref + '|' + day), day, line: own(xmlText(xmlTag(svc, 'PublishedLineName')) || '?'),
-      mode: own(xmlText(xmlTag(xmlTag(svc, 'Mode') || '', 'Name')) || ''), dest: own(xmlText(xmlTag(svc, 'DestinationText')) || ''),
+      mode: modeOf(svc), dest: own(xmlText(xmlTag(svc, 'DestinationText')) || ''),
       dt: c.dt, de: c.de, cancelled: xmlTag(svc, 'Cancelled') === 'true' });
   }
   return out;
@@ -807,7 +815,7 @@ function parseTrips(xml) {
         for (const p of xmlAll(tl, 'Position')) { const lat = +xmlTag(p, 'Latitude'), lng = +xmlTag(p, 'Longitude'); if (lat && lng) pts.push([lat, lng]); }
         legs.push({ ride: true, from: { ref: b.ref, name: b.name }, to: { ref: a.ref, name: a.name }, dt: b.dt, de: b.de, at: a.at, ae: a.ae,
           key: own((xmlTag(svc, 'JourneyRef') || '') + '|' + day), day, line: own(xmlText(xmlTag(svc, 'PublishedLineName')) || '?'),
-          mode: own(xmlText(xmlTag(xmlTag(svc, 'Mode') || '', 'Name')) || ''), dest: own(xmlText(xmlTag(svc, 'DestinationText')) || ''),
+          mode: modeOf(svc), dest: own(xmlText(xmlTag(svc, 'DestinationText')) || ''),
           cancelled: xmlTag(svc, 'Cancelled') === 'true', pts });
         continue;
       }
