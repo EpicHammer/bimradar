@@ -35,6 +35,25 @@ jobs:
             | grep -E "error:|warning: |\*\* BUILD"
       - name: try it
         run: bash ios/check.sh build/Build/Products/Debug-iphonesimulator/BimRadar.app shots
+      - name: TEMP the store build, unsigned
+        if: always()
+        run: |
+          set -o pipefail
+          xcodebuild -project ios/BimRadar.xcodeproj -scheme BimRadar -configuration Release \
+            -destination generic/platform=iOS -archivePath "$RUNNER_TEMP/BimRadar.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION=999 archive | grep -E "error:|warning: |\*\* ARCHIVE"
+          app="$RUNNER_TEMP/BimRadar.xcarchive/Products/Applications/BimRadar.app"
+          test -s "$app/web/index.html"
+          plutil -p "$app/Info.plist" | grep -E "CFBundleIdentifier|CFBundleVersion|ShortVersion|DTSDKName|DTXcode|MinimumOS"
+      - name: TEMP on the iPhone Duo
+        if: always()
+        continue-on-error: true
+        run: |
+          D=$(xcrun simctl list devices available -j | node -e 'const d=JSON.parse(require("fs").readFileSync(0,"utf8")).devices;console.log(Object.keys(d).sort().flatMap(k=>d[k]).filter(x=>x.name==="iPhone Duo").pop().udid)')
+          xcrun simctl shutdown "$SIM"; xcrun simctl boot "$D"; xcrun simctl bootstatus "$D" -b > /dev/null
+          xcrun simctl install "$D" build/Build/Products/Debug-iphonesimulator/BimRadar.app
+          SIMCTL_CHILD_BIM_QUERY='lat=47.0690&lon=15.4405&z=15.6' xcrun simctl launch "$D" at.bimradar.app; sleep 25
+          xcrun simctl io "$D" screenshot shots/9-duo.png
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: iphone, path: shots, if-no-files-found: ignore }
