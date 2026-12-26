@@ -8,9 +8,11 @@ concurrency:
   group: testflight
 permissions:
   contents: read
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.2.app      # the machine's default is older; the three iPhone workflows use the same one
 jobs:
   upload:
-    runs-on: macos-26-intel
+    runs-on: xcode-27
     timeout-minutes: 45
     environment: app-store
     steps:

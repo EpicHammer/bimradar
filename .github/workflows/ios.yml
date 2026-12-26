@@ -10,9 +10,11 @@ concurrency:
   cancel-in-progress: true
 permissions:
   contents: read
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.2.app      # the machine's default is older; the three iPhone workflows use the same one
 jobs:
   build:
-    runs-on: macos-26-intel          # macos-26 (Apple chip) is faster, but had no free machine for 15 min twice on 2026-12-22
+    runs-on: xcode-27                # Apple takes only apps built with Xcode 27 or newer from April 2027
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4

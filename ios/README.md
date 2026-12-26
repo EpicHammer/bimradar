@@ -1,8 +1,8 @@
 # BimRadar for iPhone
 
 A thin Swift app around the web app of this repo. No libraries, no package
-manager; needs Xcode 16 or newer (it is built on GitHub, so no Mac is needed
-to work on it).
+manager. GitHub builds it with Xcode 27 (`DEVELOPER_DIR` in the three iPhone
+workflows), so no Mac is needed to work on it.
 
 - `copy-web.sh` copies `index.html`, `vendor/`, `data/` and the icons into the
   app at build time. The app opens without waiting for the website.
