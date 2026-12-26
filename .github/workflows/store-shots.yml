@@ -11,9 +11,11 @@ concurrency:
   cancel-in-progress: true
 permissions:
   contents: read
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.2.app      # the machine's default is older; the three iPhone workflows use the same one
 jobs:
   shots:
-    runs-on: macos-26-intel
+    runs-on: xcode-27
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -21,7 +23,7 @@ jobs:
         run: |
           sudo systemsetup -settimezone Europe/Vienna > /dev/null      # the simulator takes the Mac's; the app compares with the phone's clock
           SIM=$(xcrun simctl list devices available -j | node -e '
-            const d = JSON.parse(require("fs").readFileSync(0, "utf8")).devices, want = "iPhone 17 Pro Max";
+            const d = JSON.parse(require("fs").readFileSync(0, "utf8")).devices, want = "iPhone 18 Pro Max";
             const ios = Object.keys(d).filter(k => /iOS-\d/.test(k) && d[k].some(x => x.name === want)).sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
             console.log(d[ios.pop()].find(x => x.name === want).udid)')
           echo "SIM=$SIM" >> "$GITHUB_ENV"
