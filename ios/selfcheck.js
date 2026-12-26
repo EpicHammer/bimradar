@@ -2,7 +2,11 @@
 // break in the app, tried for real. The answer is a JSON string.
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const until = async (f, s) => { for (let i = 0; i < s * 4; i++) { const v = await f(); if (v) return v; await sleep(250); } return null; };
-const attempt = async f => { try { return await f(); } catch (e) { return 'ERROR ' + (e && (e.message || e.code) || e); } };
+// a step that never answers must not take the whole answer with it
+const attempt = async f => {
+  try { return await Promise.race([f(), sleep(60000).then(() => { throw new Error('no answer within 60 s'); })]); }
+  catch (e) { return 'ERROR ' + (e && (e.message || e.code) || e); }
+};
 const text = id => (document.getElementById(id) || {}).textContent;
 const native = window.BIM_NATIVE, out = {};
 
