@@ -1,19 +1,23 @@
 # Builds the Android app and tries it on a simulated phone. Needs no Google
-# account: nothing here is signed for Google Play or uploaded.
+# account: nothing here is signed for Google Play or uploaded. Started by hand
+# with "pictures", it takes the Google Play pictures instead (android/store).
 name: android
 on:
   push:
     paths: ['android/**', '!android/**.md', '.github/workflows/android.yml']
   workflow_dispatch:
+    inputs:
+      pictures: { description: 'take the Google Play pictures instead of the checks', type: boolean, default: false }
+      only: { description: 'just these scenes, e.g. 5-dark or 3-stop 4-trip (empty: all)', required: false, default: '' }
 concurrency:
-  group: android-${{ github.ref }}
+  group: android-${{ github.ref }}-${{ inputs.pictures && 'pictures' || 'checks' }}
   cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       IMAGE: system-images;android-36;google_apis;x86_64
     steps:
@@ -46,7 +50,12 @@ jobs:
           done
           up || { tail -40 phone.log; adb shell dumpsys window | grep mCurrentFocus; exit 1; }
           adb shell input keyevent 82
+      - name: take the pictures
+        if: inputs.pictures
+        env: { ONLY: '${{ inputs.only }}' }
+        run: node android/store/shots.js android/build/outputs/apk/debug/BimRadar-debug.apk shots
       - name: try it
+        if: ${{ !inputs.pictures }}
         run: node android/check.js android/build/outputs/apk/debug/BimRadar-debug.apk shots
       - uses: actions/upload-artifact@v4
         if: always()
