@@ -1,6 +1,6 @@
 // The Google Play pictures from a simulated Android phone: node android/store/shots.js <app.apk> <out folder>
 // Same scenes as for the App Store (ios/store/scenes.js); frame.js puts the headlines above.
-// ONLY='3-stop 4-trip' takes just those.
+// ONLY='3-stop 4-trip' takes just those, PART=de just one language.
 'use strict';
 const fs = require('fs'), scenes = require('../../ios/store/scenes.js'), phone = require('../phone.js');
 const { adb, tryAdb, sleep, ask, page, tap, open, prepare } = phone, [apk, out] = process.argv.slice(2);
@@ -26,7 +26,7 @@ const start = async query => {
   prepare({ apk, out, size: '960x1520', density: 350, lat: 47.0710, lon: 15.4384 });
   open('https://bimradar.at/?nearby=1'); await tap(/^(Allow while visiting the site|Allow this time|Allow|Beim Besuch der Website zulassen|Zulassen)$/i, 60);
   let bad = 0;
-  for (const lang of ['de', 'en']) for (const s of scenes) {
+  for (const lang of process.env.PART ? [process.env.PART] : ['de', 'en']) for (const s of scenes) {
     const name = lang + '-' + s.id; if (only.length && !only.includes(s.id)) continue;
     let answer = 'no answer';
     for (let i = 0; i < 2 && answer !== '{}'; i++) try {        // a second try: the phone is slow, and now and then too slow

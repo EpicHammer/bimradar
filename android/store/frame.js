@@ -26,17 +26,19 @@ const picture = (pic, [head, sub], dark) => base(1080, 1920) + `
 const icon = base(512, 512) + `img { display: block; width: 512px; height: 512px; clip-path: polygon(1px 0, 100% 0, 100% 100%, 0 100%, 0 1px); }</style><img src="${ART}">`;
 
 // the icon's picture on the right; its left edge drawn out to the left, with bushes and the rails going on
-const K = 560 / 1024, X = 1024 - 560, Y = 500 - 560 + 22, y = v => Y + v * K;
+const K = 500 / 1024, X = 1024 - 500, y = v => v * K;
+const bushes = (list, v) => list.map(([x, r]) => `<circle cx="${x}" cy="${y(v)}" r="${r}"/>`).join('');
 const wide = t => base(1024, 500) + `
-  .edge { position: absolute; left: 0; top: ${Y}px; width: ${X + 1}px; height: 560px; background: url(${ART}) 0 0 / ${560 * 600}px 560px; }
-  .art { position: absolute; left: ${X}px; top: ${Y}px; width: 560px; height: 560px; }
+  .edge { position: absolute; left: 0; top: 0; width: ${X + 1}px; height: 500px; background: url(${ART}) 0 0 / ${500 * 600}px 500px; }
+  .art { position: absolute; left: ${X}px; top: 0; width: 500px; height: 500px; }
   svg { position: absolute; inset: 0; } h1, p { position: absolute; left: 56px; color: #17304f; }
   h1 { top: 92px; font-size: 96px; font-weight: 750; letter-spacing: -2.5px; line-height: 1; } p { top: 206px; font-size: 36px; font-weight: 600; line-height: 1.25; }
 </style><div class="edge"></div><img class="art" src="${ART}">
 <svg width="1024" height="500" viewBox="0 0 1024 500">
-  <g fill="#5b8f4d"><circle cx="60" cy="${y(800)}" r="62"/><circle cx="300" cy="${y(790)}" r="54"/><circle cx="455" cy="${y(790)}" r="34"/></g>
-  <g fill="#336b4b"><circle cx="-10" cy="${y(860)}" r="56"/><circle cx="170" cy="${y(860)}" r="66"/><circle cx="385" cy="${y(860)}" r="52"/></g>
-  <rect y="${y(875)}" width="${X}" height="200" fill="#d6cbbb"/>
+  <g fill="#5b8f4d">${bushes([[30, 46], [118, 38], [205, 50], [300, 40], [388, 48], [462, 34], [500, 24]], 800)}</g>
+  <g fill="#336b4b">${bushes([[-6, 44], [72, 36], [150, 46], [246, 38], [334, 44], [424, 40], [494, 30]], 862)}</g>
+  <rect y="${y(875)}" width="${X}" height="80" fill="#d6cbbb"/>
+  <path d="M${X - 95} ${y(875)} L${X + 1} ${y(894)} V${y(901)} Z" fill="#1c2c41"/>
 </svg><h1>BimRadar</h1><p>${esc(t.graphic).replace('\n', '<br>')}</p>`;
 
 function render(html, w, h, png, clear) {

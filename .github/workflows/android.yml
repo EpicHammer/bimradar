@@ -16,6 +16,9 @@ permissions:
   contents: read
 jobs:
   build:
+    strategy:      # pictures: one phone for each language, at the same time
+      fail-fast: false
+      matrix: { part: "${{ fromJSON(inputs.pictures && '[\"de\",\"en\"]' || '[\"checks\"]') }}" }
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -52,7 +55,7 @@ jobs:
           adb shell input keyevent 82
       - name: take the pictures
         if: inputs.pictures
-        env: { ONLY: '${{ inputs.only }}' }
+        env: { ONLY: '${{ inputs.only }}', PART: '${{ matrix.part }}' }
         run: node android/store/shots.js android/build/outputs/apk/debug/BimRadar-debug.apk shots
       - name: try it
         if: ${{ !inputs.pictures }}
@@ -60,7 +63,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: android
+          name: ${{ inputs.pictures && format('pictures-{0}', matrix.part) || 'android' }}
           path: |
             shots
             phone.log
