@@ -147,6 +147,8 @@ const LATE_MIN = 3;
 const AUTO_RUNS = 4;
 const AUTO_MAX = 20;
 const CALM_MIN = 15;
+// So far ahead of its timetable no vehicle drives: the source has it on the wrong run (see moveUp).
+const EARLY_MIN = 8;
 const STOPS_RADIUS_M = 40000;   // well past RECT: a vehicle leaving the box is placed towards a stop outside it; also how far the app's stop search reaches
 const STOPS_REFRESH_H = 24;
 // a stop no line serves is left out of the app's list this long, then listed again: it may have got one
@@ -913,19 +915,38 @@ function toTrips(trips, q, stops) {
  *  but its times for the stops it does have are the newer ones. And no answer
  *  has every time of every stop: the hub's own stop comes without its arrival
  *  in a departures answer, without its departure in an arrivals one. A time an
- *  answer lacks is kept from before, whichever of the two is the longer. */
+ *  answer lacks is kept from before, whichever of the two is the longer.
+ *  A run that is far too early at an arrivals answer's hub: see moveUp. */
 function learn(journeys, j, now) {
   const old = journeys.get(j.key);
   j.seen = now;
   if (!old) { journeys.set(j.key, j); return; }
   const keep = j.calls.length >= old.calls.length ? j : old, n = Math.min(j.calls.length, old.calls.length);
-  for (let k = 0; k < n && stopKey(old.calls[k].ref) === stopKey(j.calls[k].ref); k++) {
+  let k = 0;
+  for (; k < n && stopKey(old.calls[k].ref) === stopKey(j.calls[k].ref); k++) {
     const o = old.calls[k], c = j.calls[k];
     keep.calls[k] = { ref: c.ref, name: c.name, at: c.at != null ? c.at : o.at, ae: c.ae != null ? c.ae : o.ae,
       dt: c.dt != null ? c.dt : o.dt, de: c.de != null ? c.de : o.de };
   }
-  if (keep === j) journeys.set(j.key, j);
-  else { old.seen = now; old.cancelled = j.cancelled; }
+  if (keep === j) { journeys.set(j.key, j); return; }
+  old.seen = now; old.cancelled = j.cancelled;
+  const hub = j.calls[n - 1];
+  if (k === n && hub.ae != null && hub.at != null) moveUp(old.calls, n - 1, hub.ae - hub.at);
+}
+/** Now and then the source puts a vehicle on a later run of its line: it then
+ *  drives 20 or 36 minutes "ahead" of that run's timetable. When the hub's
+ *  arrivals answer is the first to say so, the stops after the hub still have
+ *  their old times, and the vehicle would stand at the hub until then. So from
+ *  an arrival (at stop i, by off ms) that early, all later stops are moved up as well; the next
+ *  departures answer brings their own times. Only so large a lead counts: a
+ *  few minutes early is normal, and then the vehicle may well wait. */
+function moveUp(calls, i, off) {
+  if (off > -EARLY_MIN * 60000) return;
+  for (let k = i; k < calls.length; k++) {
+    const c = calls[k], old = (live, plan) => plan != null && (live == null || live > plan + off / 2);
+    if (k > i && old(c.ae, c.at)) c.ae = c.at + off;
+    if (old(c.de, c.dt)) c.de = c.dt + off;
+  }
 }
 async function loadStops() {
   const lon = (RECT.minLon + RECT.maxLon) / 2, lat = (RECT.minLat + RECT.maxLat) / 2;

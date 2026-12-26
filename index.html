@@ -4038,6 +4038,10 @@
       if (d < -720) d += 1440;
       return d;
     }
+    // A vehicle the source has put on a later run of its line drives far "ahead" of
+    // that timetable (36 min were seen). Its live times are right, but the
+    // difference says nothing about punctuality: then no delay is given.
+    const EARLY_MAX = 8;
     function delayText(d) {
       if (d == null) return null;
       if (d <= 1 && d >= -1) return i18('on time');
@@ -4093,6 +4097,7 @@
           ? hafasTime(st[nextIdx].aTimeR || st[nextIdx].aTimeS || st[nextIdx].dTimeR || st[nextIdx].dTimeS) : null;
         let delay = nextIdx >= 0 ? delayOf(st[nextIdx]) : null;
         if (delay == null) for (const x of st) { const d = delayOf(x); if (d != null) { delay = d; break; } }
+        if (delay != null && delay <= -EARLY_MAX) delay = null;
         const meta = { kindName, origin: nameAt(0), dest: nameAt(st.length - 1), nextStop, nextTime, jid, delay, up: j.up || null };
         // HAFAS ships a heading with every report: dirGeo, a 32-sector compass
         // measured counterclockwise from EAST (verified against stop bearings:
@@ -5258,7 +5263,8 @@
     // known to HAFAS: its answer is a file the VPS writes per vehicle, in the
     // same shape but with timetable times only. The live times of its next
     // stops travel with the feed (v.up: [index of the first, clock | null, …])
-    // and are filled in here.
+    // and are filled in here; the stops before those are behind it, whatever the
+    // timetable says (a vehicle ahead of time).
     async function journeyDetails(jid, opts) {
       if (String(jid).indexOf('trias|') !== 0) return hafas('JourneyDetails', { jid, ...opts });
       const r = await fetch('./api/run/' + encodeURIComponent(String(jid).slice(6)) + '.json', { cache: 'no-store', signal: withTimeout(6000) });
@@ -5268,6 +5274,7 @@
     }
     function fillLive(res, up) {
       const stopL = (res && res.journey && res.journey.stopL) || [];
+      if (up) for (let n = 0; n < up[0] && n < stopL.length; n++) stopL[n].past = true;
       if (up) for (let n = 1; n < up.length; n++) {
         const st = stopL[up[0] + n - 1];
         if (st && up[n]) st.aTimeR = up[n];
@@ -5308,7 +5315,7 @@
         const locL = (res.common && res.common.locL) || [];
         const stops = (res.journey && res.journey.stopL) || [];
         const nowS = secNow();
-        const upcoming = stops
+        const upcoming = stops.filter(st => !st.past)
           .map(st => ({
             name: locL[st.locX] ? shortStop(locL[st.locX].name) : '',
             raw: st.aTimeR || st.aTimeS || st.dTimeR || st.dTimeS,
