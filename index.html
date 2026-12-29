@@ -883,7 +883,7 @@
       "Leaves at ":"Fährt um ",
       "Notifications are off for BimRadar. Turn them on in the iPhone settings.":"Mitteilungen sind für BimRadar aus. Du kannst sie in den iPhone-Einstellungen einschalten.",
       "Show all lines":"Alle Linien zeigen",
-      "not on the map right now":"gerade nicht auf der Karte",
+      "not in view right now":"gerade nicht im Bild",
       "Live feed hiccup (":"Live-Daten hängen (",
       "Loading departures…":"Lade Abfahrten…",
       "Locating…":"Orte…",
@@ -4603,12 +4603,18 @@
     // its one attempt.
     let lineRouteTried = null;
     const normLine = s => { s = String(s == null ? '' : s).trim().toUpperCase(); return /^[0-9A-Z]{1,8}$/.test(s) ? s : null; };
-    // is one of its vehicles on the map? Without one nothing fades: the rest of
-    // the map would be ghosts around nothing
-    const lineOut = () => !!lineFocus && [...vehicles.values()].some(v => v.line === lineFocus);
+    // is one of its vehicles on the screen? Without one nothing fades: the rest
+    // of the map would be ghosts around nothing
+    function lineInView() {
+      return !!lineFocus && !!map && [...vehicles.values()].some(v => {
+        if (v.line !== lineFocus) return false;
+        const p = v.marker.getPosition(), px = map.project([p.lng, p.lat]);
+        return px.x >= 0 && px.y >= 0 && px.x <= innerWidth && px.y <= innerHeight;
+      });
+    }
     function linePillText() {
       const t = document.querySelector('#linepill .t');
-      if (t) t.textContent = i18(lineOut() ? 'Show all lines' : 'not on the map right now');
+      if (t) t.textContent = i18(lineInView() ? 'Show all lines' : 'not in view right now');
     }
     function forgetLineLink() {                              // cleared: a reload mustn't bring it back
       const qp = new URLSearchParams(location.search);
@@ -5177,7 +5183,7 @@
         return;
       }
       occT = nowT;
-      const fade = lineOut();
+      const fade = lineInView();
       linePillText();
       const on = pitched && map.getPitch() > 5 && map.getZoom() >= 15;
       let cam = null, camAlt = 0;
