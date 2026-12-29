@@ -622,10 +622,13 @@
     /* departure rows + nearby section (outside .iw cards too) */
     .strow { display: flex; gap: .5rem; font-size: .82rem; align-items: baseline; }
     .strow .dir { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    /* on a phone every bell is wide and high enough for a finger */
+    /* on a phone every bell is wide enough for a finger and as high as its row;
+       the rows stay close, so that a stop reads as one block */
     @media (max-width: 44rem), (pointer: coarse) and (max-width: 62rem) and (max-height: 30rem) {
-      .strow:has(.bell) { align-items: center; min-height: 40px; }
-      .strow .bell { width: 40px; height: 40px; margin: 0 -.3rem 0 -.15rem; }
+      .strow:has(.bell) { align-items: center; min-height: 34px; padding-top: 0; padding-bottom: 0; }
+      .iw .stops .strow:has(.bell) + .strow { margin-top: 0; }
+      .nearblock .gtstop { min-height: 34px; padding: 0; }
+      .strow .bell { width: 44px; height: 34px; margin: 0 -.4rem 0 -.3rem; }
     }
     .strow .clk { color: var(--ink-3); font-size: .72rem; font-variant-numeric: tabular-nums; }
     .tm { font-variant-numeric: tabular-nums; min-width: 2.8em; color: var(--muted); }
@@ -634,7 +637,7 @@
     .ln.sm { font-size: .78rem; padding: 0 .35rem; min-width: 1.9em; text-align: center; box-sizing: border-box; }
     #nearrow { display: block; margin: .1rem 0 .6rem; }
     #nearrow[hidden] { display: none; }
-    .nearblock { margin-bottom: .6rem; }
+    .nearblock { margin-bottom: .35rem; }
     .nodeps { color: var(--muted); font-size: .78rem; }
     .nearask { display: inline-flex; align-items: center; gap: .45rem; min-height: 40px;
       border: 1px solid var(--line); border-radius: 999px; cursor: pointer;
