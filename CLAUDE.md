@@ -32,7 +32,7 @@ for the code layout; the essentials are repeated here.
 
 ```bash
 node tools/test.js
-node --check tools/feed_poller.js && node --check tools/push_server.js && node --check tools/deploy.js && node --check tools/deploy_hook.js && node --check tools/trias_poller.js
+node --check tools/dev.js && node --check tools/push_server.js && node --check tools/deploy.js && node --check tools/deploy_hook.js && node --check tools/trias_poller.js
 ```
 
 CI runs the same (`.github/workflows/ci.yml`); the deploy also refuses to go
@@ -53,8 +53,8 @@ in a `vm` context.
 - UI text is English in the source; German goes through `i18()`, keyed by the
   English string, with the translation in the `DE` dict. New UI strings need a
   `DE` entry.
-- Run locally with `npx serve .`; vehicles, departures, stops and trips need our
-  server, so either pass `/api/` on to bimradar.at or expect an empty map.
+- Run locally with `node tools/dev.js`: files from the checkout, live data from
+  bimradar.at.
 
 ## Product decisions (don't undo)
 

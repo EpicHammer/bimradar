@@ -68,15 +68,15 @@ The underlying data is produced by the operators who run the vehicles: Graz Lini
 
 ## Running it
 
-No build step — serve the folder with any static file server and open it:
+No build step. To run it on your computer with the live data of bimradar.at:
 
 ```bash
-npx serve .                   # or: python3 -m http.server, nginx, anything
+node tools/dev.js             # then open http://localhost:8080
 ```
 
 Everything (MapLibre, three.js, icons) is vendored and pinned, so it works
-offline-first out of the box. Vehicles, departures, stops and trips need the
-poller, a single script with zero npm dependencies (Node ≥ 18), and a web server
+offline-first out of the box. On a server of your own, vehicles, departures, stops
+and trips need the poller, a single script with zero npm dependencies (Node ≥ 18), and a web server
 that serves its files as `/api/` and hands `/api/dep/` and `/api/trip` to its port
 (9093):
 
