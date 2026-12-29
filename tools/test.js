@@ -1036,6 +1036,18 @@ async function pushTests() {
   ok(ctx.start('?line=5').join() === '5', 'line view: a ?line= link still opens with its line');
 }
 
+{
+  const ctx = vm.createContext({ Math, Set, innerWidth: 400, innerHeight: 800, map: { project: ([x, y]) => ({ x, y }) } });
+  vm.runInContext('let tripFade = null, drawn = 0; const updateOcclusion = () => { drawn++; };\n' + ['setTripFade', 'tripInView'].map(n => lift(script, n)).join('\n') +
+    '\nthis.T = { setTripFade, tripInView, get: () => tripFade, drawn: () => drawn };', ctx);
+  const { T } = ctx, route = x0 => Array.from({ length: 500 }, (_, i) => ({ lng: x0 + i / 10, lat: 300 }));
+  T.setTripFade(['5', '63'], route(10));
+  ok(T.tripInView() && T.get().lines.has('63') && !T.get().lines.has('1') && T.get().pts.length <= 63 && T.drawn() === 1, 'chosen trip: its lines stay bright while its route is on the screen');
+  T.setTripFade(['5'], route(500)); const away = T.tripInView();
+  T.setTripFade([], []);
+  ok(!away && !T.tripInView() && T.get() === null, 'chosen trip: nothing fades when the route is out of the picture or the trip is closed');
+}
+
 // ---- the tilt stays: two fingers on the map must not flatten it ----
 ok(/new maplibregl\.Map\(\{[\s\S]{0,1200}touchPitch: false/.test(script), 'map: no two-finger tilt, so the view cannot be flattened by accident');
 
