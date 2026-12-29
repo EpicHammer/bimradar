@@ -288,7 +288,7 @@ async function pushTests() {
     'const document = { body: { classList: { add: c => cls.add(c), remove: c => cls.delete(c), contains: c => cls.has(c) } },\n' +
     '  activeElement: null, getElementById: () => ({ replaceChildren() {} }), contains: () => false, querySelector: () => ({}) };\n' +
     'const MOBILE_MQ = { matches: true }, info = { close() {} }, map = null, REDUCED = true, window = { innerHeight: 800 };\n' +
-    'const els = {}, $ = id => els[id] || (els[id] = { focus() {}, setAttribute() {} }), clearRoute = () => {}, dismissKeyboard = () => {}, sheetState = () => state, setSheet = s => { state = s; };\n' +
+    'const els = {}, $ = id => els[id] || (els[id] = { focus() {}, setAttribute() {} }), clearRoute = () => {}, endPick = () => {}, dismissKeyboard = () => {}, sheetState = () => state, setSheet = s => { state = s; };\n' +
     'let cardReturnFocus = null, cardPrevSheet = null;\n' +
     'let aim = 0;\n' + ['presentCard', 'closeCard', 'cardSheetAfter', 'openPane', 'closePane'].map(n => lift(script, n)).join('\n') + '\n' + lift(script, 'PANES') +
     '\nthis.__x = { presentCard, closeCard, openPane, closePane, state: () => state, set: s => { state = s; }, card: () => cls.has("card-mode"), sett: () => cls.has("set-mode"), hidden: id => $(id).hidden, MOBILE_MQ };', ctx);
@@ -330,7 +330,7 @@ async function pushTests() {
     '  activeElement: null, getElementById: () => ({ replaceChildren() {} }), contains: () => false, querySelector: () => ({}) };\n' +
     'const MOBILE_MQ = { matches: true }, info = { close() {} }, map = null, REDUCED = true;\n' +
     'const window = { innerHeight: 800, scrollTo() {} }, navigator = {};\n' +
-    'const $ = () => ({ focus() {}, setAttribute() {} }), clearRoute = () => {}, dismissKeyboard = () => {};\n' +
+    'const $ = () => ({ focus() {}, setAttribute() {} }), clearRoute = () => {}, endPick = () => {}, dismissKeyboard = () => {};\n' +
     'const isMobile = () => true, updatePeek = () => {}, refreshNearby = () => {};\n' +
     'let cardReturnFocus = null, cardPrevSheet = null;\n' +
     'let aim = 0;\n' + ['presentCard', 'closeCard', 'cardSheetAfter', 'setSheet', 'sheetState', 'openPane', 'closePane'].map(n => lift(script, n)).join('\n') + '\n' + lift(script, 'PANES') +
@@ -406,7 +406,7 @@ async function pushTests() {
     vm.runInContext('const moves = [], REDUCED = false, MOBILE_MQ = { matches: true }, info = { close() {} }, window = { innerHeight: 800 }; let easing = false, aim = 0;\n' +
       'const done = () => { if (easing) { easing = false; aim = 0; } }, go = o => { done(); easing = true; moves.push(o); }, map = { getZoom: () => 13, easeTo: go, flyTo: go, isEasing: () => easing };\n' +
       'const document = { body: { classList: { add() {}, contains: () => false } }, activeElement: null, getElementById: () => ({ replaceChildren() {} }) };\n' +
-      'const $ = () => ({ focus() {} }), closePane = () => {}, sheetState = () => "peek", setSheet = () => {}; let cardReturnFocus, cardPrevSheet;\n' +
+      'const $ = () => ({ focus() {} }), closePane = () => {}, endPick = () => {}, sheetState = () => "peek", setSheet = () => {}; let cardReturnFocus, cardPrevSheet;\n' +
       ['zoomIn', 'presentCard'].map(n => lift(script, n)).join('\n') +
       '\nconst p = { lat: 47, lng: 15 }; presentCard({}, p); zoomIn(p, 15.5, 700); presentCard({}, p); presentCard({}, p); done(); presentCard({}, p); this.__m = moves.map(m => m.zoom || 0);', x);
     ok(x.__m.join() === '0,15.5,15.5,15.5,0', 'card: opened while the map zooms in, it takes that zoom over, however slow the phone; afterwards it leaves the zoom alone');
@@ -445,6 +445,48 @@ async function pushTests() {
   ok(['', '_dark'].every((d, i) => html.includes('content="' + (new RegExp('name="ground' + d + '">(#\\w+)').exec(droid('src/main/res/values/colors.xml')) || [])[1] + '" media="(prefers-color-scheme: ' + ['light', 'dark'][i] + ')"')),
     'Android app: the bars have the website\'s colours');
   ok([...manifest.matchAll(/<uses-permission android:name="android\.permission\.(\w+)"/g)].map(m => m[1]).join() === 'INTERNET,POST_NOTIFICATIONS', 'Android app: asks for nothing but internet and notifications');
+  {
+    // choosing a place on the map: only in its own mode, nothing changes before the button (or a tap on a stop)
+    const x = vm.createContext({ Math, setTimeout, clearTimeout, Promise });
+    vm.runInContext('const mk = () => ({ hidden: true, disabled: false, textContent: "", style: {}, value: "", className: "", offsetTop: 640, offsetHeight: 160, classList: { add() {}, remove() {} }, focus() {} });\n' +
+      'const els = {}, $ = id => els[id] = els[id] || mk(), body = new Set(), trip = { from: null, to: null }, pins = { from: null, to: null }, MOBILE_MQ = { matches: true }, REDUCED = true;\n' +
+      'const document = { querySelector: () => ({ offsetWidth: 340, offsetHeight: 500 }), body: { style: { setProperty() {} }, classList: { add: (...c) => c.forEach(k => body.add(k)), remove: (...c) => c.forEach(k => body.delete(k)), contains: c => body.has(c) } } };\n' +
+      'const window = { innerWidth: 400, innerHeight: 800 }, i18 = s => s, shortStop = s => s, stopSugg = () => {}, dismissKeyboard = () => {}, meSetFollow = () => {}, info = { close() {} }, closePane = () => {}, togglePanel = () => {}, pinSvg = w => w, updateClearBtn = () => {}, isMobile = () => true, opened = [], openStopData = o => opened.push(o.name);\n' +
+      'let sheet = "full", ctr = { lat: 47.07, lng: 15.44 }, near = [{ type: "S", name: "Jakominiplatz" }], slow = false; const setSheet = s => { sheet = s; };\n' +
+      // (a stand-in for the map: one pixel is 0.0001 degrees, the window 400 x 800)
+      'const map = { getContainer: () => ({ clientWidth: 400, clientHeight: 800 }), unproject: ([x, y]) => ({ lng: ctr.lng + (x - 200) / 1e4, lat: ctr.lat - (y - 400) / 1e4 }), stop() {}, easeTo: o => { ctr = { lng: o.center[0] - o.offset[0] / 1e4, lat: o.center[1] + o.offset[1] / 1e4 }; pickLook(); } };\n' +
+      'const stopsNear = () => slow ? new Promise(() => {}) : Promise.resolve(near), dropPin = (w, pos, name) => { pins[w] = { name, getPosition: () => pos, setMap(m) { this.on = !!m; }, on: true }; };\n' +
+      ['AREA', 'inArea'].map(n => lift(script, n)).join('\n') + '\nlet picking = null, pickAt = null;\n' +
+      ['setPlace', 'pickSpot', 'pickOffset', 'placePin', 'glideToPin', 'placeName', 'pickLook', 'startPick', 'endPick', 'usePicked', 'openStop'].map(n => lift(script, n)).join('\n') +
+      '\nthis.P = { $, trip, pins, body, opened, startPick, endPick, usePicked, openStop, glideToPin, go: (lat, lng) => { ctr = { lat, lng }; pickLook(); }, at: () => pickAt, mode: () => picking, ctr: () => ctr, sheet: () => sheet, slow: v => { slow = v; } };', x);
+    const { P } = x, tick = () => new Promise(r => setTimeout(r, 5)), stop = { __lid: 'A=1@L=9', __name: 'Hauptplatz', getPosition: () => ({ lat: 47.0707, lng: 15.4382 }) };
+    later.push((async () => {
+      P.openStop(stop);
+      ok(P.opened.join() === 'Hauptplatz' && !P.trip.from && !P.trip.to, 'pick: outside the mode a tapped stop opens, no field is filled');
+      P.startPick('from'); await tick();
+      ok(P.mode() === 'from' && P.sheet() === 'peek' && P.body.has('pick-mode') && !P.$('pickbar').hidden && P.$('pickhead').textContent === 'Set your start' && P.$('pickname').textContent === 'Near Jakominiplatz' && !P.trip.from,
+        'pick: the panel goes down, the bar says what is set and where, nothing is set yet');
+      P.glideToPin({ lat: 47.08, lng: 15.45 });
+      ok(Math.abs(P.at().lat - 47.08) < 1e-9 && Math.abs(P.at().lng - 15.45) < 1e-9, 'pick: a tapped place comes to rest under the pin, not in the middle of the window');
+      P.endPick(true);
+      ok(!P.mode() && !P.trip.from && !P.pins.from && P.$('from').value === '' && P.sheet() === 'full' && !P.body.size && P.$('pickbar').hidden, 'pick: Cancel leaves the field as it was and brings the form back');
+      P.startPick('from'); await P.usePicked();
+      ok(P.trip.from.name === 'Near Jakominiplatz' && P.trip.from.crd.x === 15450000 && P.$('from').value === 'Near Jakominiplatz' && P.pins.from.on && P.sheet() === 'full', 'pick: the button takes the place under the pin');
+      ok(Math.abs(P.ctr().lat - 47.08 - (166 - 400) / 1e4) < 1e-9, 'pick: the new pin stays in sight above the form');
+      const was = P.pins.from; P.startPick('from');
+      ok(!was.on, 'pick: choosing again, the old pin is out of the way'); P.endPick(true); ok(was.on && P.trip.from.name === 'Near Jakominiplatz', 'pick: and Cancel brings it back');
+      P.startPick('to'); P.trip.finalWalk = {}; P.openStop(stop);
+      ok(!P.mode() && P.trip.to.lid === stop.__lid && P.trip.finalWalk === null && P.$('to').value === 'Hauptplatz' && P.pins.to.getPosition().lat === 47.0707 && P.opened.length === 1, 'pick: a tap on a stop takes exactly that stop');
+      P.endPick(); P.startPick('to'); P.go(48.2, 16.37); await P.usePicked();
+      ok(P.$('pickok').disabled && P.trip.to.name === 'Hauptplatz' && P.mode() === 'to', 'pick: outside the covered area the button does nothing');
+      P.go(47.06, 15.45); ok(!P.$('pickok').disabled, 'pick: back inside it works again');
+      P.slow(true); P.go(47.05, 15.45); const u = P.usePicked(); P.endPick(true); await u;
+      ok(P.trip.to.name === 'Hauptplatz', 'pick: cancelled while the name is still being looked up, nothing is set');
+      P.startPick('to'); await P.usePicked(); ok(P.trip.to.name === 'Map point' && P.trip.to.crd, 'pick: without a name in time the place is taken all the same');
+    })());
+    const handlers = script.slice(script.indexOf("$('from').addEventListener('input'"), script.indexOf("$('swap').addEventListener"));
+    ok(handlers.split('startPick(').length === 2 && /btn\.addEventListener\('click'[^]*startPick\(w\)/.test(handlers), 'pick: only the pin buttons start it, typing in a field does not');
+  }
   // the App Store texts: Apple's limits, and no names the data source's terms rule out
   const store = JSON.parse(fs.readFileSync(path.join(root, 'ios/store/texts.json'), 'utf8')), LIMIT = { name: 30, subtitle: 30, promo: 170, description: 4000, whatsNew: 4000 };
   const tooLong = ['de', 'en'].flatMap(l => Object.keys(LIMIT).filter(k => !store[l][k] || [...store[l][k]].length > LIMIT[k]).map(k => l + '.' + k)

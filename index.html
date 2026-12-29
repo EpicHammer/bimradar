@@ -214,8 +214,6 @@
       border-radius: 10px; padding-top: .68rem; padding-bottom: .68rem; padding-left: .15rem; }
     .fields .fieldwrap input:focus { border-color: transparent;
       box-shadow: none; background: color-mix(in srgb, var(--accent) 7%, transparent); }
-    .fields .fieldwrap input.armed { border-color: transparent;
-      box-shadow: none; background: color-mix(in srgb, var(--accent) 12%, transparent); }
     #from { padding-right: 4.6rem; }
     #to { padding-right: 2.7rem; }
     .swapbtn { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line);
@@ -234,7 +232,6 @@
       transition: border-color .15s ease, box-shadow .15s ease; }
     .fieldwrap input:focus { outline: none; border-color: var(--accent);
       box-shadow: inset 0 1px 0 var(--glasshi), 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
-    .fieldwrap input.armed { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
     /* A browser that fills a field itself, or offers to (Safari with an address from Contacts,
        Chrome with a saved one), repaints it in its own yellow or pale blue and dark text. The
        placeholder says "address", so it happens here. The repaint cannot be switched off, only
@@ -244,7 +241,6 @@
       transition: background-color 600000s 0s, color 600000s 0s; }
     .fieldwrap input:autofill { -webkit-text-fill-color: var(--fg); caret-color: var(--fg);
       transition: background-color 600000s 0s, color 600000s 0s; }
-    .pickhint { margin: -.15rem 0 0; font-size: .74rem; color: var(--accent); }
     .minis { position: absolute; right: 5px; top: 50%; transform: translateY(-50%);
       display: flex; gap: 2px; }
     .mini { width: 30px; height: 30px; border-radius: 9px; border: 0; background: transparent;
@@ -450,6 +446,43 @@
       .maplibregl-ctrl-bottom-right { right: auto; left: env(safe-area-inset-left, 0px);
         bottom: calc(58px + env(safe-area-inset-bottom, 0px)); }
       body.panel-half .maplibregl-ctrl-bottom-right { bottom: calc(40dvh + 6px); }
+    }
+
+    /* choosing a place on the map: a pin that stands still while the map moves
+       under it, and a bar that says what is being set. On a phone the bar takes
+       the sheet's place. --pickh is its height (placePin). */
+    .pickpin { position: fixed; z-index: 6; width: 0; height: 0; pointer-events: none; }
+    .pickpin[hidden], .pickbar[hidden] { display: none; }
+    .pickpin::before { content: ''; position: absolute; left: -7px; top: -4px; width: 14px; height: 8px; border-radius: 50%;
+      background: rgba(0,0,0,.38); }
+    .pickpin svg { transform-origin: 13px 30px; transform: scale(1.5); filter: drop-shadow(0 2px 3px rgba(0,0,0,.35));
+      transition: transform .15s ease; }
+    .pick-moving .pickpin svg { transform: translateY(-10px) scale(1.5); }
+    .pickbar { position: fixed; z-index: 7; bottom: 18px; left: 50%; transform: translateX(-50%);
+      width: min(24rem, calc(100vw - 24px)); padding: .85rem 1.05rem 1rem; border: 1px solid var(--line); border-radius: 18px;
+      background: var(--card); box-shadow: inset 0 1px 0 var(--glasshi), 0 8px 30px rgba(0,0,0,.35); }
+    .pickbar:focus { outline: none; }
+    @media not all and (max-width: 44rem) { body:not(.panel-hidden) .pickbar { left: calc(50% + 170px); } }
+    .pickhead { display: flex; align-items: center; gap: .5rem; color: var(--muted); font-size: .84rem; font-weight: 600; }
+    .pickhead .dto { background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent); }   /* the pin's colour */
+    .pickname { margin: .1rem 0 0; font-size: 1.12rem; font-weight: 700; line-height: 1.35;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity .15s ease; }
+    .pick-moving .pickname { opacity: .45; }
+    .picktip { margin: .1rem 0 .7rem; color: var(--muted); font-size: .8rem; }
+    .pickrow { display: flex; gap: .5rem; }
+    .pickrow button { min-height: 46px; }
+    .pickno { flex: none; padding: 0 1.1rem; border: 1px solid var(--line); border-radius: 12px; background: transparent;
+      color: var(--fg); font: inherit; font-size: .9rem; font-weight: 600; cursor: pointer; }
+    .pickno:hover { border-color: var(--accent); }
+    /* a tap meant for the place under a vehicle goes to the map */
+    body.pick-mode :is(.veh, .veh *) { pointer-events: none !important; }
+    @media (max-width: 44rem), (pointer: coarse) and (max-width: 62rem) and (max-height: 30rem) {
+      body.pick-mode main { transform: translateY(110%); visibility: hidden; }
+      body .pickbar, body:not(.panel-hidden) .pickbar { left: 0; right: 0; bottom: 0; transform: none; width: auto;
+        border-width: 1px 0 0; border-radius: 22px 22px 0 0; box-shadow: 0 -8px 30px rgba(0,0,0,.25);
+        padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); }
+      body.pick-mode .mapfabs { bottom: calc(var(--pickh, 160px) + 16px); }
+      body.pick-mode .maplibregl-ctrl-bottom-right { bottom: calc(var(--pickh, 160px) + 2px); }
     }
 
     /* status toast: feed + location problems must be visible over the MAP,
@@ -672,6 +705,16 @@
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
   <button class="linepill" id="linepill" hidden></button>
+  <div class="pickpin" id="pickpin" aria-hidden="true" hidden></div>
+  <section class="pickbar" id="pickbar" role="group" aria-labelledby="pickhead" tabindex="-1" hidden>
+    <div class="pickhead"><span class="dot" id="pickdot" aria-hidden="true"></span><span id="pickhead"></span></div>
+    <p class="pickname" id="pickname" aria-live="polite"></p>
+    <p class="picktip" data-i18="Move the map or tap a stop">Move the map or tap a stop</p>
+    <div class="pickrow">
+      <button class="pickno" id="pickno" type="button" data-i18="Cancel">Cancel</button>
+      <button class="go" id="pickok" type="button" data-i18="Use this place">Use this place</button>
+    </div>
+  </section>
   <main>
     <button class="grabber" id="grabber" title="Panel" aria-label="Panel" aria-expanded="true">
       <span class="peek" id="peek"></span>
@@ -745,7 +788,6 @@
           </button>
         </div>
       </div>
-      <p class="pickhint" id="pickhint" hidden></p>
       <div class="whenrow">
         <div class="seg" id="tmode" role="group" aria-label="When">
           <button type="button" data-v="n" aria-pressed="true" data-i18="Now">Now</button>
@@ -894,8 +936,12 @@
       "Show this journey":"Diese Fahrt anzeigen",
       "Show this line":"Diese Linie anzeigen",
       "Stop":"Haltestelle",
-      "Tap the map or a stop to set your destination":"Tippe auf die Karte oder eine Haltestelle für dein Ziel",
-      "Tap the map or a stop to set your start":"Tippe auf die Karte oder eine Haltestelle für deinen Start",
+      "Set your start":"Start festlegen",
+      "Set your destination":"Ziel festlegen",
+      "Move the map or tap a stop":"Verschieb die Karte oder tippe auf eine Haltestelle",
+      "Use this place":"Diesen Ort nehmen",
+      "Cancel":"Abbrechen",
+      "Outside the area BimRadar covers":"Außerhalb des Gebiets von BimRadar",
       "connecting…":"verbinde…",
       "reconnecting to the live feed…":"verbinde neu mit den Live-Daten…",
       "tap to finish planning":"tippe, um fertig zu planen",
@@ -1386,6 +1432,7 @@
       aim = map.isEasing() ? z : 0;
     }
     function presentCard(node, pos) {
+      endPick();
       if (MOBILE_MQ.matches) {
         info.close();
         closePane();                       // the sheet shows one thing at a time
@@ -1426,7 +1473,7 @@
     function cardSheetAfter(prev) { return prev === 'full' ? 'full' : 'peek'; }
     document.addEventListener('keydown', e => {
       if (e.key !== 'Escape') return;
-      if (document.body.classList.contains('card-mode')) closeCard(); else closePane();
+      if (picking) endPick(true); else if (document.body.classList.contains('card-mode')) closeCard(); else closePane();
     });
     // Settings and the legal notice take over the panel like a card does: the
     // form goes, the one asked for comes, "Back" returns. Each with its button:
@@ -3372,9 +3419,11 @@
           showFeed();
           if (!freshFeed(feed)) poll();
         });
+        map.on('movestart', () => { if (picking) document.body.classList.add('pick-moving'); });
+        map.on('moveend', pickLook);
         // (no zoomend resize: the animate loop glides marker scale with the zoom)
         map.on('click', e => {
-          if (armed && e.lngLat) { pickPoint(armed, e.lngLat); return; }
+          if (picking) { glideToPin(e.lngLat); return; }
           const lm = landmarkHit(e.point);
           if (lm) { openLandmark(lm.L, lm.part, e.lngLat); return; }
           info.close(); clearRoute();
@@ -3618,13 +3667,10 @@
     }
 
     async function openStop(m) {
-      if (armed) {                       // a field is waiting — use this stop for it
-        if (armed === 'to') trip.finalWalk = null;
-        trip[armed] = { lid: m.__lid, name: m.__name };
-        $(armed).value = m.__name;
-        dropPin(armed, m.getPosition(), m.__name);
-        setArmed(null);
-        updateClearBtn();
+      if (picking) {                     // choosing a place: exactly this stop
+        const which = picking;
+        endPick(true);
+        setPlace(which, { lid: m.__lid, name: m.__name }, m.getPosition());
         return;
       }
       const p = m.getPosition();
@@ -4742,7 +4788,7 @@
       const mine = trip.to;
       $('to').value = dest.name;
       dropPin('to', { lat: dest.lat, lng: dest.lng }, dest.name);
-      setArmed(null);
+      endPick();
       updateClearBtn();
       info.close();
       closeCard('full');
@@ -5233,7 +5279,6 @@
     }
     function pickSuggestion(which, item) {
       stopSugg(which);
-      setArmed(null);                     // picked: a later map tap must not overwrite it
       if (which === 'to') { trip.finalWalk = null; saveRecent(item); }
       // stops carry an id (exact routing); places go in as coordinates
       trip[which] = item.lid
@@ -5250,46 +5295,125 @@
       updateClearBtn();
     }
     let tripLine = null;
-    let armed = null;              // 'from' | 'to' — the field a map tap will fill
     const pins = { from: null, to: null };
 
-    function setArmed(which) {
-      armed = which;
-      for (const f of ['from', 'to']) {
-        $(f).classList.toggle('armed', f === which);
-        $('pick-' + f).classList.toggle('on', f === which);
-      }
-      $('pickhint').hidden = !which;
-      if (which) $('pickhint').textContent = which === 'from'
-        ? i18('Tap the map or a stop to set your start')
-        : i18('Tap the map or a stop to set your destination');
-    }
+    const pinSvg = which =>
+      '<svg width="26" height="34" viewBox="-13 -30 26 34" style="position:absolute;left:-13px;top:-30px;overflow:visible">' +
+        '<path d="M 0,0 C -6,-9 -9,-13 -9,-17 a 9,9 0 1 1 18,0 c 0,4 -3,8 -9,17 z" fill="' + cssv(which === 'from' ? '--ok' : '--accent') + '" stroke="#fff" stroke-width="2"/>' +
+        '<text x="0" y="-13" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">' + (which === 'from' ? 'A' : 'B') + '</text>' +
+      '</svg>';
     function dropPin(which, pos, label) {
       if (pins[which]) pins[which].setMap(null);
-      const col = which === 'from' ? cssv('--ok') : cssv('--accent');
       const el = document.createElement('div'); el.className = 'pinm';
-      el.innerHTML =
-        '<svg width="26" height="34" viewBox="-13 -30 26 34" style="position:absolute;left:-13px;top:-30px;overflow:visible">' +
-          '<path d="M 0,0 C -6,-9 -9,-13 -9,-17 a 9,9 0 1 1 18,0 c 0,4 -3,8 -9,17 z" fill="' + col + '" stroke="#fff" stroke-width="2"/>' +
-          '<text x="0" y="-13" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">' + (which === 'from' ? 'A' : 'B') + '</text>' +
-        '</svg>';
+      el.innerHTML = pinSvg(which);
       pins[which] = new Mk({ map, position: { lat: pos.lat, lng: pos.lng }, element: el, title: label, zIndex: 9990 });
     }
-    // pick a point on the map: label it by the nearest stop when there is one
-    async function pickPoint(which, latLng) {
-      const crd = { x: Math.round(latLng.lng * 1e6), y: Math.round(latLng.lat * 1e6) };
-      let name = i18('Map point');
-      try {
-        const [near] = await stopsNear(latLng.lat, latLng.lng, 350, 1);
-        if (near) name = i18('Near ') + shortStop(near.name);
-      } catch (e) {}
+    function setPlace(which, place, pos) {
       if (which === 'to') trip.finalWalk = null;
-      trip[which] = { crd, name };
-      $(which).value = name;
-      dropPin(which, latLng, name);
-      setArmed(null);
+      trip[which] = place;
+      $(which).value = place.name;
+      dropPin(which, pos, place.name);
       updateClearBtn();
+      if (!isMobile()) return;
+      // the form is back over the lower part of the map: keep the new pin in sight above it
+      const strip = window.innerHeight - document.querySelector('main').offsetHeight;
+      map.easeTo({ center: [pos.lng, pos.lat], offset: [0, strip / 2 + 16 - map.getContainer().clientHeight / 2], duration: REDUCED ? 0 : 380 });
     }
+
+    // ---------- choosing a place on the map (the pin button in a field) ----------
+    // The form makes way for the map, a pin stands still in the middle of it and
+    // the map moves under the pin. Nothing changes before "Use this place"; a tap
+    // on a stop takes that stop. Outside this mode a tap never sets a place.
+    let picking = null;            // 'from' | 'to' while it is on
+    let pickAt = null;             // the place under the pin: { lat, lng, name, look }
+    function pickSpot() {          // where the pin's tip stands: the middle of the free map
+      const panel = document.querySelector('main');
+      const side = !MOBILE_MQ.matches && !document.body.classList.contains('panel-hidden') ? panel.offsetWidth : 0;
+      return { x: Math.round((side + window.innerWidth) / 2), y: Math.round($('pickbar').offsetTop / 2) + 16 };
+    }
+    // for camera moves (easeTo's offset): the place arrives under the pin, not in the middle of the window
+    function pickOffset() {
+      if (!picking) return [0, 0];
+      const s = pickSpot(), box = map.getContainer();
+      return [s.x - box.clientWidth / 2, s.y - box.clientHeight / 2];
+    }
+    function placePin() {
+      if (!picking) return;
+      const s = pickSpot();
+      $('pickpin').style.left = s.x + 'px'; $('pickpin').style.top = s.y + 'px';
+      document.body.style.setProperty('--pickh', $('pickbar').offsetHeight + 'px');
+      pickLook();
+    }
+    function glideToPin(pos) {
+      meSetFollow(false);
+      map.easeTo({ center: [pos.lng, pos.lat], offset: pickOffset(), duration: REDUCED ? 0 : 380 });
+    }
+    // a point is named after the nearest stop when there is one
+    async function placeName(at) {
+      try {
+        const [near] = await stopsNear(at.lat, at.lng, 350, 1);
+        if (near) return i18('Near ') + shortStop(near.name);
+      } catch (e) {}
+      return i18('Map point');
+    }
+    function pickLook() {
+      if (!picking) return;
+      document.body.classList.remove('pick-moving');
+      const s = pickSpot(), ll = map.unproject([s.x, s.y]), at = pickAt = { lat: ll.lat, lng: ll.lng, name: '' };
+      const inside = inArea(at.lat, at.lng);
+      $('pickok').disabled = !inside;
+      if (!inside) { $('pickname').textContent = i18('Outside the area BimRadar covers'); return; }
+      at.look = placeName(at).then(n => { at.name = n; if (pickAt === at) $('pickname').textContent = n; });
+    }
+    function startPick(which) {
+      if (!map) return;
+      if (picking === which) { endPick(true); return; }
+      endPick();
+      stopSugg(which); dismissKeyboard(); info.close(); meSetFollow(false);
+      if (isMobile()) setSheet('peek');
+      picking = which;
+      document.body.classList.add('pick-mode');
+      $('pick-' + which).classList.add('on');
+      $('pickhead').textContent = which === 'from' ? i18('Set your start') : i18('Set your destination');
+      $('pickdot').className = 'dot d' + which;
+      $('pickname').textContent = '…';
+      $('pickpin').innerHTML = pinSvg(which);
+      $('pickpin').hidden = $('pickbar').hidden = false;
+      if (pins[which]) pins[which].setMap(null);      // one pin at a time; Cancel brings it back
+      placePin();
+      if (trip[which] && pins[which]) glideToPin(pins[which].getPosition());
+      $('pickbar').focus({ preventScroll: true });
+    }
+    // back: to the form (chosen or cancelled); without it something else has taken over
+    function endPick(back) {
+      if (!picking) return;
+      const which = picking;
+      picking = pickAt = null;
+      document.body.classList.remove('pick-mode', 'pick-moving');
+      $('pick-' + which).classList.remove('on');
+      $('pickpin').hidden = $('pickbar').hidden = true;
+      if (pins[which]) pins[which].setMap(map);
+      if (!back) return;
+      closePane();
+      if (isMobile()) setSheet('full'); else togglePanel(false);
+      $('pick-' + which).focus({ preventScroll: true });
+    }
+    async function usePicked() {
+      if (!picking) return;
+      const which = picking;
+      map.stop();                                     // still gliding: the place under the pin now
+      pickLook();
+      const at = pickAt;
+      if ($('pickok').disabled) return;
+      await Promise.race([at.look, new Promise(r => setTimeout(r, 1500))]);   // a slow network must not hold it up
+      if (pickAt !== at) return;                      // moved on or cancelled meanwhile
+      endPick(true);
+      setPlace(which, { crd: { x: Math.round(at.lng * 1e6), y: Math.round(at.lat * 1e6) }, name: at.name || i18('Map point') }, at);
+    }
+    $('pickok').addEventListener('click', usePicked);
+    $('pickno').addEventListener('click', () => endPick(true));
+    window.addEventListener('resize', placePin);
+
     const fmtDur = d => {
       const t = String(d || '').padStart(6, '0');
       const h = +t.slice(0, 2), m = +t.slice(2, 4);
@@ -5454,18 +5578,16 @@
     }
     const debFrom = debounce(v => searchLoc(v, $('sugg-from'), 'from'), 250);
     const debTo = debounce(v => searchLoc(v, $('sugg-to'), 'to'), 250);
-    // typing clears the field's place, and a map tap may fill it again
-    $('from').addEventListener('input', e => { trip.from = null; setArmed('from'); debFrom(e.target.value.trim()); updateClearBtn(); });
-    $('to').addEventListener('input', e => { trip.to = null; trip.finalWalk = null; setArmed('to'); debTo(e.target.value.trim()); updateClearBtn(); });
+    // typing clears the field's place
+    $('from').addEventListener('input', e => { trip.from = null; debFrom(e.target.value.trim()); updateClearBtn(); });
+    $('to').addEventListener('input', e => { trip.to = null; trip.finalWalk = null; debTo(e.target.value.trim()); updateClearBtn(); });
     $('from').addEventListener('blur', () => { stopSugg('from'); setTimeout(() => { $('sugg-from').hidden = true; $('from').setAttribute('aria-expanded', 'false'); }, 120); });
     $('to').addEventListener('blur', () => { stopSugg('to'); setTimeout(() => { $('sugg-to').hidden = true; $('to').setAttribute('aria-expanded', 'false'); }, 120); });
-    // focus arms map-picking only for an EMPTY field: one that holds a place
-    // is being read or edited, and a stray map tap must not replace it
-    $('from').addEventListener('focus', () => { if (!trip.from) setArmed('from'); });
-    $('to').addEventListener('focus', () => { if (!trip.to) setArmed('to'); showRecents('to'); });
+    $('from').addEventListener('focus', () => endPick());
+    $('to').addEventListener('focus', () => { endPick(); showRecents('to'); });
 
-    // Pin buttons arm map-picking WITHOUT focusing the field, so no keyboard pops up.
-    // preventDefault on pointerdown/mousedown is what stops the focus (and the keyboard).
+    // The pin buttons must not focus the field, or the keyboard pops up:
+    // preventDefault on pointerdown/mousedown is what stops that.
     for (const w of ['from', 'to']) {
       const btn = $('pick-' + w);
       const keepFocusOff = e => e.preventDefault();
@@ -5473,10 +5595,7 @@
       btn.addEventListener('mousedown', keepFocusOff);
       btn.addEventListener('click', e => {
         e.preventDefault(); e.stopPropagation();
-        if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-        const next = (armed === w) ? null : w;
-        setArmed(next);
-        if (next) window.scrollTo(0, 0);     // on mobile, bring the map into view
+        startPick(w);
       });
     }
 
@@ -5485,17 +5604,23 @@
       trip.from = b; trip.to = a;
       trip.finalWalk = null;              // the appended walk belonged to the old 'to'
       $('from').value = b ? b.name : ''; $('to').value = a ? a.name : '';
+      endPick();
+      const was = { from: pins.to, to: pins.from };          // the pins change places too
+      for (const w of ['from', 'to']) {
+        if (was[w]) dropPin(w, was[w].getPosition(), was[w].el.title);
+        else if (pins[w]) { pins[w].setMap(null); pins[w] = null; }
+      }
     });
 
     $('usegeo').addEventListener('click', () => {
       if (!navigator.geolocation) return showTripErr(i18('Geolocation is not available in this browser.'));
+      endPick();
       $('from').value = i18('Locating…');
       navigator.geolocation.getCurrentPosition(pos => {
         trip.from = { crd: { x: Math.round(pos.coords.longitude * 1e6), y: Math.round(pos.coords.latitude * 1e6) },
                       name: i18('My location') };
         $('from').value = i18('My location');
         dropPin('from', { lat: pos.coords.latitude, lng: pos.coords.longitude }, i18('My location'));
-        if (armed === 'from') setArmed(null);
       }, () => { $('from').value = ''; showTripErr(i18('Could not get your location — type a start instead.')); },
       { enableHighAccuracy: true, timeout: 8000 });
     });
@@ -5557,7 +5682,7 @@
     async function planTrip() {
       setTripWatch(null);
       if (!trip.from || !trip.to) return showTripErr(i18('Pick a start and a destination from the suggestions.'));
-      setArmed(null);                       // searched: a stray map tap must not swap a field under the results
+      endPick();
       $('triperr').hidden = true;
       $('go').disabled = true; $('go').textContent = i18('Searching…');
       clearTripLine();
@@ -5579,6 +5704,7 @@
       $('clear').hidden = !any;
     }
     function clearSearch() {
+      endPick();
       for (const w of ['from', 'to']) stopSugg(w);
       trip.from = null; trip.to = null; trip.finalWalk = null; trip.opts = []; trip.sel = -1;
       setTripWatch(null); $('twhen').value = ''; setTmode('n');
@@ -5588,7 +5714,6 @@
       $('triperr').hidden = true;
       for (const w of ['from', 'to']) if (pins[w]) { pins[w].setMap(null); pins[w] = null; }
       clearTripLine();
-      setArmed(null);
       updateClearBtn();
     }
     $('clear').addEventListener('click', e => { e.preventDefault(); clearSearch(); });
@@ -5893,6 +6018,7 @@
       if (hide) dismissKeyboard();
       document.body.classList.toggle('panel-hidden', hide);
       if (hide) window.scrollTo(0, 0);
+      placePin();
       // (#mapstage is position:fixed at every size: the map never resizes
       // here, so there is nothing to recentre — a delayed setCenter only
       // cancelled whatever camera move or gesture had started meanwhile)
@@ -6128,7 +6254,7 @@
         const ll = { lat: pos.coords.latitude, lng: pos.coords.longitude };
         meDot(ll);
         if (meFollow && awayFromGraz(ll)) return;
-        if (meFollow && map) map.easeTo({ center: [ll.lng, ll.lat],
+        if (meFollow && map) map.easeTo({ center: [ll.lng, ll.lat], offset: pickOffset(),
           zoom: Math.max(map.getZoom(), 15.8), duration: REDUCED ? 0 : 700 });
       }, () => {
         $('fablocate').classList.remove('busy');
@@ -6156,7 +6282,7 @@
       if (meFollow && meMarker) {
         const ll = meMarker.getPosition();
         if (awayFromGraz(ll)) return;
-        map.easeTo({ center: [ll.lng, ll.lat], zoom: Math.max(map.getZoom(), 15.8), duration: 700 });
+        map.easeTo({ center: [ll.lng, ll.lat], offset: pickOffset(), zoom: Math.max(map.getZoom(), 15.8), duration: 700 });
       }
     });
 
