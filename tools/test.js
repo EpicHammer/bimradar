@@ -1055,6 +1055,9 @@ async function pushTests() {
     'trias card: a journey\'s file name is made of letters, digits and dashes only');
 }
 
+// ---- the tilt stays: two fingers on the map must not flatten it ----
+ok(/new maplibregl\.Map\(\{[\s\S]{0,1200}touchPitch: false/.test(script), 'map: no two-finger tilt, so the view cannot be flattened by accident');
+
 pushTests().catch(e => ok(false, 'push tests threw: ' + e.message)).then(() => Promise.all(later)).then(() => {
   console.log((failed ? 'FAILED ' : 'ok ') + passed + ' passed, ' + failed + ' failed');
   process.exit(failed ? 1 : 0);
