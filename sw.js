@@ -1,5 +1,5 @@
 /* BimRadar service worker — caches the app shell for instant, installable loads.
-   Live data (HAFAS POSTs, basemap tiles, Photon) is never cached: it must stay fresh.
+   Live data (/api/, basemap tiles, Photon) is never cached: it must stay fresh.
    Bump CACHE when index.html or the pinned MapLibre version changes. */
 const CACHE = 'bimradar-v47';
 const SHELL = [
@@ -26,7 +26,7 @@ self.addEventListener('activate', e => {
 
 self.addEventListener('fetch', e => {
   const req = e.request;
-  if (req.method !== 'GET') return;                 // HAFAS is POST — leave it alone
+  if (req.method !== 'GET') return;                 // a trip search or a reminder — leave it alone
   const url = new URL(req.url);
 
   // navigations: network-first, fall back to the cached shell when offline

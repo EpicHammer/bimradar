@@ -5,7 +5,7 @@
 Steps: git pull --ff-only, back up the live app files, copy the app over,
 stamp the service-worker cache name with the commit sha (so every deploy is
 automatically a new PWA version — nobody has to remember a manual bump),
-restart the feed poller only if its source changed, then health-check the
+restart the poller and the push service only if their source changed, then health-check the
 live site and roll back index.html/sw.js if it fails.
 
 Zero npm dependencies. After editing deploy_hook.js itself, restart the hook
@@ -70,20 +70,10 @@ async function main() {
     fs.writeFileSync(swPath, sw);
     log('app files copied, SW cache = bimradar-' + sha);
 
-    // the poller runs straight from the repo checkout: restart it iff its
+    // the services run straight from the repo checkout: restart one iff its
     // content differs from what was running at the LAST deploy. (Comparing
     // before/after the pull misses pushes made from this box, where the file
     // is already new before the pull.)
-    const pollerHash = require('node:crypto').createHash('sha256')
-      .update(fs.readFileSync(path.join(REPO, 'tools/feed_poller.js'))).digest('hex');
-    const hashFile = path.join(BACKUPS, '.poller-sha256');
-    const lastHash = fs.existsSync(hashFile) ? fs.readFileSync(hashFile, 'utf8') : null;
-    if (lastHash && lastHash !== pollerHash) {
-      log('feed_poller.js changed since last deploy — restarting bimradar-feed');
-      execFileSync('sudo', ['-n', 'systemctl', 'restart', 'bimradar-feed']);
-    }
-    fs.writeFileSync(hashFile, pollerHash);
-    // same rule for the push service
     const pushHash = require('node:crypto').createHash('sha256')
       .update(fs.readFileSync(path.join(REPO, 'tools/push_server.js'))).digest('hex');
     const pushHashFile = path.join(BACKUPS, '.push-sha256');
@@ -93,7 +83,6 @@ async function main() {
       try { execFileSync('sudo', ['-n', 'systemctl', 'restart', 'bimradar-push']); } catch (e) { log('push restart failed: ' + e.message); }
     }
     fs.writeFileSync(pushHashFile, pushHash);
-    // …and for the TRIAS trial poller (the service exists only on boxes where it was set up)
     const triasHash = require('node:crypto').createHash('sha256')
       .update(fs.readFileSync(path.join(REPO, 'tools/trias_poller.js'))).digest('hex');
     const triasHashFile = path.join(BACKUPS, '.trias-sha256');
@@ -117,7 +106,7 @@ async function main() {
     log('deploy ' + sha + ' OK');
 
     // keep the newest 20 backups; only touch timestamp-sha dirs so other
-    // entries in BACKUPS (e.g. .poller-sha256) are never pruned
+    // entries in BACKUPS (e.g. .trias-sha256) are never pruned
     const old = fs.readdirSync(BACKUPS)
       .filter(d => /^\d{4}-\d{2}-\d{2}T[\d-]+Z-[0-9a-f]+$/.test(d))
       .sort().slice(0, -20);
