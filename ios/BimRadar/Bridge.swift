@@ -50,6 +50,8 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, CLLocationManager
             let look = ask["value"] as? String
             web?.window?.overrideUserInterfaceStyle = look == "dark" ? .dark : look == "light" ? .light : .unspecified
             reply(true, nil)
+        case "phoneLook":                          // the phone's own setting, also while the app has another look
+            reply(web?.window?.windowScene?.traitCollection.userInterfaceStyle == .dark ? "dark" : "light", nil)
         default:
             reply(nil, "not understood")
         }

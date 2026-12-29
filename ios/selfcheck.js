@@ -42,6 +42,12 @@ out.rings = await attempt(async () => {
   return await there() && !!await until(async () => !await there(), 12);
 });
 
+// the moon button pins a look; pressed again the app follows the phone again
+out.look = await attempt(async () => {
+  const root = document.documentElement, press = async () => { document.getElementById('fabtheme').click(); await sleep(1500); return root.dataset.theme || 'auto'; };
+  return [await native.phoneLook(), await press(), await native.phoneLook(), await press()].join();
+});
+
 out.language = [navigator.language, document.documentElement.lang];
 out.headerHidden = getComputedStyle(document.querySelector('header')).display === 'none';
 out.installOffer = !document.getElementById('instrow').hidden;
