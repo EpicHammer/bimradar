@@ -471,6 +471,7 @@
       background: var(--card); box-shadow: 0 3px 12px rgba(0,0,0,.16); }
     .linepill[hidden] { display: none; }   /* display:inline-flex would beat the UA's [hidden] rule */
     .linepill .ln { font-size: .95rem; line-height: 26px; min-width: 30px; text-align: center; padding: 0 .45rem; margin: 0; }
+    .linepill .t { padding: 0 .1rem 0 .25rem; color: var(--fg); font-size: .85rem; white-space: nowrap; }
     .linepill .x { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 8px;
       color: var(--muted); font-size: .8rem; transition: background .12s ease, color .12s ease; }
     .linepill:hover .x { background: color-mix(in srgb, var(--fg) 8%, transparent); color: var(--fg); }
@@ -882,6 +883,7 @@
       "Leaves at ":"Fährt um ",
       "Notifications are off for BimRadar. Turn them on in the iPhone settings.":"Mitteilungen sind für BimRadar aus. Du kannst sie in den iPhone-Einstellungen einschalten.",
       "Show all lines":"Alle Linien zeigen",
+      "not on the map right now":"gerade nicht auf der Karte",
       "Live feed hiccup (":"Live-Daten hängen (",
       "Loading departures…":"Lade Abfahrten…",
       "Locating…":"Orte…",
@@ -3422,6 +3424,7 @@
           const lm = landmarkHit(e.point);
           if (lm) { openLandmark(lm.L, lm.part, e.lngLat); return; }
           info.close(); clearRoute();
+          if (lineFocus) setLineFocus(null);
           closeCard('peek');
         });
         if (!document.hidden) {                 // a background tab starts on visibilitychange
@@ -4593,21 +4596,27 @@
     }
     // line view: one line's route + vehicles stay bright, everything else dims
     let lineFocus = null;
-    // The focused line is remembered across visits ("my Bim"), and a link
-    // ?line=5 opens with it. Its route is drawn once a vehicle of the line is
-    // known (at startup the feed hasn't answered yet): lineRouteTried says
-    // which line already had its one attempt.
+    // It ends with its pill, a tap on the free map or a restart: a line picked
+    // yesterday must not fade today's map. Only a link ?line=5 opens with one.
+    // Its route is drawn once a vehicle of the line is known (at startup the
+    // feed hasn't answered yet): lineRouteTried says which line already had
+    // its one attempt.
     let lineRouteTried = null;
     const normLine = s => { s = String(s == null ? '' : s).trim().toUpperCase(); return /^[0-9A-Z]{1,8}$/.test(s) ? s : null; };
-    function rememberLine() {
-      try { lineFocus ? localStorage.setItem('bm_line', lineFocus) : localStorage.removeItem('bm_line'); } catch (e) {}
-      if (lineFocus) return;
-      const qp = new URLSearchParams(location.search);       // cleared: a reload mustn't bring it back
+    // is one of its vehicles on the map? Without one nothing fades: the rest of
+    // the map would be ghosts around nothing
+    const lineOut = () => !!lineFocus && [...vehicles.values()].some(v => v.line === lineFocus);
+    function linePillText() {
+      const t = document.querySelector('#linepill .t');
+      if (t) t.textContent = i18(lineOut() ? 'Show all lines' : 'not on the map right now');
+    }
+    function forgetLineLink() {                              // cleared: a reload mustn't bring it back
+      const qp = new URLSearchParams(location.search);
       if (qp.has('line')) { qp.delete('line'); history.replaceState(null, '', location.pathname + (qp.toString() ? '?' + qp : '') + location.hash); }
     }
     function restoreLineFocus() {
-      let saved = null; try { saved = localStorage.getItem('bm_line'); } catch (e) {}
-      const line = normLine(new URLSearchParams(location.search).get('line')) || normLine(saved);
+      try { localStorage.removeItem('bm_line'); } catch (e) {}   // kept by versions before 30 Dec 2026
+      const line = normLine(new URLSearchParams(location.search).get('line'));
       if (line) setLineFocus(line);
     }
     function retryLineRoute() {
@@ -4618,14 +4627,15 @@
     async function setLineFocus(line, jid, kind) {
       if (lineFocus === line && !jid) line = null;
       lineFocus = line;
-      rememberLine();
+      if (!line) forgetLineLink();
       const pill = $('linepill');
       removeLine('linefocus');
       if (!line) { pill.hidden = true; updateOcclusion(); return; }
       const fv = [...vehicles.values()].find(x => x.line === line);
-      pill.innerHTML = '<span class="ln" style="background:' + vehColor(kind || (fv ? fv.kind : 'tram'), line) + '">' + esc(line) + '</span><span class="x" aria-hidden="true">\u2715</span>';
+      pill.innerHTML = '<span class="ln" style="background:' + vehColor(kind || (fv ? fv.kind : 'tram'), line) + '">' + esc(line) + '</span><span class="t"></span><span class="x" aria-hidden="true">\u2715</span>';
       pill.setAttribute('aria-label', i18('Line ') + line + ' · ' + i18('Show all lines'));
       pill.title = i18('Show all lines');
+      linePillText();
       pill.hidden = false;
       updateOcclusion();
       const v = [...vehicles.values()].find(x => x.line === line);
@@ -5167,6 +5177,8 @@
         return;
       }
       occT = nowT;
+      const fade = lineOut();
+      linePillText();
       const on = pitched && map.getPitch() > 5 && map.getZoom() >= 15;
       let cam = null, camAlt = 0;
       // this MapLibre build has no getFreeCameraOptions(); derive the camera
@@ -5225,7 +5237,7 @@
         }
         // NB: not el.style.opacity — MapLibre's Marker rewrites the root
         // element's opacity on every move, silently undoing it. Children are ours.
-        const o = occ ? 0.3 : (lineFocus && v.line !== lineFocus ? 0.18 : '');
+        const o = occ ? 0.3 : (fade && v.line !== lineFocus ? 0.18 : '');
         for (const ch of el.children) ch.style.opacity = o;
       }
     }
