@@ -70,7 +70,7 @@ ok(T.relSec2('235900', 60) === -120, 'relSec2 wraps midnight backward (a stop pa
 ok(T.relSec2('200000', 7 * 3600) === 13 * 3600, 'relSec2 keeps a departure 13 h ahead ahead');
 {
   // place suggestions: one row per place, the stop wins; same-name shops elsewhere stay
-  const S = box(script, ['kmFromGraz', 'metresBetween', 'sameName', 'mergeSugg'], 'const GRAZ = { lat: 47.0707, lng: 15.4395 }, SEARCH_RADIUS_KM = 40;');
+  const S = box(script, ['kmFromGraz', 'metresBetween', 'sameName', 'searchWords', 'mergeSugg'], 'const GRAZ = { lat: 47.0707, lng: 15.4395 }, SEARCH_RADIUS_KM = 40;');
   const st = { name: 'Graz Jakominiplatz', sub: '', isStop: true, lid: 'S', lat: 47.0665, lon: 15.4425 };
   const ad = { name: 'Jakominiplatz, 8010 Graz', sub: '', isStop: false, lid: 'A', lat: 47.0668, lon: 15.4430 };
   const sq = { name: 'Jakominiplatz', sub: 'Graz', isStop: false, lat: 47.0670, lon: 15.4433 };
@@ -84,6 +84,9 @@ ok(T.relSec2('200000', 7 * 3600) === 13 * 3600, 'relSec2 keeps a departure 13 h 
   ok(S.mergeSugg([addr], [shop], 'Herrengasse 3')[0] === undefined || S.mergeSugg([addr], [shop], 'Herrengasse 3')[0].name === addr.name,
     'suggestions: with a house number typed, the address leads the shops at it');
   ok(S.mergeSugg([addr], [shop], 'Herrengasse')[0].name === 'Schullin', 'suggestions: without a number, distance decides as before');
+  const lkh = [['Graz Versorgungszentrum/LKH', 47.08122, 15.46316, false], ['Graz LKH Med Uni/Klinikum Nord', 47.08206, 15.46906, true]]
+    .map(([name, lat, lon, tram]) => ({ name, lat, lon, tram, sub: '', isStop: true, lid: name }));
+  ok(S.mergeSugg(lkh, [], 'LKH')[0].tram && S.mergeSugg(lkh, [], 'versorgung').length === 2, 'suggestions: "LKH" leads with the tram stop at the gate, not a campus bus stop nearer to town');
 }
 
 // ---- 2. the timetable motion model ----
@@ -425,10 +428,10 @@ async function pushTests() {
       'const window = { innerWidth: 400, innerHeight: 800 }, i18 = s => s, shortStop = s => s, stopSugg = () => {}, dismissKeyboard = () => {}, meSetFollow = () => {}, info = { close() {} }, closePane = () => {}, togglePanel = () => {}, pinSvg = w => w, updateClearBtn = () => {}, isMobile = () => true, opened = [], openStopData = o => opened.push(o.name);\n' +
       'let sheet = "full", ctr = { lat: 47.07, lng: 15.44 }, near = [{ type: "S", name: "Jakominiplatz" }], slow = false; const setSheet = s => { sheet = s; };\n' +
       // (a stand-in for the map: one pixel is 0.0001 degrees, the window 400 x 800)
-      'const map = { getContainer: () => ({ clientWidth: 400, clientHeight: 800 }), unproject: ([x, y]) => ({ lng: ctr.lng + (x - 200) / 1e4, lat: ctr.lat - (y - 400) / 1e4 }), stop() {}, easeTo: o => { ctr = { lng: o.center[0] - o.offset[0] / 1e4, lat: o.center[1] + o.offset[1] / 1e4 }; pickLook(); } };\n' +
-      'const stopsNear = () => slow ? new Promise(() => {}) : Promise.resolve(near), dropPin = (w, pos, name) => { pins[w] = { name, getPosition: () => pos, setMap(m) { this.on = !!m; }, on: true }; };\n' +
+      'const map = { getContainer: () => ({ clientWidth: 400, clientHeight: 800 }), unproject: ([x, y]) => ({ lng: ctr.lng + (x - 200) / 1e4, lat: ctr.lat - (y - 400) / 1e4 }), stop() {}, getPitch: () => 0, getZoom: () => 14, getMinZoom: () => 10, setMinZoom() {}, isEasing: () => false, easeTo: o => { ctr = { lng: o.center[0] - o.offset[0] / 1e4, lat: o.center[1] + o.offset[1] / 1e4 }; pickLook(); } };\n' +
+      'const innerWidth = 400, innerHeight = 800, sheetState = () => sheet; let aim = 0; $("themebtn").getBoundingClientRect = () => ({ bottom: 56 }); const stopsNear = () => slow ? new Promise(() => {}) : Promise.resolve(near), dropPin = (w, pos, name) => { pins[w] = { name, getPosition: () => pos, setMap(m) { this.on = !!m; }, on: true }; };\n' +
       ['AREA', 'inArea'].map(n => lift(script, n)).join('\n') + '\nlet picking = null, pickAt = null;\n' +
-      ['setPlace', 'pickSpot', 'pickOffset', 'placePin', 'glideToPin', 'placeName', 'pickLook', 'startPick', 'endPick', 'usePicked', 'openStop'].map(n => lift(script, n)).join('\n') +
+      ['zoomToFit', 'cameraInto', 'freeMap', 'showWhole', 'showEnds', 'setPlace', 'pickSpot', 'pickOffset', 'placePin', 'glideToPin', 'placeName', 'pickLook', 'startPick', 'endPick', 'usePicked', 'openStop'].map(n => lift(script, n)).join('\n') +
       '\nthis.P = { $, trip, pins, body, opened, startPick, endPick, usePicked, openStop, glideToPin, go: (lat, lng) => { ctr = { lat, lng }; pickLook(); }, at: () => pickAt, mode: () => picking, ctr: () => ctr, sheet: () => sheet, slow: v => { slow = v; } };', x);
     const { P } = x, tick = () => new Promise(r => setTimeout(r, 5)), stop = { __lid: 'A=1@L=9', __name: 'Hauptplatz', getPosition: () => ({ lat: 47.0707, lng: 15.4382 }) };
     later.push((async () => {
@@ -443,7 +446,7 @@ async function pushTests() {
       ok(!P.mode() && !P.trip.from && !P.pins.from && P.$('from').value === '' && P.sheet() === 'full' && !P.body.size && P.$('pickbar').hidden, 'pick: Cancel leaves the field as it was and brings the form back');
       P.startPick('from'); await P.usePicked();
       ok(P.trip.from.name === 'Near Jakominiplatz' && P.trip.from.crd.x === 15450000 && P.$('from').value === 'Near Jakominiplatz' && P.pins.from.on && P.sheet() === 'full', 'pick: the button takes the place under the pin');
-      ok(Math.abs(P.ctr().lat - 47.08 - (166 - 400) / 1e4) < 1e-9, 'pick: the new pin stays in sight above the form');
+      { const y = 400 - (47.08 - P.ctr().lat) * 1e4; ok(y > 86 && y < 300, 'pick: the new pin stays in sight above the form'); }
       const was = P.pins.from; P.startPick('from');
       ok(!was.on, 'pick: choosing again, the old pin is out of the way'); P.endPick(true); ok(was.on && P.trip.from.name === 'Near Jakominiplatz', 'pick: and Cancel brings it back');
       P.startPick('to'); P.trip.finalWalk = {}; P.openStop(stop);
@@ -505,6 +508,21 @@ async function pushTests() {
   ok((body.match(/class="de"/g) || []).length === (body.match(/class="en"/g) || []).length && !/verbund ?linie|busbahnbim/i.test(page), 'app page: every text in both languages, no name of the transport association');
   ok(/href="\.\/app\/"/.test(html), 'app page: the settings lead to it');
   // the map ends where the data does
+  {
+    // a route has to end up in the free strip of the map, not behind the panel
+    const C = box(script, ['zoomToFit', 'cameraInto']), H = 874, r = { minLat: 47.0665, maxLat: 47.0835, minLon: 15.4165, maxLon: 15.4635 };
+    const strip = { l: 30, r: 372, t: 56, b: 178 }, rad = Math.PI / 180, kx = Math.cos(47.075 * rad);
+    // where a tilted map draws a point: `dn` / `de` map pixels north / east of its centre
+    const draw = (dn, de, p) => { const D = 1.5 * H, k = D / (D + dn * Math.sin(p)); return { x: 201 + de * k, y: H / 2 - dn * Math.cos(p) * k }; };
+    for (const pitch of [0, 45]) {
+      const cam = C.cameraInto(r, strip, H, pitch), p = pitch * rad, px = 512 * 2 ** cam.zoom / 360;
+      let mid = -600; while (draw(mid, 0, p).y > cam.y) mid += 0.25;            // ground distance of the wanted spot
+      const h = (r.maxLat - r.minLat) / kx * px / 2, w = (r.maxLon - r.minLon) * px / 2;
+      const c = [[h, -w], [h, w], [-h, -w], [-h, w]].map(([n, e]) => draw(mid + n, e, p));
+      ok(c.every(q => q.x > strip.l - 1 && q.x < strip.r + 1 && q.y > strip.t - 1 && q.y < strip.b + 1) &&
+        Math.max(...c.map(q => q.x)) - Math.min(...c.map(q => q.x)) > 200, 'trip map: the whole route lies in the free strip (tilt ' + pitch + ')');
+    }
+  }
   const Z = box(script, ['AREA', 'ZOOM_OUT', 'inArea', 'zoomToFit']), served = box(fs.readFileSync(path.join(root, 'tools/trias_poller.js'), 'utf8').replace(/\r\n/g, '\n'), ['RECT']).RECT;
   const seen = (z, px) => px * 360 / 512 / 2 ** z;                  // degrees of longitude across px pixels
   ok([[375, 812], [812, 375], [1920, 1000], [768, 1024]].every(([w, h]) => { const z = Z.zoomToFit(Z.ZOOM_OUT, w, h);
