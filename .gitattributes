@@ -4,3 +4,4 @@
 ios/** text=auto eol=lf
 *.png binary
 android/** text=auto eol=lf
+*.pdf binary

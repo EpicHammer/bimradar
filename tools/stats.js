@@ -2,8 +2,8 @@
 /* BimRadar visitor statistics from the nginx access log: no cookies, no
 tracking code in the app, only totals are kept.
 
-Every open app fetches /api/vehicles.json every 7 s while visible (bots and
-scanners don't), so per day:
+Every open app fetches /api/trias.json every 7 s while visible (bots and
+scanners don't; before December 2026 it was vehicles.json), so per day:
   devices   distinct devices that had the app open (hash of IP + browser,
             needs real client IPs: nginx real_ip behind Cloudflare)
   opens     page loads of the app (index.html), bots excluded
@@ -58,7 +58,7 @@ function count(lines) {
     d.first = Math.min(d.first, t); d.last = Math.max(d.last, t);
     const p = url.split('?')[0];
     if ((p === '/' || p === '/index.html') && status === '200' && !/deploycheck/.test(url)) d.opens++;
-    if (p === '/api/vehicles.json' && (status === '200' || status === '304')) {
+    if ((p === '/api/trias.json' || p === '/api/vehicles.json') && (status === '200' || status === '304')) {
       d.polls++;
       d.devices.add(crypto.createHash('sha256').update(day + '|' + ip + '|' + ua).digest('base64').slice(0, 16));
       const min = Math.floor(t / 60000);

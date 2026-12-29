@@ -14,7 +14,7 @@ jobs:
         run: |
           set -e
           curl -fsS -m 20 -o /dev/null https://bimradar.at/
-          curl -fsS -m 20 https://bimradar.at/api/vehicles.json -o feed.json
+          curl -fsS -m 20 https://bimradar.at/api/trias.json -o feed.json
           node -e '
             const d = require("./feed.json");
             const age = Math.round((Date.now() - d.t) / 1000);

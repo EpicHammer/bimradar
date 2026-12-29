@@ -55,7 +55,7 @@ for (const [label, code] of [['index.html inline script', script], ['sw.js', fs.
   ok(normLine('') === null && normLine(null) === null && normLine('5<img>') === null && normLine('123456789') === null, 'normLine: junk is refused');
 }
 
-// ---- 1. HAFAS time helpers ----
+// ---- 1. time helpers ----
 const T = box(script, ['hafasTime', 'hafasMins', 'delayOf', 'hafasSec', 'relSec2']);
 ok(T.hafasTime('153000') === '15:30', 'hafasTime HHMMSS');
 ok(T.hafasTime('01003000') === '00:30', 'hafasTime ddHHMMSS');
@@ -162,73 +162,51 @@ ok(P.pathBetween([47.07, 15.449], [47.07, 15.431], line).length === 0, 'pathBetw
   }
 }
 
-// ---- 7. departure reminders: check() against a stubbed disk, HAFAS and push service ----
+// ---- 7. departure reminders: check() against a stubbed poller and push service ----
 async function pushTests() {
   const src = fs.readFileSync(path.join(root, 'tools/push_server.js'), 'utf8').replace(/\r\n/g, '\n');
   const ctx = vm.createContext({ Math, Date, String, Number, JSON, console });
   vm.runInContext(
-    'let watches = [], __now = 0, __files = {}, __hafas = null, __calls = [], __pushes = [], __newres = null, __asks = [];\n' +
-    'const viennaSecNow = () => __now, API_DIR = "/api", MSG_DIR = "/api/pushmsg", epHash = s => s, log = () => {}, save = () => {};\n' +
+    'let watches = [], __now = 0, __pushes = [], __newres = null, __asks = [];\n' +
+    'const viennaSecNow = () => __now, MSG_DIR = "/api/pushmsg", epHash = s => s, log = () => {}, save = () => {};\n' +
     'const path = { join: (...a) => a.join("/") };\n' +
-    'const fs = { readFileSync: f => { if (!(f in __files)) throw new Error("ENOENT " + f); return __files[f]; }, writeFileSync: () => {} };\n' +
-    'const gate = async (meth, req) => { __calls.push(req); return __hafas(req); };\n' +
+    'const fs = { writeFileSync: () => {} };\n' +
     'const sendPush = async ep => { __pushes.push(ep); return 201; };\n' +
     'const newBoard = async (ref, when) => { __asks.push(ref + "@" + when); return __newres(); };\n' +
-    ['secsUntil', 'hhmm', 'board', 'isNew', 'refOf', 'settle', 'nextLook', 'check'].map(n => lift(src, n)).join('\n') +
-    '\nthis.run = async (w, files, hafas, now, newres) => { watches = w; __files = files; __hafas = hafas; __now = now; __calls = []; __pushes = []; __newres = newres; __asks = [];' +
-    ' await check(); return { left: watches.length, calls: __calls, pushes: __pushes, asks: __asks }; };' +
+    ['secsUntil', 'hhmm', 'refOf', 'settle', 'nextLook', 'check'].map(n => lift(src, n)).join('\n') +
+    '\nthis.run = async (w, now, newres) => { watches = w; __now = now; __pushes = []; __newres = newres; __asks = [];' +
+    ' await check(); return { left: watches.length, pushes: __pushes, asks: __asks }; };' +
     '\nthis.refOf = refOf; this.nextLook = nextLook;', ctx);
   const H = 12 * 3600, now = Date.now();
   const dep = (jid, t) => ({ jid, stbStop: { dTimeS: t } });
   const watch = (lid, jid, lead, ageS) => ({ sub: { endpoint: 'https://fcm.googleapis.com/fcm/send/x' },
     lid, jid, line: '4', dir: '', stop: 'Graz Jakominiplatz', lead, lang: 'en', at: now - ageS * 1000 });
-  const hub = 'A=1@O=Graz Jakominiplatz@L=460304700@';
-  // the poller caches only the next 12 departures: at a hub that is ~5 minutes
-  const cached = { '/api/board/460304700.json': JSON.stringify({ t: now,
-    res: { jnyL: Array.from({ length: 12 }, (_, k) => dep('near' + k, '1205' + String(k).padStart(2, '0'))) } }) };
-  const full = () => ({ jnyL: [dep('near0', '120500'), dep('far', '121200')] });
-
-  let r = await ctx.run([watch('A=1@L=999999999@', 'x', 3, 7 * 3600)], {}, () => { throw new Error('HAFAS LOCATION'); }, H);
-  ok(r.left === 0, 'push: a 7 h old watch expires even when its board cannot be fetched');
-  r = await ctx.run([watch(hub, 'far', 13, 60)], cached, full, H);
-  ok(r.pushes.length === 1 && r.calls.length === 1 && r.calls[0].maxJny === 40,
-    'push: a journey beyond the cached board is looked up on the full HAFAS board');
-  r = await ctx.run([watch(hub, 'near3', 13, 60)], cached, full, H);
-  ok(r.pushes.length === 1 && r.calls.length === 0, 'push: a journey on the fresh cached board does not hit HAFAS');
-  r = await ctx.run([watch('A=1@L=999999999@', 'x', 3, 60)], {}, () => { throw new Error('HAFAS LOCATION'); }, H);
-  ok(r.left === 0, 'push: a stop HAFAS does not know is dropped at once');
-  r = await ctx.run([watch(hub, 'x', 3, 60)], {}, () => { throw new Error('fetch failed'); }, H);
-  ok(r.left === 1, 'push: a network error keeps the watch');
-
-  // watches set while the app runs on the new source: asked of the trial poller, each when its turn comes
   const neu = (lead) => ({ ...watch('A=1@O=Graz Jakominiplatz@X=1@Y=2@U=81@L=460304700@i=A×at:46:3047@', 'trias|stv-4-1-2026-12-09', lead, 60), ref: 'at:46:3047', when: 1796801400000 });
   const nb = t => () => ({ jnyL: [dep('trias|other', '120100'), { jid: 'trias|stv-4-1-2026-12-09', stbStop: { dTimeS: '115900', dTimeR: t } }] });
-  const noHafas = () => { throw new Error('HAFAS must not be asked'); };
-  let w = neu(3);
-  r = await ctx.run([w], cached, noHafas, H, nb('120200'));
-  ok(r.pushes.length === 1 && r.left === 0 && r.calls.length === 0 && r.asks.join() === 'at:46:3047@1796801400000',
-    'push: a watch from the new source rings by the live time, asked of the trial poller and not of HAFAS');
+  let w = neu(3), r = await ctx.run([w], H, nb('120200'));
+  ok(r.pushes.length === 1 && r.left === 0 && r.asks.join() === 'at:46:3047@1796801400000',
+    'push: a watch rings by the live time, asked of the poller');
   w = neu(3);
-  r = await ctx.run([w], {}, noHafas, H, nb('121000'));
+  r = await ctx.run([w], H, nb('121000'));
   const wait = w.next - Date.now();
   ok(r.pushes.length === 0 && r.left === 1 && wait > 200000 && wait <= 210000, 'push: ten minutes ahead with three to ring before: looked at again in half the time left');
-  r = await ctx.run([w], {}, noHafas, H, nb('120200'));
+  r = await ctx.run([w], H, nb('120200'));
   ok(r.asks.length === 0 && r.pushes.length === 0 && r.left === 1, 'push: …and not before');
   w.next = 0;
-  r = await ctx.run([w], {}, noHafas, H, nb('120200'));
+  r = await ctx.run([w], H, nb('120200'));
   ok(r.pushes.length === 1 && r.left === 0, 'push: …then it rings');
   w = neu(3);
-  for (let k = 0; k < 2; k++) { r = await ctx.run([w], {}, noHafas, H, () => ({ jnyL: [dep('trias|other', '120100')] })); w.next = 0; }
+  for (let k = 0; k < 2; k++) { r = await ctx.run([w], H, () => ({ jnyL: [dep('trias|other', '120100')] })); w.next = 0; }
   const kept = r.left;
-  r = await ctx.run([w], {}, noHafas, H, () => ({ jnyL: [] }));
+  r = await ctx.run([w], H, () => ({ jnyL: [] }));
   ok(kept === 1 && r.left === 0 && r.pushes.length === 0, 'push: a run that is not among the departures three times over is given up');
   w = neu(3);
-  r = await ctx.run([w], {}, noHafas, H, () => { throw new Error('poller 503'); });
+  r = await ctx.run([w], H, () => { throw new Error('poller 503'); });
   ok(r.left === 1 && w.next - Date.now() > 25000 && w.next - Date.now() <= 30000 && !w.miss, 'push: the poller busy or away keeps the watch and asks again soon');
-  r = await ctx.run([{ ...neu(3), at: now - 7 * 3600e3 }], {}, noHafas, H, () => { throw new Error('must not be asked'); });
-  ok(r.left === 0 && r.asks.length === 0, 'push: a 7 h old watch from the new source expires unasked');
+  r = await ctx.run([{ ...neu(3), at: now - 7 * 3600e3 }], H, () => { throw new Error('must not be asked'); });
+  ok(r.left === 0 && r.asks.length === 0, 'push: a 7 h old watch expires unasked');
   ok(ctx.refOf('A=1@O=Graz Jakominiplatz@X=1@Y=2@U=81@L=460304718@i=A×at:46:3047:0:18@') === 'at:46:3047' && ctx.refOf('A=1@O=x@L=460304000@') === 'at:46:3040' &&
-    ctx.refOf('A=2@O=Herrengasse 1@X=1@Y=2@') === null, 'push: the stop id of the new source is read from the app\'s stop id');
+    ctx.refOf('A=2@O=Herrengasse 1@X=1@Y=2@') === null, 'push: the source\'s stop id is read from the app\'s stop id');
   ok(ctx.nextLook(0, 5) === 30000 && ctx.nextLook(0, 600) === 300000 && ctx.nextLook(0, 5 * 3600) === 20 * 60000, 'push: never sooner than half a minute, never later than twenty');
   const P2 = box(fs.readFileSync(path.join(root, 'tools/trias_poller.js'), 'utf8').replace(/\r\n/g, '\n'), ['watchAsk']);
   const a = P2.watchAsk('/watch/at:46:3047.json?t=1796801435000', 1796801000000);
@@ -237,54 +215,39 @@ async function pushTests() {
     P2.watchAsk('/api/dep/at:46:3047.json?t=1796801435000', 1796801000000) === null, 'push: the poller answers only a stop id and a time near now, on its own path');
 }
 
-// ---- 8. vehicle feed: redraw from held reports, proxy + HAFAS merge ----
+// ---- 8. vehicle feed: redraw from the held file ----
 {
   const ctx = vm.createContext({ Math, Date, String, Number, JSON, console, Set, Map });
   vm.runInContext(
-    'let __view = null, __drawn = [], followJid = null, feedSrc = "hafas";\n' +
-    'const feed = { proxy: null, outer: null }, vehicles = new Map();\n' +
+    'let __view = null, __drawn = [], feed = null; const vehicles = new Map();\n' +
     'const map = { getBounds: () => __view && { getSouthWest: () => ({ lng: __view[0], lat: __view[1] }), getNorthEast: () => ({ lng: __view[2], lat: __view[3] }) } };\n' +
     'const ingest = parts => { __drawn = parts; }, retryLineRoute = () => {};\n' +
-    ['PROXY_RECT', 'PROXY_MAX_AGE', 'VIEW_PAD', 'proxyHolds', 'inProxyRect', 'freshFeed', 'feedCovers', 'showFeed'].map(n => lift(script, n)).join('\n') +
-    '\nthis.run = (view, proxy, outer) => { __view = view; feed.proxy = proxy; feed.outer = outer; __drawn = null; showFeed();' +
-    ' return { covers: feedCovers(), parts: __drawn && __drawn.map(p => ({ stamp: p.stamp, jids: p.res.jnyL.map(j => j.jid) })) }; };' +
-    '\nthis.drawAt = (jid, lng, lat) => vehicles.set(jid, { marker: { getPosition: () => ({ lng, lat }) } });' +
-    '\nthis.src = s => { feedSrc = s; vehicles.clear(); };', ctx);
+    ['FEED_URL', 'VIEW_PAD', 'freshFeed', 'showFeed'].map(n => lift(script, n)).join('\n') +
+    '\nthis.run = (view, held) => { __view = view; feed = held; __drawn = null; showFeed();' +
+    ' return __drawn && __drawn.map(p => ({ stamp: p.stamp, jids: p.res.jnyL.map(j => j.jid) })); };' +
+    '\nthis.drawAt = (jid, lng, lat) => vehicles.set(jid, { marker: { getPosition: () => ({ lng, lat }) } });', ctx);
   const j = (jid, lng, lat) => ({ jid, pos: { x: Math.round(lng * 1e6), y: Math.round(lat * 1e6) } });
   const now = Date.now();
-  const proxy = { t: now, stamp: 'p1', res: { common: {}, jnyL: [j('hbf', 15.41, 47.07), j('puntigam', 15.43, 47.01)] } };
-  const outer = { t: now, stamp: 'h1', res: { common: {}, jnyL: [j('hbf', 15.41, 47.07), j('gleisdorf', 15.71, 47.10), j('wien', 16.37, 48.21)] } };
+  const held = { t: now, stamp: 't1', res: { common: {}, jnyL: [j('hbf', 15.41, 47.07), j('puntigam', 15.43, 47.01)] } };
   const city = [15.40, 47.05, 15.46, 47.09], styria = [14.4, 46.7, 16.5, 47.8];
 
-  let r = ctx.run(city, proxy, null);
-  ok(r.covers && r.parts.length === 1 && r.parts[0].jids.join() === 'hbf', 'feed: a Graz view is drawn from the held proxy file alone');
-  r = ctx.run(styria, proxy, outer);
-  ok(!r.covers, 'feed: a view past Graz needs HAFAS');
-  ok(r.parts[0].jids.join() === 'hbf,puntigam' && r.parts[1].jids.join() === 'gleisdorf',
-    'feed: past Graz, Graz vehicles come from the proxy and HAFAS adds only those outside it');
-  r = ctx.run(styria, null, outer);
-  ok(r.parts.length === 1 && r.parts[0].jids.join() === 'hbf,gleisdorf', 'feed: with the poller down HAFAS answers for all of the view');
-  r = ctx.run(city, { ...proxy, t: now - 60000 }, null);
-  ok(!r.covers && r.parts === null, 'feed: a stale proxy file is neither drawn nor trusted to cover the view');
-  // a timetable-only bus drawn in view while HAFAS places it 2 km away: zooming in on it must not drop it
+  let r = ctx.run(city, held);
+  ok(r.length === 1 && r[0].stamp === 't1' && r[0].jids.join() === 'hbf', 'feed: only the vehicles in view are drawn from the held file');
+  ok(ctx.run(styria, held)[0].jids.join() === 'hbf,puntigam', 'feed: a wide view shows everything the file has');
+  ok(ctx.run(city, { ...held, t: now - 60000 }) === null && ctx.run(city, null) === null, 'feed: a stale file is not drawn');
+  // a timetable-only bus drawn in view while its report is 2 km away: zooming in on it must not drop it
   ctx.drawAt('puntigam', 15.43, 47.07);
-  r = ctx.run(city, proxy, null);
-  ok(r.parts[0].jids.join() === 'hbf,puntigam', 'feed: a vehicle drawn in view stays, even if its report is outside');
-  // the test switch: only what the chosen source said is drawn, and nothing from HAFAS is mixed in
-  ctx.src('trias');
-  const test = { t: now, stamp: 't1', src: 'trias', res: { common: {}, jnyL: [j('trias|a', 15.41, 47.07)] } };
-  r = ctx.run(city, proxy, null);
-  ok(!r.covers && r.parts === null, 'test switch: a report held from the current source is not drawn once the switch is on');
-  r = ctx.run(styria, test, outer);
-  ok(r.parts.length === 1 && r.parts[0].stamp === 't1' && r.parts[0].jids.join() === 'trias|a', 'test switch: past Graz nothing is added from HAFAS');
-  ctx.src('hafas');
-  r = ctx.run(city, test, null);
-  ok(!r.covers && r.parts === null, 'test switch: …and switched off again, the test source\'s report is dropped');
-  // the vehicle card: the test source's stop list has timetable times, the feed's live times are filled in
+  ok(ctx.run(city, held)[0].jids.join() === 'hbf,puntigam', 'feed: a vehicle drawn in view stays, even if its report is outside');
+  // one source: nothing of the old one is left in the app or in the scripts behind it
+  const old = /verbundlinie\.at|hafasRect|feedSrc|vehicles\.json|searchHafas/;
+  ok(!old.test(html) && ['push_server', 'trias_poller'].every(n => !old.test(fs.readFileSync(path.join(root, 'tools/' + n + '.js'), 'utf8'))) &&
+    /api\/trias\.json/.test(fs.readFileSync(path.join(root, '.github/workflows/uptime.yml'), 'utf8')) && /p === '\/api\/trias\.json'/.test(fs.readFileSync(path.join(root, 'tools/stats.js'), 'utf8')),
+    'source: app, reminders, outage alarm and visitor count all use the one file');
+  // the vehicle card: the stop list has timetable times, the feed's live times are filled in
   const F = box(script, ['fillLive']);
   const det = F.fillLive({ journey: { stopL: [{ aTimeS: '120000' }, { aTimeS: '120200' }, { aTimeS: '120400' }, { aTimeS: '120600' }] } }, [1, '120230', null, '120710', '120900']);
   ok(det.journey.stopL.map(s => s.aTimeR || '-').join() === '-,120230,-,120710' && F.fillLive({ journey: { stopL: [{}] } }, null).journey.stopL.length === 1,
-    'test switch: live times go to the stops they belong to; none known leaves the timetable');
+    'card: live times go to the stops they belong to; none known leaves the timetable');
   ok(det.journey.stopL.map(s => s.past ? 1 : 0).join('') === '1000' && /stops\.filter\(st => !st\.past\)/.test(lift(script, 'drawRoute')),
     'card: stops behind a vehicle that is ahead of its timetable are not listed as coming');
 }
@@ -325,10 +288,10 @@ async function pushTests() {
     'const document = { body: { classList: { add: c => cls.add(c), remove: c => cls.delete(c), contains: c => cls.has(c) } },\n' +
     '  activeElement: null, getElementById: () => ({ replaceChildren() {} }), contains: () => false, querySelector: () => ({}) };\n' +
     'const MOBILE_MQ = { matches: true }, info = { close() {} }, map = null, REDUCED = true, window = { innerHeight: 800 };\n' +
-    'const $ = () => ({ focus() {}, setAttribute() {} }), clearRoute = () => {}, endPick = () => {}, dismissKeyboard = () => {}, sheetState = () => state, setSheet = s => { state = s; };\n' +
+    'const els = {}, $ = id => els[id] || (els[id] = { focus() {}, setAttribute() {} }), clearRoute = () => {}, endPick = () => {}, dismissKeyboard = () => {}, sheetState = () => state, setSheet = s => { state = s; };\n' +
     'let cardReturnFocus = null, cardPrevSheet = null;\n' +
-    'let aim = 0;\n' + ['presentCard', 'closeCard', 'cardSheetAfter', 'openSettings', 'closeSettings'].map(n => lift(script, n)).join('\n') +
-    '\nthis.__x = { presentCard, closeCard, openSettings, closeSettings, state: () => state, set: s => { state = s; }, card: () => cls.has("card-mode"), sett: () => cls.has("set-mode"), MOBILE_MQ };', ctx);
+    'let aim = 0;\n' + ['presentCard', 'closeCard', 'cardSheetAfter', 'openPane', 'closePane'].map(n => lift(script, n)).join('\n') + '\n' + lift(script, 'PANES') +
+    '\nthis.__x = { presentCard, closeCard, openPane, closePane, state: () => state, set: s => { state = s; }, card: () => cls.has("card-mode"), sett: () => cls.has("set-mode"), hidden: id => $(id).hidden, MOBILE_MQ };', ctx);
   const c = ctx.__x;
   c.presentCard({}, null);
   ok(c.state() === 'half' && c.card(), 'card: opens in the half sheet');
@@ -343,11 +306,15 @@ async function pushTests() {
   c.set('peek'); c.closeCard();
   ok(c.state() === 'peek', 'card: closing with no card open changes nothing');
   // the settings take over the sheet the same way, and the two never show together
-  c.set('full'); c.openSettings();
+  c.set('full'); c.openPane('setpane');
   ok(c.sett() && !c.card() && c.state() === 'full', 'settings: open in the full sheet');
+  c.openPane('legalpane');
+  ok(c.sett() && c.hidden('setpane') && !c.hidden('legalpane'), 'legal notice: a view of its own, without the settings');
+  c.openPane('setpane');
+  ok(!c.hidden('setpane') && c.hidden('legalpane'), 'settings: a view of their own, without the legal notice');
   c.presentCard({}, null);
   ok(c.card() && !c.sett(), 'settings: a tapped vehicle replaces them with its card');
-  c.closeCard(); c.openSettings(); c.closeSettings();
+  c.closeCard(); c.openPane('setpane'); c.closePane();
   ok(!c.sett() && !c.card() && c.state() === 'full', 'settings: "Back" returns to the form');
 }
 
@@ -366,8 +333,8 @@ async function pushTests() {
     'const $ = () => ({ focus() {}, setAttribute() {} }), clearRoute = () => {}, endPick = () => {}, dismissKeyboard = () => {};\n' +
     'const isMobile = () => true, updatePeek = () => {}, refreshNearby = () => {};\n' +
     'let cardReturnFocus = null, cardPrevSheet = null;\n' +
-    'let aim = 0;\n' + ['presentCard', 'closeCard', 'cardSheetAfter', 'setSheet', 'sheetState', 'openSettings', 'closeSettings'].map(n => lift(script, n)).join('\n') +
-    '\nthis.__x = { presentCard, setSheet, sheetState, openSettings, card: () => cls.has("card-mode"), sett: () => cls.has("set-mode") };', ctx);
+    'let aim = 0;\n' + ['presentCard', 'closeCard', 'cardSheetAfter', 'setSheet', 'sheetState', 'openPane', 'closePane'].map(n => lift(script, n)).join('\n') + '\n' + lift(script, 'PANES') +
+    '\nthis.__x = { presentCard, setSheet, sheetState, openPane, card: () => cls.has("card-mode"), sett: () => cls.has("set-mode") };', ctx);
   const c = ctx.__x;
   c.setSheet('peek'); c.presentCard({}, null);
   ok(c.sheetState() === 'half' && c.card(), 'sheet: a card opens in the half sheet');
@@ -381,7 +348,7 @@ async function pushTests() {
   ok(c.sheetState() === 'full' && !c.card(), 'sheet: the stub then opens the trip form, not the card');
   c.presentCard({}, null); c.setSheet('peek'); c.setSheet('full');
   ok(c.sheetState() === 'full' && !c.card(), 'sheet: also for a card opened from the open sheet');
-  c.openSettings(); c.setSheet('peek'); c.setSheet('full');
+  c.openPane('setpane'); c.setSheet('peek'); c.setSheet('full');
   ok(c.sheetState() === 'full' && !c.sett(), 'sheet: settings put away to the stub are closed too');
 }
 
@@ -397,21 +364,7 @@ async function pushTests() {
   ok(sh(600, 100, 300, 900).y === 88, 'popup: taller than the window keeps its title in view');
 }
 {
-  // search: district names and house numbers are asked again as "Graz ...",
-  // and only real city hits come back from that fuzzy answer
-  const S = box(script, ['GRAZ', 'CITY_KM', 'kmFromGraz', 'searchWords', 'wantsCityRetry', 'cityHits', 'sameName']);
-  const hit = (name, km, isStop) => ({ name, isStop: !!isStop, lat: 47.0707 + km / 111.32, lon: 15.4395 });
-  const names = l => l.map(x => x.name).join('|');
-  ok(S.wantsCityRetry('St. Peter', [hit('ST.PETER IM SULMTAL', 38, 1), hit('St. Peter in der Au', 124, 1)]), 'search: nothing in the city, ask again as "Graz ..."');
-  ok(!S.wantsCityRetry('Andritz', [hit('Graz Andritz', 4, 1), hit('Graz Maut Andritz', 3, 1), hit('Graz Oberandritz', 5, 1)]), 'search: enough in the city, no second request');
-  ok(!S.wantsCityRetry('Graz St. Peter', []) && !S.wantsCityRetry('St', []), 'search: no retry for "Graz ..." itself or two letters');
-  ok(names(S.cityHits('St. Peter', [hit('Graz St.Peter Friedhof', 2, 1), hit('Graz Schulzentrum St.Peter', 2, 1),
-    hit('Kirche St. Peter, Graz (Sehenswürdigkeit)', 3), hit('St.Peter im Sulmtal Bahnhof', 37, 1)])) ===
-    'Graz St.Peter Friedhof|Graz Schulzentrum St.Peter|Kirche St. Peter, Graz (Sehenswürdigkeit)', 'search: "St. Peter" finds the Graz stops, not the Sulmtal');
-  ok(names(S.cityHits('Sankt Pet', [hit('Graz St.Peter', 3, 1), hit('Sankt Peter Hauptstraße, 8042 Graz', 3)])) === 'Graz St.Peter', 'search: a stop may complete the last word, an address may not');
-  ok(names(S.cityHits('Herrengasse 3', [hit('Herrengasse 3, 8010 Graz', 0), hit('Herrengasse 30, 8010 Graz', 0), hit('Herrengasse 3, 1010 Wien', 144)])) ===
-    'Herrengasse 3, 8010 Graz', 'search: a house number matches whole, and only in Graz');
-  ok(names(S.cityHits('Weiz', [hit('Graz Griesplatz/Zweiglgasse/tim', 1, 1), hit('Graz Weinzödlbrücke', 5, 1)])) === '', 'search: fuzzy "Graz Weiz" answers are dropped');
+  const S = box(script, ['sameName']);
   ok(S.sameName('Zentralfriedhof, Graz (Friedhof)') === S.sameName('Graz Zentralfriedhof') &&
     S.sameName('Jakominiplatz, 8010 Graz') === 'jakominiplatz', 'search: POI and stop of one name count as one place');
 }
@@ -430,7 +383,7 @@ async function pushTests() {
     'labels (en): suggestion kinds are words, never raw OSM values');
   L.lang('de');
   ok(L.kindLabel('tram', 'Straßenbahn') === 'Straßenbahn' && L.kindLabel('night', 'Nachtbus') === 'Nachtbus' && L.kindLabel('bus', '') === 'Stadtbus',
-    'labels (de): HAFAS wording, or the German fallback');
+    'labels (de): the source\'s wording, or the German fallback');
   ok(L.delayText(1) === 'pünktlich' && L.poiKind('amenity', 'doctors') === 'Arzt' && L.poiKind('shop', 'gift') === 'Geschäft' && L.poiKind('place', 'suburb') === 'Ort',
     'labels (de): punctuality and suggestion kinds');
   const same = ['Restaurant', 'Café', 'Bar', 'Kindergarten', 'Bank', 'Museum', 'Hotel', 'Schloßbergbahn'];   // the same word in both languages
@@ -453,7 +406,7 @@ async function pushTests() {
     vm.runInContext('const moves = [], REDUCED = false, MOBILE_MQ = { matches: true }, info = { close() {} }, window = { innerHeight: 800 }; let easing = false, aim = 0;\n' +
       'const done = () => { if (easing) { easing = false; aim = 0; } }, go = o => { done(); easing = true; moves.push(o); }, map = { getZoom: () => 13, easeTo: go, flyTo: go, isEasing: () => easing };\n' +
       'const document = { body: { classList: { add() {}, contains: () => false } }, activeElement: null, getElementById: () => ({ replaceChildren() {} }) };\n' +
-      'const $ = () => ({ focus() {} }), closeSettings = () => {}, endPick = () => {}, sheetState = () => "peek", setSheet = () => {}; let cardReturnFocus, cardPrevSheet;\n' +
+      'const $ = () => ({ focus() {} }), closePane = () => {}, endPick = () => {}, sheetState = () => "peek", setSheet = () => {}; let cardReturnFocus, cardPrevSheet;\n' +
       ['zoomIn', 'presentCard'].map(n => lift(script, n)).join('\n') +
       '\nconst p = { lat: 47, lng: 15 }; presentCard({}, p); zoomIn(p, 15.5, 700); presentCard({}, p); presentCard({}, p); done(); presentCard({}, p); this.__m = moves.map(m => m.zoom || 0);', x);
     ok(x.__m.join() === '0,15.5,15.5,15.5,0', 'card: opened while the map zooms in, it takes that zoom over, however slow the phone; afterwards it leaves the zoom alone');
@@ -498,11 +451,11 @@ async function pushTests() {
     vm.runInContext('const mk = () => ({ hidden: true, disabled: false, textContent: "", style: {}, value: "", className: "", offsetTop: 640, offsetHeight: 160, classList: { add() {}, remove() {} }, focus() {} });\n' +
       'const els = {}, $ = id => els[id] = els[id] || mk(), body = new Set(), trip = { from: null, to: null }, pins = { from: null, to: null }, MOBILE_MQ = { matches: true }, REDUCED = true;\n' +
       'const document = { querySelector: () => ({ offsetWidth: 340, offsetHeight: 500 }), body: { style: { setProperty() {} }, classList: { add: (...c) => c.forEach(k => body.add(k)), remove: (...c) => c.forEach(k => body.delete(k)), contains: c => body.has(c) } } };\n' +
-      'const window = { innerWidth: 400, innerHeight: 800 }, i18 = s => s, shortStop = s => s, stopSugg = () => {}, dismissKeyboard = () => {}, meSetFollow = () => {}, info = { close() {} }, closeSettings = () => {}, togglePanel = () => {}, pinSvg = w => w, updateClearBtn = () => {}, isMobile = () => true, opened = [], openStopData = o => opened.push(o.name);\n' +
+      'const window = { innerWidth: 400, innerHeight: 800 }, i18 = s => s, shortStop = s => s, stopSugg = () => {}, dismissKeyboard = () => {}, meSetFollow = () => {}, info = { close() {} }, closePane = () => {}, togglePanel = () => {}, pinSvg = w => w, updateClearBtn = () => {}, isMobile = () => true, opened = [], openStopData = o => opened.push(o.name);\n' +
       'let sheet = "full", ctr = { lat: 47.07, lng: 15.44 }, near = [{ type: "S", name: "Jakominiplatz" }], slow = false; const setSheet = s => { sheet = s; };\n' +
       // (a stand-in for the map: one pixel is 0.0001 degrees, the window 400 x 800)
       'const map = { getContainer: () => ({ clientWidth: 400, clientHeight: 800 }), unproject: ([x, y]) => ({ lng: ctr.lng + (x - 200) / 1e4, lat: ctr.lat - (y - 400) / 1e4 }), stop() {}, easeTo: o => { ctr = { lng: o.center[0] - o.offset[0] / 1e4, lat: o.center[1] + o.offset[1] / 1e4 }; pickLook(); } };\n' +
-      'const stopsNear = () => slow ? new Promise(() => {}) : Promise.resolve({ locL: near }), dropPin = (w, pos, name) => { pins[w] = { name, getPosition: () => pos, setMap(m) { this.on = !!m; }, on: true }; };\n' +
+      'const stopsNear = () => slow ? new Promise(() => {}) : Promise.resolve(near), dropPin = (w, pos, name) => { pins[w] = { name, getPosition: () => pos, setMap(m) { this.on = !!m; }, on: true }; };\n' +
       ['AREA', 'inArea'].map(n => lift(script, n)).join('\n') + '\nlet picking = null, pickAt = null;\n' +
       ['setPlace', 'pickSpot', 'pickOffset', 'placePin', 'glideToPin', 'placeName', 'pickLook', 'startPick', 'endPick', 'usePicked', 'openStop'].map(n => lift(script, n)).join('\n') +
       '\nthis.P = { $, trip, pins, body, opened, startPick, endPick, usePicked, openStop, glideToPin, go: (lat, lng) => { ctr = { lat, lng }; pickLook(); }, at: () => pickAt, mode: () => picking, ctr: () => ctr, sheet: () => sheet, slow: v => { slow = v; } };', x);
@@ -546,12 +499,12 @@ async function pushTests() {
   ok(sheetPull(120, 500) === 120 && sheetPull(900, 500) === 500, 'panel: between its stops it follows the finger, and never goes below the lowest');
   ok(pulls.every((p, i) => !i || p < pulls[i - 1] && p > -64) && pulls[1] < -0.5 && pulls[3] > -40, 'panel: above the top stop it follows less and less, never 64 px');
   // the privacy and help pages: both languages, a contact, reachable from the app, not swallowed by the service worker
-  for (const p of ['privacy', 'support']) {
+  for (const p of ['privacy', 'support', 'licences']) {
     const t = fs.readFileSync(path.join(root, p, 'index.html'), 'utf8'), n = c => (t.match(new RegExp('class="' + c + '"', 'g')) || []).length;
     ok(n('de') > 4 && n('de') === n('en') && !/verbund ?linie|busbahnbim|holding/i.test(t), p + ' page: every text in both languages, no name of a transport company');
     ok(/href="mailto:[^"]+@[^"]+"/.test(t) && !/CONTACT/.test(t), p + ' page: names a contact address');
     ok(html.includes('href="./' + p + '/" data-page="' + p + '"') && JSON.parse(fs.readFileSync(path.join(root, 'tools/app_files.json'), 'utf8')).includes(p + '/') &&
-      new RegExp('app\\|privacy\\|support').test(fs.readFileSync(path.join(root, 'sw.js'), 'utf8')), p + ' page: linked in the app and deployed');
+      new RegExp('app\\|privacy\\|support\\|licences').test(fs.readFileSync(path.join(root, 'sw.js'), 'utf8')), p + ' page: linked in the app and deployed');
   }
   {
     const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'texts-')), at = Date.now(), name = c => c.repeat(64) + '.json';
@@ -562,6 +515,17 @@ async function pushTests() {
     ok(fs.readdirSync(dir).sort().join() === [name('b'), 'other.txt'].join(), 'reminders: the text of a sent one is deleted after a day, nothing else is');
     fs.rmSync(dir, { recursive: true });
   }
+  {
+    // the licences: every library that is delivered has its text, every source its credit
+    const texts = fs.readFileSync(path.join(root, 'vendor/licences.txt'), 'utf8'), page = fs.readFileSync(path.join(root, 'licences/index.html'), 'utf8');
+    const ver = n => (script.match(n) || html.match(n) || [])[1];
+    ok(texts.includes('MapLibre GL JS ' + ver(/maplibre-gl\.js\?v=([\d.]+)/)) && page.includes('</a> ' + ver(/maplibre-gl\.js\?v=([\d.]+)/) + ', BSD') &&
+      ['three.js r', 'Mapbox', 'Evan Wallace', 'Mike Bostock', 'Vladimir Agafonkin', 'Gary Court', 'Apache License'].every(w => texts.includes(w)) &&
+      page.includes('</a> r' + ver(/three\.module\.js\?v=0\.(\d+)/)), 'licences: the texts of the bundled software are there, for the versions in use');
+    ok(['openstreetmap.org/copyright', 'opendatacommons.org/licenses/odbl', 'carto.com/attributions', 'photon.komoot.io', 'fossgis.de', 'openstreetmap.org/fixthemap',
+      'Mobilitätsverbünde Österreich OG', 'Die Daten wurden verändert', './timetable-licence.pdf', '../vendor/licences.txt'].every(w => page.includes(w)) &&
+      fs.readFileSync(path.join(root, 'licences/timetable-licence.pdf')).subarray(0, 5).toString() === '%PDF-', 'licences: map, search, walking routes and timetable are credited as they ask');
+  }
   // the page that shows how to install the app
   const page = fs.readFileSync(path.join(root, 'app/index.html'), 'utf8'), body = page.slice(page.indexOf('<body>'), page.indexOf('<script>'));
   const files = [...page.matchAll(/(?:href|src)="(\.\.?\/[^"?]*)/g)].map(m => m[1]);
@@ -570,18 +534,14 @@ async function pushTests() {
   ok((body.match(/class="de"/g) || []).length === (body.match(/class="en"/g) || []).length && !/verbund ?linie|busbahnbim/i.test(page), 'app page: every text in both languages, no name of the transport association');
   ok(/href="\.\/app\/"/.test(html), 'app page: the settings lead to it');
   // the map ends where the data does
-  const Z = box(script, ['AREA', 'ZOOM_OUT', 'PROXY_RECT', 'inArea', 'zoomToFit']);
+  const Z = box(script, ['AREA', 'ZOOM_OUT', 'inArea', 'zoomToFit']), served = box(fs.readFileSync(path.join(root, 'tools/trias_poller.js'), 'utf8').replace(/\r\n/g, '\n'), ['RECT']).RECT;
   const seen = (z, px) => px * 360 / 512 / 2 ** z;                  // degrees of longitude across px pixels
   ok([[375, 812], [812, 375], [1920, 1000], [768, 1024]].every(([w, h]) => { const z = Z.zoomToFit(Z.ZOOM_OUT, w, h);
     const lon = seen(z, w), lat = seen(z, h) * Math.cos(47.065 * Math.PI / 180);
     return lon >= 0.2099 && lat >= 0.1499 && (Math.abs(lon - 0.21) < 1e-6 || Math.abs(lat - 0.15) < 1e-6); }), 'map limits: all of the city fits at the lowest zoom, and no more than that');
-  ok(Z.inArea(47.0707, 15.4395) && Z.inArea(46.7817, 15.5469) && !Z.inArea(48.2, 16.37) && !Z.inArea(47.38, 15.09 - 0.2) && Z.AREA.minLon < Z.PROXY_RECT.minLon && Z.AREA.maxLat > Z.PROXY_RECT.maxLat,
-    'map limits: Graz and Leibnitz are inside, Wien is not');
-  // the new source is the default; only an explicit 'hafas' (the switch turned off) goes back
-  const srcOf = vm.runInNewContext('(() => { ' + lift(script, 'srcOf') + '; return srcOf; })()');
-  ok([null, undefined, '', 'trias'].every(v => srcOf(v) === 'trias') && srcOf('hafas') === 'hafas' && /let feedSrc = 'trias';/.test(script) &&
-    /id="srcbtn"[^>]*aria-checked="true"/.test(html), 'source: the new one is the default, the old one only when switched back');
-  // the new source's terms rule out its operator's name: the legal notice does without it
+  ok(Z.inArea(47.0707, 15.4395) && Z.inArea(46.7817, 15.5469) && !Z.inArea(48.2, 16.37) && !Z.inArea(47.38, 15.09 - 0.2) && Z.AREA.minLon < served.minLon && Z.AREA.maxLat > served.maxLat,
+    'map limits: Graz, Leibnitz and all the server covers are inside, Wien is not');
+  // the source's terms rule out its operator's name: the legal notice does without it
   ok(!/verbund ?linie|busbahnbim/i.test((html.match(/<div class="about note"[\s\S]*?<\/div>/) || ['verbundlinie'])[0]) &&
     keys.filter(k => /interface|server/i.test(k)).every(k => !/verbund ?linie|busbahnbim/i.test(k + DE[k])), 'legal notice: no name of the transport association');
   ok(/id="aboutbtn"[^>]*data-i18="Legal notice"/.test(html) && DE['Legal notice'] === 'Impressum' &&
@@ -636,7 +596,6 @@ async function pushTests() {
     'trias: the access URL is not in the source');
   const P = box(src, ['RECT', 'VIENNA', 'xmlTag', 'xmlAll', 'xmlText', 'xmlPlain', 'own', 'modeOf', 'parseCall', 'parseStopEvents', 'parseStops', 'stopKey',
     'arrOf', 'depOf', 'whereAt', 'bearing', 'metres', 'placeAt', 'inRect', 'onRoad', 'VIENNA_OFF', 'viennaOffset', 'hafasClock', 'drivePlan', 'runId', 'encodePoly', 'runDetails', 'toFeed',
-    'normStop', 'normLineName', 'compareFeeds',
     'AHEAD_DEP', 'AHEAD_ARR', 'RARE_EVERY', 'EVICT_MIN', 'farStop', 'isOver', 'packJourneys', 'unpackJourneys', 'LATE_MIN', 'AUTO_RUNS', 'AUTO_MAX', 'entryStop', 'lateFrom', 'noteLate', 'addAuto', 'autoHubs', 'nextHub', 'nextCount', 'HUBS', 'resolveHubs', 'stopEventRequest', 'EARLY_MIN', 'moveUp', 'learn', 'BOARD_N', 'BOARD_MAX', 'BOARD_BACK_MIN', 'boardRef', 'boardRequest', 'parseBoard', 'toBoard', 'UNSERVED_DAYS', 'saysUnserved', 'noteUnserved', 'stopsFile', 'TRIP_N', 'TRIP_MAX', 'TRIP_CHANGES', 'tripEnd', 'tripQuery', 'planRequest', 'parseTrips', 'stopName', 'toTrips',
     'PATH_RETRY_H', 'PATH_OFF_M', 'cumOf', 'mkPath', 'nearestOn', 'slicePath', 'simplify', 'splitLeg', 'pointAt', 'pathJob', 'retrySoon', 'tripRequest', 'parseTripLegs']);
   const C = box(script, ['lineName', 'kindOf', 'hafasMins', 'delayOf']);
@@ -760,9 +719,9 @@ async function pushTests() {
     ok(list.length === 8 && list[7].name === 'Premstätten Zentrum' && list[7].sub === '' && list[2].name === 'Graz Jakominiplatz' && list[2].tram && list[0].sub === 'Steinberg (Vasoldsberg)' && list[2].sub === '' &&
       A.triasRef(list[1].lid) === 'at:46:3040', 'stops: the app reads the file, and leaves out what it cannot name');
     const nearL = A.nearStops(list, 47.0700, 15.4400, 700, 12);
-    ok(nearL.map(l => l.name).join('|') === 'Graz Hauptplatz|Graz Jakominiplatz' && nearL[0].type === 'S' && nearL[0].pCls === 16 && nearL[0].globalIdL[0].id === 'at:46:3046' &&
-      nearL[1].crd.x === 15442080 && nearL[1].crd.y === 47067270 && A.nearStops(list, 47.07, 15.44, 700, 1).length === 1 && A.nearStops(list, 47.07, 15.44, 100, 5).length === 0,
-      'stops: the nearest ones first, within the distance asked, in the shape the app already reads');
+    ok(nearL.map(l => l.name).join('|') === 'Graz Hauptplatz|Graz Jakominiplatz' && nearL[0].tram && nearL[0].ref === 'at:46:3046' &&
+      nearL[1].lng === 15.44208 && nearL[1].lat === 47.06727 && A.nearStops(list, 47.07, 15.44, 700, 1).length === 1 && A.nearStops(list, 47.07, 15.44, 100, 5).length === 0,
+      'stops: the nearest ones first, within the distance asked');
     const found = q => A.matchStops(list, q, 30).map(x => x.name).join('|');
     ok(found('jako') === 'Graz Jakominiplatz' && found('Graz Jakominiplatz') === 'Graz Jakominiplatz' && found('hauptpl') === 'Graz Hauptplatz|Weiz Hauptplatz' &&
       found('weiz haupt') === 'Weiz Hauptplatz' && found('xyz') === '' && found(' ') === '', 'stop search: every word typed is in the name, nearest to Graz first');
@@ -774,16 +733,14 @@ async function pushTests() {
       ft({ osm_key: 'building', osm_value: 'yes', street: 'Herrengasse', housenumber: '3', postcode: '8230', city: 'Hartberg' }, 15.97, 47.28),
       ft({ osm_key: 'highway', osm_value: 'pedestrian', name: 'Herrengasse', postcode: '8010', city: 'Graz' }, 15.4393, 47.0700),
       ft({ osm_key: 'highway', osm_value: 'footway', name: 'Murpromenade', city: 'Graz' }, 15.43, 47.07)];
-    const plain = A.photonItems(feats, 'Herrengasse 3', false), withAddr = A.photonItems(feats, 'Herrengasse 3', true);
-    ok(plain.map(x => x.name).join('|') === 'Schullin|Zeitlos' && plain[0].sub === 'Herrengasse 3, Graz' && plain[1].kind === 'Café',
-      'place search: as before with the switch off (named places only, no roads)');
-    ok(withAddr.map(x => x.kind + ' ' + x.name + ' · ' + x.sub).join('|') ===
+    const items = A.photonItems(feats, 'Herrengasse 3');
+    ok(items.map(x => x.kind + ' ' + x.name + ' · ' + x.sub).join('|') ===
       'Address Herrengasse 3 · 8010 Graz|Shop Schullin · Herrengasse 3, Graz|Café Zeitlos · Herrengasse 3, Graz|Address Herrengasse 3 · 8230 Hartberg|Address Herrengasse · 8010 Graz' &&
-      withAddr[0].isAddr && !withAddr[0].isStop && A.photonItems(feats, 'Schullin', true).filter(x => x.isAddr).map(x => x.sub).join('|') === '8230 Hartberg|8010 Graz',
-      'place search: with the switch on, streets and house numbers are offered as addresses, each once');
+      items[0].isAddr && !items[0].isStop && A.photonItems(feats, 'Schullin').filter(x => x.isAddr).map(x => x.sub).join('|') === '8230 Hartberg|8010 Graz',
+      'place search: streets and house numbers are offered as addresses, each once, and a footway is no place');
   }
   {
-    // trip planning from the new source: the question, the request, and the answer in TripSearch shape
+    // trip planning: the question, the request, and the answer in TripSearch shape
     const now = Date.parse('2026-12-09T07:40:30Z'), T = s => '2026-12-09T' + s + 'Z';
     const q = P.tripQuery('{"from":"at:46:3047","to":[47.03970001,15.4634]}', now);
     ok(q && q.from.ref === 'at:46:3047' && q.to.lat === 47.0397 && q.to.lng === 15.4634 && q.t === Date.parse(T('07:40:00')) && q.arr === false,
@@ -879,15 +836,6 @@ async function pushTests() {
   const prod = feed.common.prodL[v.prodX];
   ok(C.kindOf(prod) === 'tram' && C.lineName(prod) === '5' && C.delayOf(v.stopL[1]) === 0 && C.delayOf(v.stopL[2]) === 1 && JSON.stringify(v).indexOf('undefined') < 0,
     'trias feed: the client reads line, kind and delay from it');
-  // the current feed has this tram 111 m further north, next stop "Graz Bstop" due 21:23
-  const hafas = (line, next, hhmm, y) => ({ t: 0, res: { common: { locL: [{ name: 'x' }, { name: next }], prodL: [{ prodCtx: { line } }] },
-    jnyL: [{ jid: 'h', prodX: 0, pos: { x: 15440000, y }, stopL: [{ locX: 0 }, { locX: 0 }, { locX: 1, aTimeS: hhmm + '00' }, { locX: 0 }] }] } });
-  const cmp = P.compareFeeds(hafas('5', 'Graz Bstop', '2123', 47076000), js, stops, at('20:22:30'));
-  ok(cmp.feed === 1 && cmp.trias === 1 && cmp.paired === 1 && cmp.same === 1 && cmp.live === 1 && near(cmp.d50, 111, 1) && Object.keys(cmp.miss).length === 0,
-    'trias compare: paired by line, next stop and timetabled minute; distance in metres');
-  const off = P.compareFeeds(hafas('5', 'Graz Bstop', '2125', 47076000), js, stops, at('20:22:30'));
-  ok(off.paired === 0 && off.miss['5'] === 1 && off.d50 === null && P.compareFeeds(hafas('7', 'Graz Bstop', '2123', 47076000), js, stops, at('20:22:30')).miss['7'] === 1,
-    'trias compare: another minute or line stays unpaired and is counted by line');
   const now = at('20:00:00');
   ok(P.nextCount(110, now + 5 * 60000, now) === 135 && P.nextCount(250, now + 60000, now) === 260 && P.nextCount(110, now + 15 * 60000, now) === 110 &&
     P.nextCount(110, now + 40 * 60000, now) === 95 && P.nextCount(20, now + 40 * 60000, now) === 10 && P.nextCount(110, null, now) === 110,
@@ -980,19 +928,6 @@ async function pushTests() {
   ok(P.hafasClock(at('22:59:59'), '2026-11-30') === '235959' && P.hafasClock(at('23:00:00'), '2026-11-30') === '01000000' && P.hafasClock(Date.parse('2026-03-29T00:59:59Z')) === '015959' &&
     P.hafasClock(Date.parse('2026-03-29T01:00:00Z')) === '030000' && P.hafasClock(Date.parse('2026-10-25T00:30:00Z')) === '023000' && P.hafasClock(Date.parse('2026-10-25T01:30:00Z')) === '023000',
     'trias: clock strings across midnight and across both summer-time changes');
-  // both directions of a line at one stop in the same minute: the feed's previous stop decides
-  const mk = (key, names) => ({ key, day: '2026-11-30', line: '31', mode: 'Stadtbus', dest: '', cancelled: false, here: 0, calls: names.map((name, i) =>
-    ({ ref: 'at:46:' + ({ A: 1, B: 2, C: 3 })[name[0]] + ':0:1', name, at: at('20:2' + (1 + 2 * i) + ':00'), ae: null, dt: at('20:2' + (1 + 2 * i) + ':00'), de: null })) });
-  const two = [mk('ab', ['Astop', 'Bstop', 'Cstop']), mk('cb', ['Cstop', 'Bstop', 'Astop'])];
-  const meet = (prev) => { const f = hafas('31', 'Graz Bstop', '2123', 47078000); f.res.common.locL[0].name = prev; return P.compareFeeds(f, two, stops, at('20:22:00')); };
-  ok(meet('Graz Cstop').paired === 1 && near(meet('Graz Cstop').d50, 790, 15) && meet('Graz Astop').paired === 1 && near(meet('Graz Astop').d50, 334, 15) && meet('Elsewhere').miss['31'] === 1,
-    'trias compare: of two runs meeting at a stop, the one coming from the feed\'s previous stop');
-  ok(P.normStop('Hart b.Graz Bahnhof') === P.normStop('Hart bei Graz') && P.normStop('Seiersberg Endstation (Schleife)') === P.normStop('Seiersberg') &&
-    P.normStop('Graz Andreas-Hofer-Platz/Joanneumsviertel/tim (Neutorgasse)') === P.normStop('Graz Andreas-Hofer-Platz/Joanneumsvt./tim') &&
-    P.normStop('Graz Hauptbahnhof (Vorplatz)') === P.normStop('Hauptbahnhof') && P.normStop('Bahnhof') === 'bahnhof' && P.normStop('Graz Hauptplatz') !== P.normStop('Graz Hauptbahnhof') &&
-    P.normLineName('IR 572 InterRegio') === 'IR 572' && P.normLineName('RJX 831 Railjet Express') === 'RJX 831' && P.normLineName('Bus 34E') === '34E' && P.normLineName('S1') === 'S1',
-    'trias compare: the two sources\' spellings of stops and trains meet');
-
   // ---- street paths: a trip answer's track, cut at its stops ----
   // an L: 1113 m north from A to the corner, then 759 m east to C; B lies 300 m before the corner
   const leg = (refs, pts) => '<trias:TripLeg><trias:TimedLeg><trias:LegBoard><trias:StopPointRef>' + refs[0] + '</trias:StopPointRef></trias:LegBoard>' +

@@ -53,9 +53,8 @@ in a `vm` context.
 - UI text is English in the source; German goes through `i18()`, keyed by the
   English string, with the translation in the `DE` dict. New UI strings need a
   `DE` entry.
-- Run locally with `npx serve .` and switch "New data source" off in the settings
-  (the default source needs our server); without `/api/vehicles.json` the client
-  then queries HAFAS directly.
+- Run locally with `npx serve .`; vehicles, departures, stops and trips need our
+  server, so either pass `/api/` on to bimradar.at or expect an empty map.
 
 ## Product decisions (don't undo)
 
@@ -76,8 +75,7 @@ in a `vm` context.
   a human look: say so in the PR, with a deep link to check
   (`https://bimradar.at/?lat=47.07&lon=15.44&z=16`, once deployed).
 - Hosts the app and its tools reach must be on the environment's network
-  allowlist: verkehrsauskunft.verbundlinie.at (HAFAS),
-  *.basemaps.cartocdn.com, routing.openstreetmap.de, photon.komoot.io,
+  allowlist: *.basemaps.cartocdn.com, routing.openstreetmap.de, photon.komoot.io,
   bimradar.at, overpass-api.de, nominatim.openstreetmap.org,
   api.opentopodata.org.
 - There is no SSH to the server. Server changes (systemd, nginx, push server)

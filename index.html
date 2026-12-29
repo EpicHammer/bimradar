@@ -182,10 +182,10 @@
     #cardpane { display: none; }
     body.card-mode #cardpane { display: block; }
     /* settings take over the panel the same way, on every screen size */
-    #setpane { display: none; }
-    body.set-mode #setpane { display: block; }
+    #setpane, #legalpane { display: none; }
+    body.set-mode :is(#setpane, #legalpane):not([hidden]) { display: block; }
     :is(body.card-mode, body.set-mode) :is(.tripform, #results, #livetxt, #triperr, #err, #favrow,
-      #nearrow, #remrow, #himbar, #tripbar, .instrow, .footrow) { display: none; }
+      #nearrow, #remrow, #tripbar, .instrow, .footrow) { display: none; }
     .cardback { display: inline-flex; align-items: center; gap: .25rem; border: 0;
       background: transparent; color: var(--accent); font: inherit; font-size: .92rem;
       font-weight: 650; padding: 0 .3rem .75rem 0; cursor: pointer; }
@@ -567,7 +567,7 @@
       transition: color .12s ease; }
     .footbtn svg { flex: none; width: 16px; height: 16px; }
     .footbtn:hover { color: var(--fg); }
-    /* settings: one framed list of rows, the legal notice underneath */
+    /* settings: one framed list of rows. The legal notice is a page of its own */
     .sethead { font-size: 1.3rem; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 .7rem; }
     .setgroup { border: 1px solid var(--line); border-radius: 14px; background: color-mix(in srgb, var(--card) 80%, transparent); }
     .setrow { display: flex; align-items: center; gap: .8rem; padding: .7rem .8rem; }
@@ -578,28 +578,14 @@
     .settx { flex: 1; min-width: 0; display: grid; gap: .1rem; }
     .setsub { color: var(--muted); font-size: .76rem; line-height: 1.4; }
     .setsub[hidden] { display: none; }
-    .switch { flex: none; position: relative; width: 46px; height: 28px; border: 0; border-radius: 999px; padding: 0;
-      cursor: pointer; background: color-mix(in srgb, var(--fg) 24%, transparent); transition: background-color .15s ease; }
-    .switch::after { content: ''; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%;
-      background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .15s ease; }
-    .switch[aria-checked="true"] { background: var(--accent); }
-    .switch[aria-checked="true"]::after { transform: translateX(18px); }
-    #setpane .sechead { margin: 1.1rem 0 .4rem; scroll-margin-top: .6rem; }
     .about { margin-top: .35rem; }
     .about p { margin: 0 0 .5rem; }
-    .about .more { display: flex; gap: 1.4rem; }
+    .about .more { display: flex; flex-wrap: wrap; gap: 0 1.4rem; }
     .about .more a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); }
     .strow.tap { cursor: pointer; border-radius: 8px; margin: 0 -.35rem; padding: .1rem .35rem; transition: background .12s ease; }
     .strow.tap:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
     .strow.tap::after { content: '\203A'; color: var(--muted); margin-left: .2rem; }
     /* service alerts */
-    #himbar { display: grid; gap: .35rem; margin: .1rem 0 .6rem; }
-    #himbar[hidden] { display: none; }
-    .himrow { display: flex; gap: .45rem; align-items: flex-start; text-align: left; width: 100%;
-      border: 1px solid color-mix(in srgb, #d99400 45%, var(--line)); border-radius: 12px;
-      background: color-mix(in srgb, #d99400 12%, transparent); color: var(--fg); font: inherit;
-      font-size: .8rem; line-height: 1.4; padding: .45rem .7rem; cursor: pointer; }
-    .himrow .himic { color: #d99400; flex: none; }
 
     /* favourite stops: a scrolling shelf of H-badge icons, Apple Maps style */
     #favrow { display: block; margin: .1rem 0 .6rem; }
@@ -759,7 +745,6 @@
 
     <p class="err" id="err" aria-live="polite" hidden></p>
 
-    <div id="himbar" hidden></div>
     <div id="remrow" hidden></div>
     <div id="nearrow" hidden></div>
     <div id="favrow" hidden></div>
@@ -831,7 +816,7 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg>
         <span data-i18="Settings">Settings</span>
       </button>
-      <button class="footbtn" id="aboutbtn" type="button" data-i18="Legal notice">Legal notice</button>
+      <button class="footbtn" id="aboutbtn" type="button" aria-expanded="false" aria-controls="legalpane" data-i18="Legal notice">Legal notice</button>
     </div>
 
     <section id="setpane" aria-label="Settings" tabindex="-1">
@@ -855,13 +840,6 @@
             <button type="button" data-v="dark" aria-pressed="false" data-i18="Dark">Dark</button>
           </div>
         </div>
-        <div class="setrow webonly">
-          <span class="settx">
-            <span class="setlab" id="srclab" data-i18="New data source">New data source</span>
-            <span class="setsub" data-i18="The vehicles on the map, the departures, the stops, the stop search and the trip planner.">The vehicles on the map, the departures, the stops, the stop search and the trip planner.</span>
-          </span>
-          <button class="switch" id="srcbtn" type="button" role="switch" aria-checked="true" aria-labelledby="srclab"></button>
-        </div>
         <div class="setrow" id="setinst" hidden>
           <span class="settx">
             <span class="setlab" data-i18="Install BimRadar as an app">Install BimRadar as an app</span>
@@ -877,13 +855,19 @@
           <a class="instgo" href="./app/" data-i18="Open">Open</a>
         </div>
       </div>
-      <h3 class="sechead" id="legal" data-i18="Legal notice">Legal notice</h3>
+    </section>
+
+    <section id="legalpane" aria-label="Legal notice" tabindex="-1" hidden>
+      <button class="cardback" id="legalback" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span data-i18="Back">Back</span>
+      </button>
+      <h2 class="sethead" data-i18="Legal notice">Legal notice</h2>
     <div class="about note" id="about">
       <p data-i18="BimRadar is a private, non-commercial project by Elias Hammer, Graz.">BimRadar is a private, non-commercial project by Elias Hammer, Graz.</p>
       <p data-i18="Unofficial: not affiliated with any transport company or association. Timetable and live times come from a public transport data interface, and the vehicles are placed on the map from those times. The map is from OpenStreetMap contributors and CARTO. All information without guarantee.">Unofficial: not affiliated with any transport company or association. Timetable and live times come from a public transport data interface, and the vehicles are placed on the map from those times. The map is from OpenStreetMap contributors and CARTO. All information without guarantee.</p>
       <p data-i18="Privacy: no cookies, no tracking, no accounts. Favourites, recent places and settings stay on this device. Your location is sent only for what you ask for: nearby departures and routes from where you are.">Privacy: no cookies, no tracking, no accounts. Favourites, recent places and settings stay on this device. Your location is sent only for what you ask for: nearby departures and routes from where you are.</p>
-      <p data-i18="The app loads vehicles, departures and trips from its own server, which asks the transport data interface without passing on your IP address. Map tiles come from CARTO, place search from Photon (Komoot) and walking routes from routing.openstreetmap.de; these services see your IP address, and so does the transport information service while the new data source is switched off. The server (Hetzner, Germany, behind Cloudflare) keeps its access log for 14 days, for troubleshooting and anonymous visit counts. A departure reminder is stored until it has been sent.">The app loads vehicles, departures and trips from its own server, which asks the transport data interface without passing on your IP address. Map tiles come from CARTO, place search from Photon (Komoot) and walking routes from routing.openstreetmap.de; these services see your IP address, and so does the transport information service while the new data source is switched off. The server (Hetzner, Germany, behind Cloudflare) keeps its access log for 14 days, for troubleshooting and anonymous visit counts. A departure reminder is stored until it has been sent.</p>
-      <p class="more"><a href="./privacy/" data-page="privacy" data-i18="Privacy in detail">Privacy in detail</a><a href="./support/" data-page="support" data-i18="Help and contact">Help and contact</a></p>
+      <p data-i18="The app loads vehicles, departures and trips from its own server, which asks the transport data interface without passing on your IP address. Map tiles come from CARTO, place search from Photon (Komoot) and walking routes from routing.openstreetmap.de; these services see your IP address. The server (Hetzner, Germany, behind Cloudflare) keeps its access log for 14 days, for troubleshooting and anonymous visit counts. A departure reminder is stored until it has been sent.">The app loads vehicles, departures and trips from its own server, which asks the transport data interface without passing on your IP address. Map tiles come from CARTO, place search from Photon (Komoot) and walking routes from routing.openstreetmap.de; these services see your IP address. The server (Hetzner, Germany, behind Cloudflare) keeps its access log for 14 days, for troubleshooting and anonymous visit counts. A departure reminder is stored until it has been sent.</p>
+      <p class="more"><a href="./privacy/" data-page="privacy" data-i18="Privacy in detail">Privacy in detail</a><a href="./support/" data-page="support" data-i18="Help and contact">Help and contact</a><a href="./licences/" data-page="licences" data-i18="Licences">Licences</a></p>
     </div>
     </section>
 
@@ -975,11 +959,9 @@
       "Automatic":"Automatisch",
       "Light":"Hell",
       "Dark":"Dunkel",
-      "New data source":"Neue Datenquelle",
-      "The vehicles on the map, the departures, the stops, the stop search and the trip planner.":"Die Fahrzeuge auf der Karte, die Abfahrten, die Haltestellen, die Haltestellensuche und der Routenplaner.",
       "too many searches right now, try again in a minute":"gerade zu viele Suchen, bitte in einer Minute noch einmal",
       "Tap Share, then “Add to Home Screen”.":"Auf „Teilen“ tippen, dann „Zum Home-Bildschirm“.",
-      "the new data source is not answering":"die neue Datenquelle antwortet nicht",
+      "the server is not answering":"der Server antwortet nicht",
       "Leave in ":"Los in ",
       "Go now":"Jetzt losgehen",
       "Departing now":"Fährt jetzt ab",
@@ -1013,6 +995,7 @@
       "Map":"Karte",
       "Deutsch":"English",
       "Legal notice":"Impressum",
+      "Licences":"Lizenzen",
       "BimRadar on another phone":"BimRadar auf einem anderen Handy",
       "A page with a QR code, a link to share and how to install it.":"Eine Seite mit QR-Code, Link zum Teilen und Anleitung zum Installieren.",
       "Open":"Öffnen",
@@ -1023,8 +1006,8 @@
         "Inoffiziell: keine Verbindung zu einem Verkehrsunternehmen oder Verkehrsverbund. Fahrplan- und Echtzeiten stammen aus einer öffentlichen Datenschnittstelle; die Fahrzeuge werden anhand dieser Zeiten auf der Karte platziert. Die Karte stammt von OpenStreetMap-Mitwirkenden und CARTO. Alle Angaben ohne Gewähr.",
       "Privacy: no cookies, no tracking, no accounts. Favourites, recent places and settings stay on this device. Your location is sent only for what you ask for: nearby departures and routes from where you are.":
         "Datenschutz: keine Cookies, kein Tracking, keine Konten. Favoriten, letzte Ziele und Einstellungen bleiben auf diesem Gerät. Dein Standort wird nur für das übertragen, was du anforderst: Abfahrten in der Nähe und Routen ab deinem Standort.",
-      "The app loads vehicles, departures and trips from its own server, which asks the transport data interface without passing on your IP address. Map tiles come from CARTO, place search from Photon (Komoot) and walking routes from routing.openstreetmap.de; these services see your IP address, and so does the transport information service while the new data source is switched off. The server (Hetzner, Germany, behind Cloudflare) keeps its access log for 14 days, for troubleshooting and anonymous visit counts. A departure reminder is stored until it has been sent.":
-        "Die App lädt Fahrzeuge, Abfahrten und Verbindungen vom eigenen Server, der die Datenschnittstelle abfragt, ohne deine IP-Adresse weiterzugeben. Kartenkacheln kommen von CARTO, die Ortssuche von Photon (Komoot) und Fußwege von routing.openstreetmap.de; diese Dienste sehen deine IP-Adresse, ebenso der Auskunftsdienst, solange die neue Datenquelle ausgeschaltet ist. Der Server (Hetzner, Deutschland, hinter Cloudflare) speichert sein Zugriffsprotokoll 14 Tage, zur Fehlersuche und für anonyme Besuchszahlen. Eine Abfahrtserinnerung wird gespeichert, bis sie verschickt ist.",
+      "The app loads vehicles, departures and trips from its own server, which asks the transport data interface without passing on your IP address. Map tiles come from CARTO, place search from Photon (Komoot) and walking routes from routing.openstreetmap.de; these services see your IP address. The server (Hetzner, Germany, behind Cloudflare) keeps its access log for 14 days, for troubleshooting and anonymous visit counts. A departure reminder is stored until it has been sent.":
+        "Die App lädt Fahrzeuge, Abfahrten und Verbindungen vom eigenen Server, der die Datenschnittstelle abfragt, ohne deine IP-Adresse weiterzugeben. Kartenkacheln kommen von CARTO, die Ortssuche von Photon (Komoot) und Fußwege von routing.openstreetmap.de; diese Dienste sehen deine IP-Adresse. Der Server (Hetzner, Deutschland, hinter Cloudflare) speichert sein Zugriffsprotokoll 14 Tage, zur Fehlersuche und für anonyme Besuchszahlen. Eine Abfahrtserinnerung wird gespeichert, bis sie verschickt ist.",
       "Map background unavailable — vehicles still update":"Kartenhintergrund nicht verfügbar — Fahrzeuge werden weiter aktualisiert",
       "no answer":"keine Antwort"
     };
@@ -1209,7 +1192,6 @@
     // a landmark text: the LKH buildings share one sentence, so one rule covers them
     const storyText = s => LANG === 'de' && DE[s] == null
       ? s.replace(/^(.+) of the LKH-Universit\u00e4tsklinikum Graz\.$/, '$1 des LKH-Universit\u00e4tsklinikums Graz.') : i18(s);
-    function paintSrcBtn() { $('srcbtn').setAttribute('aria-checked', String(feedSrc === 'trias')); }
     const pressSeg = (id, v) => { for (const b of $(id).children) b.setAttribute('aria-pressed', String(b.dataset.v === v)); };
     function applyLang() {
       document.documentElement.lang = LANG;
@@ -1221,10 +1203,10 @@
       if (NATIVE) for (const a of document.querySelectorAll('[data-page]')) a.href = 'https://bimradar.at/' + a.dataset.page + '/?lang=' + LANG;   // not in the iPhone app: opens in the browser
       const back = $('cardback'); if (back && back.lastChild && back.lastChild.nodeType === 3) back.lastChild.textContent = i18('Map');
       $('setpane').setAttribute('aria-label', i18('Settings'));
+      $('legalpane').setAttribute('aria-label', i18('Legal notice'));
       $('setlang').setAttribute('aria-label', i18('Language'));
       $('settheme').setAttribute('aria-label', i18('Appearance'));
       pressSeg('setlang', LANG);
-      paintSrcBtn();
     }
     // MapLibre vector basemaps (CARTO). dark-matter / positron mirror the app's own
     // dark / light theme. The key is BimRadar's own and free (non-commercial, 5 million
@@ -1237,13 +1219,11 @@
     };
     const GRAZ = { lat: 47.0707, lng: 15.4395 };
 
-    // ---------- HAFAS (Verbundlinie) ----------
-    const HAFAS_URL = 'https://verkehrsauskunft.verbundlinie.at/hamm/gate';
-    const HAFAS_AID = 'wf7mcf9bv3nv8g5f';
+    // ---------- requests ----------
     // No request may hang for good: poll(), loadStops() and friends refuse to
     // run while one is in flight, so a stalled fetch (Wi-Fi -> LTE handover)
     // froze vehicles and stops until reload. A function declaration: the
-    // proxy fetch at boot runs while this script is still evaluating.
+    // vehicle fetch at boot runs while this script is still evaluating.
     function withTimeout(ms) {
       if (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) return AbortSignal.timeout(ms);
       if (typeof AbortController === 'undefined') return undefined;
@@ -1251,29 +1231,6 @@
     }
     // "signal timed out" / "The operation was aborted" mean nothing to a rider
     const netErr = e => e && (e.name === 'TimeoutError' || e.name === 'AbortError') ? new Error(i18('no answer')) : e;
-    const HAFAS_MS = { TripSearch: 30000 };            // everything else: 12 s
-    function hafas(meth, req) {
-      // No Content-Type header on purpose: the string body goes out as
-      // text/plain, a CORS "simple" request, so the browser skips the OPTIONS
-      // preflight. The gate reads the JSON either way, and it sends no
-      // Access-Control-Max-Age, so a preflight would only be cached for 5 s:
-      // a full extra round trip on nearly every call.
-      return fetch(HAFAS_URL, {
-        method: 'POST',
-        body: JSON.stringify({
-          ver: '1.59', lang: 'deu', ext: 'VAO.22',
-          auth: { type: 'AID', aid: HAFAS_AID },
-          client: { id: 'VAO', l: 'vs_stv', type: 'AND' },
-          svcReqL: [{ meth, req }]
-        }),
-        signal: withTimeout(HAFAS_MS[meth] || 12000)
-      }).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-        .then(d => {
-          const res = d.svcResL && d.svcResL[0];
-          if (!res || res.err && res.err !== 'OK') throw new Error((res && res.errTxt) || (res && res.err) || 'HAFAS error');
-          return res.res;
-        }).catch(e => { throw netErr(e); });
-    }
 
     // prodCtx.line is "xxx" for long-distance services; the real designation is in name/nameS
     function lineName(prod) {
@@ -1282,7 +1239,7 @@
       if (l && l.toLowerCase() !== 'xxx') return l;
       return ((prod && (prod.nameS || prod.name)) || '?').trim();
     }
-    // Classify by HAFAS's own category text first — the numeric class bitmask is
+    // Classify by the category text first — the numeric class bitmask is
     // unreliable here (cls 32 is "Fernbus", a coach, not a train). Bitmask is fallback.
     function kindOf(prod) {
       const ctx = (prod && prod.prodCtx) || {};
@@ -1309,7 +1266,7 @@
       train: () => cssv('--train'), cable: () => cssv('--cable')
     };
     const KIND_LABEL = { tram: 'Tram', bus: 'City bus', regio: 'Regional bus', night: 'Night line', train: 'Train', cable: 'Schlo\u00dfbergbahn' };
-    // What a card calls the vehicle. German keeps HAFAS's own word (S-Bahn,
+    // What a card calls the vehicle. German keeps the source's own word (S-Bahn,
     // Railjet, Nachtbus); English translates the everyday ones and leaves the
     // proper names alone.
     const GENERIC_KIND = /^(stra(\u00df|ss)enbahn|stadtbus|regio(nal)?bus|nacht(bus|linie)|bus|zug)$/i;
@@ -1475,7 +1432,7 @@
       endPick();
       if (MOBILE_MQ.matches) {
         info.close();
-        closeSettings();                       // the sheet shows one thing at a time
+        closePane();                       // the sheet shows one thing at a time
         cardReturnFocus = document.activeElement;
         // where "Map" goes back to: the stub (tapped on the map) or the open
         // sheet (tapped in a list). A card opened from a card keeps the first.
@@ -1513,24 +1470,24 @@
     function cardSheetAfter(prev) { return prev === 'full' ? 'full' : 'peek'; }
     document.addEventListener('keydown', e => {
       if (e.key !== 'Escape') return;
-      if (picking) endPick(true); else if (document.body.classList.contains('card-mode')) closeCard(); else closeSettings();
+      if (picking) endPick(true); else if (document.body.classList.contains('card-mode')) closeCard(); else closePane();
     });
-    // Settings take over the panel like a card does: the form goes, the list
-    // of rows comes, "Back" returns. `at` scrolls to a part of it (the legal notice).
-    function openSettings(at) {
+    // Settings and the legal notice take over the panel like a card does: the
+    // form goes, the one asked for comes, "Back" returns. Each with its button:
+    const PANES = { setpane: 'setbtn', legalpane: 'aboutbtn' };
+    function openPane(id) {
       closeCard();
       dismissKeyboard();
       document.body.classList.add('set-mode');
-      $('setbtn').setAttribute('aria-expanded', 'true');
+      for (const p in PANES) { $(p).hidden = p !== id; $(PANES[p]).setAttribute('aria-expanded', String(p === id)); }
       if (MOBILE_MQ.matches && sheetState() !== 'full') setSheet('full');
       document.querySelector('main').scrollTop = 0;
-      if (at) at.scrollIntoView({ block: 'start' });
-      $('setpane').focus({ preventScroll: true });
+      $(id).focus({ preventScroll: true });
     }
-    function closeSettings() {
+    function closePane() {
       if (!document.body.classList.contains('set-mode')) return;
       document.body.classList.remove('set-mode');
-      $('setbtn').setAttribute('aria-expanded', 'false');
+      for (const p in PANES) $(PANES[p]).setAttribute('aria-expanded', 'false');
       document.querySelector('main').scrollTop = 0;
     }
 
@@ -3368,7 +3325,7 @@
       $('btn3d').setAttribute('aria-pressed', String(pitched));
     }
 
-    // The map ends where the data does. AREA: every stop of the new source and
+    // The map ends where the data does. AREA: every stop of the source and
     // every place the search offers lies in it (40 km around Graz). ZOOM_OUT:
     // the city with its edge; further out there would only be empty map around
     // it. A trip may need more (Graz - Leibnitz): roomFor() lets the map out
@@ -3387,12 +3344,11 @@
     const zoomFloor = () => zoomToFit(ZOOM_OUT, Math.max(1, innerWidth), Math.max(1, innerHeight));
     function limitMap() {
       if (!map) return;
-      const on = feedSrc === 'trias';
-      map.setMinZoom(on ? zoomFloor() : 0);
-      map.setMaxBounds(on ? [[AREA.minLon, AREA.minLat], [AREA.maxLon, AREA.maxLat]] : null);
+      map.setMinZoom(zoomFloor());
+      map.setMaxBounds([[AREA.minLon, AREA.minLat], [AREA.maxLon, AREA.maxLat]]);
     }
     function roomFor(bounds, padding) {
-      const c = feedSrc === 'trias' && map.cameraForBounds(bounds, { padding });
+      const c = map.cameraForBounds(bounds, { padding });
       if (c && c.zoom < map.getMinZoom()) map.setMinZoom(Math.max(0, c.zoom - 0.05));
     }
 
@@ -3406,16 +3362,13 @@
       }
       if (!cam || !isFinite(cam.lat) || !isFinite(cam.lng) || !isFinite(cam.z) ||
           Math.abs(cam.lat - GRAZ.lat) > 0.6 || Math.abs(cam.lng - GRAZ.lng) > 0.9 ||
-          feedSrc === 'trias' && !inArea(cam.lat, cam.lng)) cam = null;
+          !inArea(cam.lat, cam.lng)) cam = null;
       map = new maplibregl.Map({
         container: 'map',
         pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
         style: isDark() ? STYLE.dark : STYLE.light,
         center: cam ? [cam.lng, cam.lat] : [GRAZ.lng, GRAZ.lat], zoom: cam ? cam.z : 13,
-        // the old source is credited next to the map licence; the terms of the
-        // new one do not allow its operator's name
-        attributionControl: feedSrc === 'trias' ? { compact: true } : { compact: true, customAttribution:
-          'Daten: <a href="https://www.verbundlinie.at" target="_blank" rel="noopener">Verbund Linie</a>' },
+        attributionControl: { compact: true },
         pitch: pitched ? 45 : 0,
         // no two-finger tilt: it only flattened the map by accident, with no way back
         dragRotate: false, pitchWithRotate: false, touchPitch: false, maxPitch: 45
@@ -3431,7 +3384,7 @@
       map.once('load', () => { const c = map.getCanvas(), box = map.getContainer(); if (c.clientHeight !== box.clientHeight || c.clientWidth !== box.clientWidth) map.resize(); });
       map.on('moveend', () => { aim = 0; });
       map.on('moveend', () => {
-        if (feedSrc === 'trias' && map.getMinZoom() < zoomFloor() - 0.001 && map.getZoom() >= zoomFloor()) limitMap();
+        if (map.getMinZoom() < zoomFloor() - 0.001 && map.getZoom() >= zoomFloor()) limitMap();
       });
       // Tile hiccups stay silent (they carry a sourceId). A style that never
       // loads leaves the map blank, but must not stop the vehicles.
@@ -3458,13 +3411,10 @@
         }, 300);
         map.on('moveend', onSettle);
         // Vehicles already in memory appear the moment a pan or zoom ends, not
-        // after the settle debounce plus a network round trip. Inside Graz the
-        // held proxy file answers for any view and the 7 s poll keeps it fresh;
-        // a view reaching past it asks for the rest straight away (a burst of
-        // moveends costs one request plus one queued follow-up).
+        // after the settle debounce: the held file covers all of Graz.
         map.on('moveend', () => {
           showFeed();
-          if (!feedCovers()) poll(true);
+          if (!freshFeed(feed)) poll();
         });
         map.on('movestart', () => { if (picking) document.body.classList.add('pick-moving'); });
         map.on('moveend', pickLook);
@@ -3649,7 +3599,7 @@
         zIndex: (v.kind === 'tram' || v.kind === 'cable') ? 30 : 20, render: vIcon(v.kind, v.head, v.line) });
     }
 
-    // ---------- stops (live from HAFAS, no GTFS needed) ----------
+    // ---------- stops ----------
     // Haltestelle badge: the "H" sign locals actually look for on the street.
     // Image icons (not vector symbols) so we can draw the glyph in two colours.
     function stopPx(isTram) {
@@ -3688,50 +3638,22 @@
       if (key === lastStopKey) return;      // viewport barely moved — keep what we have
       stopsBusy = true;
       try {
-        const res = await stopsNear(c.lat, c.lng, radius, 400);
+        let near = await stopsNear(c.lat, c.lng, radius, 400);
         lastStopKey = key;
         const seen = new Set();
-        const all = res.locL || [];
-        // HAFAS lists every platform separately (Jakominiplatz comes back 4×).
-        // mMastLocX points at the parent station, so group by it and draw one badge.
-        const groups = new Map();
-        all.forEach((l, i) => {
-          if (!l.crd || l.type !== 'S') return;
-          // Group quays into their station. Prefer the globalId station prefix
-          // (at:46:3046 — stable across responses); mMastLocX is only an index
-          // into *this* payload, so it can shift between polls.
-          const gid = (l.globalIdL && l.globalIdL[0] && l.globalIdL[0].id) || '';
-          const parts = gid.split(':');
-          const key = parts.length >= 3 ? parts.slice(0, 3).join(':')
-                    : (l.mMastLocX != null && all[l.mMastLocX]) ? 'm' + l.mMastLocX : 'i' + i;
-          const master = (l.mMastLocX != null && all[l.mMastLocX]) ? all[l.mMastLocX] : l;
-          const isTram = !!(l.pCls & 16);
-          const g = groups.get(key);
-          if (!g) groups.set(key, { loc: master, tram: isTram });
-          else g.tram = g.tram || isTram;      // tram-served if ANY quay is
-        });
         // phones: cap the badge count — hundreds of DOM markers jank the pan
-        let entries = [...groups];
-        if (MOBILE_MQ.matches && entries.length > 150) {
-          const d2 = l2 => {
-            const dx = (l2.crd.x / 1e6 - c.lng), dy = (l2.crd.y / 1e6 - c.lat);
-            return dx * dx + dy * dy;
-          };
-          entries = entries.sort((x, y) => d2(x[1].loc) - d2(y[1].loc)).slice(0, 150);
-        }
-        for (const [key, g] of entries) {
-          const l = g.loc;
-          const id = key;
-          seen.add(id);
-          if (stops.has(id)) continue;
+        if (MOBILE_MQ.matches) near = near.slice(0, 150);
+        for (const s of near) {
+          seen.add(s.ref);
+          if (stops.has(s.ref)) continue;
           const el = document.createElement('div'); el.className = 'stopm';
           const m = new Mk({
-            map, position: { lat: l.crd.y / 1e6, lng: l.crd.x / 1e6 }, ground: true,
-            element: el, render: stopIcon(g.tram), title: shortStop(l.name), zIndex: 5
+            map, position: { lat: s.lat, lng: s.lng }, ground: true,
+            element: el, render: stopIcon(s.tram), title: shortStop(s.name), zIndex: 5
           });
-          m.__lid = l.lid; m.__name = shortStop(l.name); m.__tram = g.tram;
+          m.__lid = s.lid; m.__name = shortStop(s.name); m.__tram = s.tram;
           m.addListener('click', () => openStop(m));
-          stops.set(id, m);
+          stops.set(s.ref, m);
         }
         // drop stops well outside the current view to keep the map light
         for (const [id, m] of stops) {
@@ -3786,7 +3708,6 @@
       presentCard(box, { lat: f.lat, lng: f.lng });
       try {
         const res = await boardFetch(f.lid, BOARD_ALL);
-        noteHim(res.common);
         const prodL = (res.common && res.common.prodL) || [];
         const rows = document.createElement('div'); rows.className = 'stops';
         const [first, rest] = splitBoard(res.jnyL || []);
@@ -3853,7 +3774,6 @@
       try {
         const f = FAVS[0];
         const res = await boardFetch(f.lid, 4);
-        noteHim(res.common);
         const prodL = (res.common && res.common.prodL) || [];
         const j = (res.jnyL || [])[0];
         if (j) {
@@ -3873,74 +3793,39 @@
       const x = Math.cos(φ1) * Math.sin(φ2) - Math.sin(φ1) * Math.cos(φ2) * Math.cos(Δλ);
       return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
     };
-    // Our VPS polls HAFAS once for all of Graz every ~5 s and serves the result
-    // as a static file — same origin, ~50 ms, instead of ~1 s per phone direct
-    // to HAFAS. Direct HAFAS stays as the fallback: used when the file is stale
-    // (poller down) or the viewport leaves the cached Graz rect.
-    //
-    // That is the old source. The default is the new one: ./api/trias.json, a
-    // file the VPS builds from the official stop-time interface, in the same
-    // shape; departures, stops, search and trips come through our server too.
-    // It has no "what is in this view" request, so past its box the map stays
-    // empty, and nothing falls back to HAFAS: the two are never mixed. "New
-    // data source" in the settings switches back (bm_src = 'hafas').
-    const PROXY_URLS = { hafas: './api/vehicles.json', trias: './api/trias.json' };
-    const srcOf = saved => saved === 'hafas' ? 'hafas' : 'trias';
-    let feedSrc = 'trias';
-    try { feedSrc = srcOf(localStorage.getItem('bm_src')); } catch (e) {}
-    const PROXY_RECT = { minLon: 15.30, maxLon: 15.60, minLat: 46.98, maxLat: 47.15 };
-    const PROXY_MAX_AGE = 20000;
+    // Every vehicle comes from ./api/trias.json, a file our server works out of
+    // the official stop-time interface every 5 s and serves to everyone, so the
+    // interface never hears from a phone. Departures, stops, search and trips
+    // come through our server too. The file covers Graz and its surroundings
+    // (AREA is a little wider); past it the map is empty.
+    const FEED_URL = './api/trias.json', FEED_MAX_AGE = 20000;
+    try { localStorage.removeItem('bm_src'); } catch (e) {}     // the choice between two sources, gone since the end of 2026
     // keep vehicles just off-screen
     const VIEW_PAD = 0.003;
-    // The last reports, held whole: the proxy file covers all of Graz, and the
-    // direct HAFAS answer covers a view that reaches past it. A pan or zoom
-    // redraws from these at once instead of waiting a network round trip for
-    // vehicles the app already knows about. Each carries a stamp so a redraw
-    // from the same report leaves a gliding vehicle alone.
-    const feed = { proxy: null, outer: null };           // { res, t, stamp }
-    let hafasSeq = 0, pollAgain = false;
-    const proxyHolds = (sw, ne) =>
-      sw.lng >= PROXY_RECT.minLon - VIEW_PAD && ne.lng <= PROXY_RECT.maxLon + VIEW_PAD &&
-      sw.lat >= PROXY_RECT.minLat - VIEW_PAD && ne.lat <= PROXY_RECT.maxLat + VIEW_PAD;
-    const inProxyRect = j => j.pos.x / 1e6 >= PROXY_RECT.minLon && j.pos.x / 1e6 <= PROXY_RECT.maxLon &&
-      j.pos.y / 1e6 >= PROXY_RECT.minLat && j.pos.y / 1e6 <= PROXY_RECT.maxLat;
-    // a held report counts only for the source it came from: after the test
-    // switch is flipped, what the other source said is not drawn any more
-    const freshFeed = f => f && (f.src || 'hafas') === feedSrc && Date.now() - f.t < PROXY_MAX_AGE ? f : null;
-    async function loadProxy() {
-      const src = feedSrc;
-      const r = await fetch(PROXY_URLS[src], { cache: 'no-store', signal: withTimeout(8000) });
+    // The last file, held whole: a pan or zoom redraws from it at once instead
+    // of waiting a network round trip for vehicles the app already knows about.
+    // Its stamp lets a redraw from the same file leave a gliding vehicle alone.
+    let feed = null;                                      // { res, t, stamp }
+    const freshFeed = f => f && Date.now() - f.t < FEED_MAX_AGE ? f : null;
+    async function loadFeed() {
+      const r = await fetch(FEED_URL, { cache: 'no-store', signal: withTimeout(8000) });
       if (!r.ok) return null;
       const d = await r.json();
-      if (!d || !d.res || Date.now() - d.t > PROXY_MAX_AGE) return null;   // stale — poller down?
-      return { res: d.res, t: d.t, stamp: (src === 'trias' ? 't' : 'p') + d.t, src };
+      if (!d || !d.res || Date.now() - d.t > FEED_MAX_AGE) return null;   // stale — poller down?
+      return { res: d.res, t: d.t, stamp: 't' + d.t };
     }
-    // the first proxy fetch starts while maplibre-gl.js is still parsing and
-    // the basemap loading; the first poll takes it
-    let bootProxy = document.hidden ? null : loadProxy().catch(() => null);
-    function hafasRect(sw, ne) {
-      return hafas('JourneyGeoPos', {
-        maxJny: 400, onlyRT: false,
-        rect: {
-          llCrd: { x: Math.round(sw.lng * 1e6), y: Math.round(sw.lat * 1e6) },
-          urCrd: { x: Math.round(ne.lng * 1e6), y: Math.round(ne.lat * 1e6) }
-        }
-      });
-    }
-    // true when the held reports already answer for the whole current view
-    function feedCovers() {
-      const b = map && map.getBounds();
-      return !!(b && freshFeed(feed.proxy) && proxyHolds(b.getSouthWest(), b.getNorthEast()));
-    }
-    // Draw the current view's vehicles from the held reports. No network, so
-    // it runs on every settled pan or zoom; poll() refreshes the reports.
+    // the first fetch starts while maplibre-gl.js is still parsing and the
+    // basemap loading; the first poll takes it
+    let bootFeed = document.hidden ? null : loadFeed().catch(() => null);
+    // Draw the current view's vehicles from the held file. No network, so
+    // it runs on every settled pan or zoom; poll() refreshes the file.
     function showFeed() {
       const b = map && map.getBounds();
       if (!b) return;
       const sw = b.getSouthWest(), ne = b.getNorthEast();
       const inBox = (lng, lat) => lng >= sw.lng - VIEW_PAD && lng <= ne.lng + VIEW_PAD && lat >= sw.lat - VIEW_PAD && lat <= ne.lat + VIEW_PAD;
       // in view by its report OR by where it is drawn: without live data (night
-      // Fernbusse, SEV) the timetable model can draw a bus km from HAFAS's own
+      // Fernbusse, SEV) the timetable model can draw a bus km from the file's
       // estimate, and zooming in on the drawn bus would otherwise drop it
       const inView = j => {
         if (!j.pos) return false;
@@ -3948,49 +3833,20 @@
         const v = vehicles.get(j.jid), p = v && v.marker && v.marker.getPosition();
         return !!(p && inBox(p.lng, p.lat));
       };
-      const px = freshFeed(feed.proxy), ox = freshFeed(feed.outer), parts = [];
-      if (px) parts.push({ stamp: px.stamp, res: { ...px.res, jnyL: (px.res.jnyL || []).filter(inView) } });
-      // inside Graz the proxy's reports win: they carry the street geometry
-      if (ox) parts.push({ stamp: ox.stamp, res: { ...ox.res,
-        jnyL: (ox.res.jnyL || []).filter(j => inView(j) && !(px && inProxyRect(j))) } });
-      if (parts.length) { ingest(parts); retryLineRoute(); }
+      const f = freshFeed(feed);
+      if (!f) return;
+      ingest([{ stamp: f.stamp, res: { ...f.res, jnyL: (f.res.jnyL || []).filter(inView) } }]);
+      retryLineRoute();
     }
-    // view: the view changed. A poll already in flight (asked for the old
-    // view) is then followed by one more instead of this one being dropped,
-    // and a fresh held proxy file is reused: only the area past Graz is
-    // fetched, while the 7 s timer keeps the file itself current. (Refetching
-    // it here competed with the HAFAS call and the new map tiles for a
-    // phone's bandwidth.)
-    async function poll(view) {
+    async function poll() {
       if (!map) return;
-      if (inFlight) { if (view === true) pollAgain = true; updateLive(); return; }
+      if (inFlight) { updateLive(); return; }
       inFlight = true;
-      const boot = bootProxy; bootProxy = null;
-      const fetchPx = () => loadProxy().catch(() => null);
+      const boot = bootFeed; bootFeed = null;
       try {
-        const b = map.getBounds();
-        if (!b) return;
-        const sw = b.getSouthWest(), ne = b.getNorthEast();
-        const beyond = !proxyHolds(sw, ne);
-        const direct = feedSrc === 'hafas';              // the test source is its file and nothing else
-        const held = view === true ? freshFeed(feed.proxy) : null;
-        // Past Graz, HAFAS is asked for the view alongside the proxy file, so
-        // the slower of the two sets the pace, not their sum. A failed HAFAS
-        // call there still leaves the Graz vehicles updating.
-        const [px, hx] = await Promise.all([
-          held || (boot ? boot.then(px0 => freshFeed(px0) || fetchPx()) : fetchPx()),
-          beyond && direct ? hafasRect(sw, ne).catch(e => e) : null
-        ]);
-        let outer = hx;
-        if (!px && !direct) throw new Error(i18('the new data source is not answering'));
-        if (!px && !beyond) outer = await hafasRect(sw, ne);   // poller down: HAFAS alone
-        if (outer instanceof Error) { if (!px) throw outer; outer = null; }
-        feed.proxy = px;
-        if (px && px !== held) noteHim(px.res.common);
-        if (outer) {
-          noteHim(outer.common);
-          feed.outer = { res: outer, t: Date.now(), stamp: 'h' + (++hafasSeq) };
-        } else if (!beyond) feed.outer = null;
+        const got = freshFeed(boot && await boot) || await loadFeed().catch(() => null);
+        if (!got) throw new Error(i18('the server is not answering'));
+        feed = got;
         showFeed();
         lastOk = Date.now();
         $('err').hidden = true;
@@ -4001,17 +3857,16 @@
       } finally {
         inFlight = false;
         updateLive();
-        if (pollAgain) { pollAgain = false; poll(true); }
       }
     }
 
-    // HAFAS times are "HHMMSS" or "ddHHMMSS" (dd = day offset)
+    // Times of day are "HHMMSS" or "ddHHMMSS" (dd = day offset)
     function hafasTime(t) {
       if (!t) return null;
       const s = String(t).length === 8 ? String(t).slice(2) : String(t);
       return s.slice(0, 2) + ':' + s.slice(2, 4);
     }
-    // minutes from now until a HAFAS time (midnight-wrap tolerant)
+    // minutes from now until such a time (midnight-wrap tolerant)
     function minsUntil(t) {
       if (!t) return null;
       const now = new Date();
@@ -4055,7 +3910,6 @@
       const clk = document.createElement('span');
       clk.className = 'clk'; clk.textContent = hafasTime(t) || '';
       row.append(tm, ln, dir, clk);
-      // (no reminder for a departure from the test source: the reminder service looks journeys up in HAFAS)
       // sched: when it is due by the timetable (the reminder service looks the run up around that time)
       if (stop && stop.lid && j.jid) row.appendChild(bellBtn({ lid: stop.lid, jid: j.jid, line: lineName(prod), dir: j.dirTxt || '', stop: stop.name, lead: 3, sched: st.dTimeS || st.dTimeR, live: t }));
       if (j.jid) {                                   // the row = this journey, like tapping the Bim
@@ -4070,7 +3924,7 @@
       return rows;
     }
     const shortStop = n => (n || '').replace(/^Graz /, '');
-    // HAFAS times are [dd]HHMMSS; compare the live prognosis against the schedule
+    // compare the live prognosis against the schedule
     function hafasMins(t) {
       if (!t) return null;
       const str = String(t);
@@ -4149,7 +4003,7 @@
         if (delay == null) for (const x of st) { const d = delayOf(x); if (d != null) { delay = d; break; } }
         if (delay != null && delay <= -EARLY_MAX) delay = null;
         const meta = { kindName, origin: nameAt(0), dest: nameAt(st.length - 1), nextStop, nextTime, jid, delay, up: j.up || null };
-        // HAFAS ships a heading with every report: dirGeo, a 32-sector compass
+        // the file has a heading with every report: dirGeo, a 32-sector compass
         // measured counterclockwise from EAST (verified against stop bearings:
         // median error 6°). Without it, a vehicle points north until its second
         // report — a few seconds of trams standing across the street.
@@ -4170,11 +4024,11 @@
           const cur = basePos(v, now);
           if (cur.lat === to.lat && cur.lng === to.lng && feedHead != null) v.targetHead = feedHead;
           // A jump no vehicle covers in one poll cycle means the tab was hidden
-          // (polling pauses) or HAFAS relocated the journey — gliding it would
+          // (polling pauses) or the source relocated the journey — gliding it would
           // read as a Bim sprinting across town to catch up. Teleport instead.
           const jump = metresBetween(cur, to);
           const snap = jump > (kind === 'train' ? 600 : 250);
-          // the proxy ships the street geometry between the two reports (j.pth):
+          // the file has the street geometry between the two reports (j.pth):
           // glide along it instead of the straight chord, which cuts corners
           // through building blocks. Without pth the chord is the fallback.
           v.route = snap ? null : buildGlidePath(cur, j.pth, to);
@@ -4505,40 +4359,10 @@
         wakeLock = null;
       }
     }
-    // service alerts (HAFAS HIM) collected from every board/feed response we
-    // already make, shown as a compact strip in the panel; tap to expand
-    const HIM = new Map();
-    function noteHim(common) {
-      for (const m of ((common && common.himL) || [])) {
-        const head = (m.head || '').replace(/<[^>]*>/g, '').trim();
-        if (!head) continue;
-        HIM.set(m.hid || head, { head, text: (m.text || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(),
-          prio: m.prio != null ? +m.prio : 999, t: Date.now() });
-      }
-      renderHim();
-    }
-    function renderHim() {
-      const bar = $('himbar'), cut = Date.now() - 15 * 60000;
-      for (const [k, m] of HIM) if (m.t < cut) HIM.delete(k);
-      const list = [...HIM.values()].sort((a, b) => a.prio - b.prio).slice(0, 2);
-      bar.replaceChildren();
-      for (const m of list) {
-        const row = document.createElement('button');
-        row.className = 'himrow';
-        const ic = document.createElement('span'); ic.className = 'himic'; ic.setAttribute('aria-hidden', 'true'); ic.textContent = '\u26a0';
-        const tx = document.createElement('span'); tx.textContent = m.head;
-        row.append(ic, tx);
-        row.addEventListener('click', () => { const open = row.classList.toggle('open'); tx.textContent = open && m.text ? m.head + ' \u2014 ' + m.text : m.head; });
-        bar.appendChild(row);
-      }
-      bar.hidden = !list.length;
-    }
-    // cached departure boards: the VPS poller writes /api/board/<extId>.json for
-    // the busy stops; anything else (or stale) goes to HAFAS directly
-    // With the test switch on, departures come from the new source through our
-    // server (/api/dep/, see tools/trias_poller.js) and from nowhere else. Its
-    // stop ids ride along in the HAFAS ones ("…@L=460304700@i=A×at:46:3047@");
-    // where that part is missing the number itself gives it away (46 03047 00).
+    // Departures come through our server (/api/dep/, see tools/trias_poller.js).
+    // The source's stop ids ride along in the app's own ("…@L=460304700@i=A×at:46:3047@");
+    // in favourites saved before December 2026 that part can be missing, then
+    // the number itself gives it away (46 03047 00).
     function triasRef(lid) {
       const m = /@i=A.(at:\d+:\d+)/.exec(lid || '');
       if (m) return m[1];
@@ -4546,22 +4370,14 @@
       return n ? 'at:' + n[1] + ':' + (+n[2]) : null;
     }
     async function boardFetch(lid, maxJny) {
-      if (feedSrc === 'trias') {
-        const ref = triasRef(lid);
-        if (!ref) throw new Error('no stop id');
-        const r = await fetch('./api/dep/' + ref + '.json', { cache: 'no-store', signal: withTimeout(9000) });
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        const res = (await r.json()).res;
-        return { ...res, jnyL: (res.jnyL || []).slice(0, maxJny) };
-      }
-      const m = /L=(\d+)/.exec(lid || '');
-      if (m) try {
-        const r = await fetch('./api/board/' + m[1] + '.json', { cache: 'no-store', signal: withTimeout(4000) });
-        if (r.ok) { const d = await r.json(); if (d && d.res && Date.now() - d.t < 90000) return d.res; }
-      } catch (e) {}
-      return hafas('StationBoard', { type: 'DEP', stbLoc: { lid }, maxJny });
+      const ref = triasRef(lid);
+      if (!ref) throw new Error('no stop id');
+      const r = await fetch('./api/dep/' + ref + '.json', { cache: 'no-store', signal: withTimeout(9000) });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const res = (await r.json()).res;
+      return { ...res, jnyL: (res.jnyL || []).slice(0, maxJny) };
     }
-    // Stops with the test switch on: our server publishes every stop within
+    // Stops: our server publishes every stop within
     // SEARCH_RADIUS_KM of Graz as one file (/api/stops.json, rewritten daily
     // by tools/trias_poller.js). It is fetched once, and the stop badges, the
     // nearest stops and the stop search are all answered from it here, with
@@ -4603,7 +4419,7 @@
       }
       return loadTriasStops.p;
     }
-    // the stops within maxDist metres, nearest first, in the shape LocGeoPos answers in
+    // the stops within maxDist metres, nearest first
     function nearStops(list, lat, lng, maxDist, maxLoc) {
       const dLat = maxDist / 111000, dLng = dLat / Math.cos(lat * Math.PI / 180), hits = [];
       for (const s of list) {
@@ -4611,18 +4427,9 @@
         const d = metresBetween({ lat, lng }, s);
         if (d <= maxDist) hits.push({ s, d });
       }
-      return hits.sort((a, b) => a.d - b.d).slice(0, maxLoc).map(h => ({
-        type: 'S', name: h.s.name, lid: h.s.lid, pCls: h.s.tram ? 16 : 0,
-        crd: { x: Math.round(h.s.lng * 1e6), y: Math.round(h.s.lat * 1e6) }, globalIdL: [{ id: h.s.ref }]
-      }));
+      return hits.sort((a, b) => a.d - b.d).slice(0, maxLoc).map(h => h.s);
     }
-    async function stopsNear(lat, lng, maxDist, maxLoc) {
-      if (feedSrc === 'trias') return { locL: nearStops(await loadTriasStops(), lat, lng, maxDist, maxLoc) };
-      return hafas('LocGeoPos', {
-        ring: { cCrd: { x: Math.round(lng * 1e6), y: Math.round(lat * 1e6) }, maxDist, minDist: 0 },
-        getStops: true, getPOIs: false, maxLoc
-      });
-    }
+    const stopsNear = async (lat, lng, maxDist, maxLoc) => nearStops(await loadTriasStops(), lat, lng, maxDist, maxLoc);
     // Stop search: every typed word has to be in the name, anywhere ("bahnhof"
     // finds Hauptbahnhof). The nearest to Graz come first, which is also how
     // the list is ordered in the end. Umlauts may be typed plain.
@@ -4696,7 +4503,7 @@
       if (!useJid || !map || !map.isStyleLoaded()) return;     // retryLineRoute() draws it later
       lineRouteTried = line;
       try {
-        const res = await journeyDetails(useJid, { getPolyline: true });
+        const res = await journeyDetails(useJid);
         const poly = res.common && res.common.polyL && res.common.polyL[0];
         if (lineFocus === line && poly && poly.crdEncYX)
           setLine('linefocus', decodePath(poly.crdEncYX), { 'line-color': vehColor(kind || (v && v.kind) || 'bus', line), 'line-opacity': 0.85, 'line-width': 5 });
@@ -4985,23 +4792,14 @@
       setSheet('full');
       if (!trip.from) setTimeout(() => $('from').focus(), 380);
       if (dest.lid) return;
-      // Coordinate destination (landmark): HAFAS's own foot heuristics happily
+      // Coordinate destination (landmark): a trip search to a point can happily
       // ride past the nearest sensible stop and walk back across the river.
       // Pick the alighting stop OURSELVES — the nearby stop with the shortest
       // REAL walking time (OSM foot router) — route the transit trip there,
       // and carry the final walk separately (rendered + drawn by us).
       try {
-        const res = await stopsNear(dest.lat, dest.lng, 600, 8);
-        const cands = [], seenK = new Set();
-        for (const l of (res.locL || [])) {
-          if (l.type !== 'S' || !l.crd || !l.lid) continue;
-          const gid = (l.globalIdL && l.globalIdL[0] && l.globalIdL[0].id) || l.name;
-          const key = String(gid).split(':').slice(0, 3).join(':');
-          if (seenK.has(key)) continue;
-          seenK.add(key);
-          cands.push({ lid: l.lid, name: shortStop(l.name), lat: l.crd.y / 1e6, lng: l.crd.x / 1e6 });
-          if (cands.length >= 3) break;
-        }
+        const cands = (await stopsNear(dest.lat, dest.lng, 600, 3))
+          .map(s => ({ lid: s.lid, name: shortStop(s.name), lat: s.lat, lng: s.lng }));
         if (!cands.length) return;
         const walks = await Promise.all(cands.map(c =>
           fetch('https://routing.openstreetmap.de/routed-foot/route/v1/foot/' +
@@ -5053,12 +4851,11 @@
     // nearest stop + its next departures: how you actually GET to the building
     async function fillGetThere(slot, lat, lng) {
       try {
-        const res = await stopsNear(lat, lng, 450, 1);
-        const near = (res.locL || []).find(l => l.type === 'S' && l.crd);
+        const [near] = await stopsNear(lat, lng, 450, 1);
         if (!near) return;
-        const nlat = near.crd.y / 1e6, nlng = near.crd.x / 1e6;
-        const dist = Math.round(metresBetween({ lat, lng }, { lat: nlat, lng: nlng }));
-        const isTram = !!(near.pCls & 16);
+        const nlat = near.lat, nlng = near.lng;
+        const dist = Math.round(metresBetween({ lat, lng }, near));
+        const isTram = near.tram;
         const sb = await boardFetch(near.lid, 3);
         const prodL = (sb.common && sb.common.prodL) || [];
         const box = document.createElement('div');
@@ -5141,24 +4938,10 @@
       }
       NEAR.busy = true;
       try {
-        const res = await stopsNear(pos.lat, pos.lng, 700, 12);
-        // one entry per station, not per platform (same grouping as the map badges)
-        const groups = new Map();
-        for (const l of (res.locL || [])) {
-          if (l.type !== 'S' || !l.crd || !l.lid) continue;
-          const gid = (l.globalIdL && l.globalIdL[0] && l.globalIdL[0].id) || l.name;
-          const key = String(gid).split(':').slice(0, 3).join(':');
-          const g = groups.get(key);
-          if (!g) groups.set(key, { loc: l, tram: !!(l.pCls & 16) });
-          else g.tram = g.tram || !!(l.pCls & 16);
-        }
-        const near2 = [...groups.values()]
-          .map(g => ({ ...g, d: metresBetween(pos, { lat: g.loc.crd.y / 1e6, lng: g.loc.crd.x / 1e6 }) }))
-          .sort((a, b) => a.d - b.d).slice(0, 2);
+        const near2 = await stopsNear(pos.lat, pos.lng, 700, 2);
         const blocks = [];
-        for (const g of near2) {
-          const sb = await boardFetch(g.loc.lid, 6);
-          noteHim(sb.common);
+        for (const s of near2) {
+          const sb = await boardFetch(s.lid, 6);
           const prodL = (sb.common && sb.common.prodL) || [];
           const block = document.createElement('div');
           block.className = 'nearblock';
@@ -5166,13 +4949,12 @@
           srow.className = 'gtstop';
           const badge = document.createElement('span');
           badge.className = 'gtbadge';
-          badge.innerHTML = hBadgeSVG(g.tram ? cssv('--tram') : '#5b6472');
-          const nm = document.createElement('span'); nm.textContent = shortStop(g.loc.name);
+          badge.innerHTML = hBadgeSVG(s.tram ? cssv('--tram') : '#5b6472');
+          const nm = document.createElement('span'); nm.textContent = shortStop(s.name);
           const gd = document.createElement('span');
-          gd.className = 'gd'; gd.textContent = Math.round(g.d) + ' m';
+          gd.className = 'gd'; gd.textContent = Math.round(metresBetween(pos, s)) + ' m';
           srow.append(badge, nm, gd);
-          const fdata = { lid: g.loc.lid, name: shortStop(g.loc.name), tram: g.tram,
-            lat: g.loc.crd.y / 1e6, lng: g.loc.crd.x / 1e6 };
+          const fdata = { lid: s.lid, name: shortStop(s.name), tram: s.tram, lat: s.lat, lng: s.lng };
           srow.addEventListener('click', () => openStopData(fdata));
           const rows = document.createElement('div'); rows.className = 'stops';
           const seenLine = new Set();
@@ -5307,7 +5089,7 @@
         $('livetxt').textContent = i18('Nothing moving in this view — zoom out, or it may simply be a quiet hour');
       }
     }
-    // HAFAS ships routes as Google-encoded polylines (lat,lng order, 1e5 precision)
+    // Routes come as Google-encoded polylines (lat,lng order, 1e5 precision)
     function decodePath(str) {
       const pts = []; let i = 0, lat = 0, lng = 0;
       while (i < str.length) {
@@ -5324,15 +5106,13 @@
     let routeLine = null;
     function clearRoute() { if (routeLine) { removeLine('route'); routeLine = null; } }
 
-    // A journey's stops and route line. A vehicle from the test source is not
-    // known to HAFAS: its answer is a file the VPS writes per vehicle, in the
-    // same shape but with timetable times only. The live times of its next
-    // stops travel with the feed (v.up: [index of the first, clock | null, …])
-    // and are filled in here; the stops before those are behind it, whatever the
-    // timetable says (a vehicle ahead of time).
-    async function journeyDetails(jid, opts) {
-      if (String(jid).indexOf('trias|') !== 0) return hafas('JourneyDetails', { jid, ...opts });
-      const r = await fetch('./api/run/' + encodeURIComponent(String(jid).slice(6)) + '.json', { cache: 'no-store', signal: withTimeout(6000) });
+    // A journey's stops and route line: a file the server writes per vehicle, with
+    // timetable times only. The live times of its next stops travel with the feed
+    // (v.up: [index of the first, clock | null, …]) and are filled in here; the
+    // stops before those are behind it, whatever the timetable says (a vehicle
+    // ahead of time).
+    async function journeyDetails(jid) {
+      const r = await fetch('./api/run/' + encodeURIComponent(String(jid).replace(/^trias\|/, '')) + '.json', { cache: 'no-store', signal: withTimeout(6000) });
       if (!r.ok) throw new Error('HTTP ' + r.status);
       const res = (await r.json()).res, v = vehicles.get(jid);
       return fillLive(res, v && v.up);
@@ -5349,7 +5129,7 @@
 
     async function drawRoute(v, box, extras) {
       try {
-        const res = await journeyDetails(v.jid, { getPolyline: true, getPasslist: true });
+        const res = await journeyDetails(v.jid);
         if (!box.isConnected) return;   // card closed or replaced meanwhile: not its route any more
         const poly = res.common && res.common.polyL && res.common.polyL[0];
         if (poly && poly.crdEncYX) try {   // (throws before the basemap style has loaded: the card still fills)
@@ -5497,7 +5277,7 @@
     function pickSuggestion(which, item) {
       stopSugg(which);
       if (which === 'to') { trip.finalWalk = null; saveRecent(item); }
-      // stops carry a HAFAS id (exact routing); places go in as coordinates
+      // stops carry an id (exact routing); places go in as coordinates
       trip[which] = item.lid
         ? { lid: item.lid, name: item.name }
         : { crd: { x: Math.round(item.lon * 1e6), y: Math.round(item.lat * 1e6) }, name: item.name };
@@ -5568,7 +5348,7 @@
     // a point is named after the nearest stop when there is one
     async function placeName(at) {
       try {
-        const near = ((await stopsNear(at.lat, at.lng, 350, 1)).locL || []).find(l => l.type === 'S');
+        const [near] = await stopsNear(at.lat, at.lng, 350, 1);
         if (near) return i18('Near ') + shortStop(near.name);
       } catch (e) {}
       return i18('Map point');
@@ -5611,7 +5391,7 @@
       $('pickpin').hidden = $('pickbar').hidden = true;
       if (pins[which]) pins[which].setMap(map);
       if (!back) return;
-      closeSettings();
+      closePane();
       if (isMobile()) setSheet('full'); else togglePanel(false);
       $('pick-' + which).focus({ preventScroll: true });
     }
@@ -5645,19 +5425,17 @@
       return d;
     }
 
-    // The Verbund's search covers all of Austria: "Hauptbahnhof" returns Wien and
-    // Innsbruck before Graz. This app is about Graz, so results are restricted to
-    // the region and ordered by distance from the city.
+    // This app is about Graz, so what is found is restricted to the region and
+    // ordered by distance from the city.
     const SEARCH_RADIUS_KM = 40;
     function kmFromGraz(lat, lon) {
       const dy = (lat - GRAZ.lat) * 111.32;
       const dx = (lon - GRAZ.lng) * 111.32 * Math.cos(lat * Math.PI / 180);
       return Math.hypot(dx, dy);
     }
-    // Transit search alone can't find "my doctor": HAFAS has stops, addresses and a
-    // few POI categories, but no Ordinationen. Photon (Komoot's OSM geocoder, free
-    // and CORS-open) fills that in. Results from both are merged and ranked by
-    // distance from Graz.
+    // The stop list alone can't find "my doctor" or an address. Photon
+    // (Komoot's OSM geocoder, free and CORS-open) fills that in. Results from both
+    // are merged and ranked by distance from Graz.
     const POI_LABEL = {
       doctors: 'Doctor', dentist: 'Dentist', pharmacy: 'Pharmacy', hospital: 'Hospital',
       clinic: 'Clinic', veterinary: 'Vet', restaurant: 'Restaurant', cafe: 'Café',
@@ -5672,24 +5450,11 @@
     function poiKind(key, value) {
       return i18(POI_LABEL[value] || (key === 'shop' ? 'Shop' : 'Place'));
     }
-    async function searchHafas(q) {
-      try {
-        const res = await hafas('LocMatch', { input: { field: 'S', loc: { type: 'ALL', name: q + '?' }, maxLoc: 30 } });
-        return ((res.match && res.match.locL) || []).filter(l => l.lid && l.crd).map(l => ({
-          name: l.name,
-          sub: '',
-          kind: i18(l.type === 'S' ? 'Stop' : l.type === 'A' ? 'Address' : 'Place'),
-          isStop: l.type === 'S', isAddr: l.type === 'A',
-          lid: l.lid,
-          lat: l.crd.y / 1e6, lon: l.crd.x / 1e6
-        }));
-      } catch (e) { return []; }
-    }
-    // With the test switch on nothing else knows addresses, so streets and
-    // house numbers are taken from here too: "Herrengasse 3" is offered as the
-    // address itself, beside the shops that sit at it.
+    // Nothing else knows addresses, so streets and house numbers are taken
+    // from here too: "Herrengasse 3" is offered as the address itself, beside
+    // the shops that sit at it.
     const STREET = /^(residential|living_street|pedestrian|primary|secondary|tertiary|unclassified)$/;
-    function photonItems(features, q, addr) {
+    function photonItems(features, q) {
       const out = [], seen = new Set(), num = /\d/.test(q || '');
       for (const f of features || []) {
         const p = f.properties, g = f.geometry;
@@ -5697,14 +5462,12 @@
         const lat = g.coordinates[1], lon = g.coordinates[0];
         const town = p.city || p.district || '';
         const street = p.osm_key === 'highway';
-        if (addr) {
-          const a = street ? (STREET.test(p.osm_value) ? p.name : '')
-            : (p.street && p.housenumber && (num || !p.name)) ? p.street + ' ' + p.housenumber : '';
-          const k = a + '|' + town;
-          if (a && !seen.has(k)) {
-            seen.add(k);
-            out.push({ name: a, sub: [p.postcode, town].filter(Boolean).join(' '), kind: i18('Address'), isStop: false, isAddr: true, lat, lon });
-          }
+        const a = street ? (STREET.test(p.osm_value) ? p.name : '')
+          : (p.street && p.housenumber && (num || !p.name)) ? p.street + ' ' + p.housenumber : '';
+        const k = a + '|' + town;
+        if (a && !seen.has(k)) {
+          seen.add(k);
+          out.push({ name: a, sub: [p.postcode, town].filter(Boolean).join(' '), kind: i18('Address'), isStop: false, isAddr: true, lat, lon });
         }
         if (!p.name || street) continue;                       // roads/footways aren't places
         const bits = [p.street, p.housenumber].filter(Boolean).join(' ');
@@ -5712,51 +5475,27 @@
       }
       return out;
     }
-    async function searchPhoton(q, addr) {
+    async function searchPhoton(q) {
       try {
         const url = 'https://photon.komoot.io/api?q=' + encodeURIComponent(q) +
           '&lat=' + GRAZ.lat + '&lon=' + GRAZ.lng + '&limit=15&lang=de';
         // a free public service: a stall must not hold the list open-ended
-        // (the list draws HAFAS's answer meanwhile, so a slow Photon costs nothing)
+        // (the list shows the stops meanwhile, so a slow Photon costs nothing)
         const r = await fetch(url, { signal: withTimeout(8000) });
         if (!r.ok) return [];
         const d = await r.json();
-        return photonItems(d.features, q, addr);
+        return photonItems(d.features, q);
       } catch (e) { return []; }
     }
 
-    // one row per place: HAFAS lists "Graz Jakominiplatz" (stop) and
-    // "Jakominiplatz, 8010 Graz" (address), Photon the square itself, often
-    // twice. Same name within 150 m is the same place (within 30 m even when
-    // Photon's street lines differ); stops are kept first so they win (exact
-    // routing), then HAFAS entries over Photon's.
+    // one row per place: the stop list has "Graz Jakominiplatz", Photon the square
+    // itself, often twice. Same name within 150 m is the same place (within 30 m
+    // even when Photon's street lines differ); stops are kept first so they win
+    // (exact routing).
     const sameName = s => s.toLowerCase().replace(/^graz[ ,]+/, '')
       .replace(/,\s*(\d{4}\s+)?graz\b[^,]*$/, '').replace(/,\s*\d{4}\s+[^,]*$/, '').replace(/\s+/g, ' ').trim();
-    // HAFAS ranks Austria-wide, thirty hits at a time: "St. Peter" is St. Peter
-    // im Sulmtal and St. Peter in der Au, "Herrengasse 3" every Herrengasse
-    // from Wien to Kittsee, and not one hit in Graz. When the plain query
-    // finds little in the city it is asked again with "Graz " in front; that
-    // answer is fuzzy ("Graz Weiz" matches Zweiglgasse), so only hits in the
-    // city that really carry the typed words are kept.
-    const CITY_KM = 12;
     const searchWords = s => s.toLowerCase().replace(/ß/g, 'ss').replace(/\bsankt\b/g, 'st')
       .replace(/^graz[ ,]+/, '').replace(/[^a-z0-9äöü]+/g, ' ').trim();
-    function wantsCityRetry(q, list) {
-      return q.length >= 3 && !/^graz\b/i.test(q) &&
-        list.filter(x => kmFromGraz(x.lat, x.lon) <= CITY_KM).length < 3;
-    }
-    function cityHits(q, list) {
-      const w = searchWords(q);
-      if (!w) return [];
-      return list.filter(x => {
-        if (kmFromGraz(x.lat, x.lon) > CITY_KM) return false;
-        const n = ' ' + searchWords(x.name) + ' ', i = n.indexOf(' ' + w);
-        if (i < 0) return false;
-        // a stop may complete the last typed word ("St. Pet" -> St.Peter); an
-        // address or POI must carry it whole ("Herrengasse 3" is not no. 30)
-        return x.isStop || n[i + 1 + w.length] === ' ';
-      });
-    }
     function mergeSugg(a, b, q) {
       const cands = [...a, ...b]
         .map(x => ({ ...x, d: kmFromGraz(x.lat, x.lon) }))
@@ -5783,8 +5522,8 @@
     function searchLoc(q, box, which) {
       const seq = ++suggSeq[which];
       if (!q || q.length < 2) { if (!q && which === 'to' && RECENT.length) showRecents('to'); else box.hidden = true; return; }
-      // draw as each source lands: a slow HAFAS must not hold back Photon's
-      // places (or the reverse). Answers for an older query, or after a pick,
+      // draw as each source lands: the stops must not wait for Photon's places
+      // (or the reverse). Answers for an older query, or after a pick,
       // Clear or blur, are dropped.
       let a = null, b = null;
       const draw = () => {
@@ -5792,17 +5531,8 @@
         const list = mergeSugg(a || [], b || [], q);
         if (list.length || (a !== null && b !== null)) renderSuggestions(which, list, box);
       };
-      const own = feedSrc === 'trias';      // the stop list we hold: nothing to ask twice
-      (own ? searchTrias(q) : searchHafas(q)).then(r => {
-        a = r; draw();
-        if (own || !wantsCityRetry(q, r)) return;
-        // (only once the typing has paused: one extra request per query, not per key)
-        setTimeout(() => {
-          if (seq !== suggSeq[which]) return;
-          searchHafas('Graz ' + q).then(r2 => { a = a.concat(cityHits(q, r2)); draw(); });
-        }, 200);
-      });
-      searchPhoton(q, own).then(r => { b = r; draw(); });
+      searchTrias(q).then(r => { a = r; draw(); });
+      searchPhoton(q).then(r => { b = r; draw(); });
     }
     function renderSuggestions(which, near, box) {
       suggState[which] = near;
@@ -5893,9 +5623,8 @@
     });
 
     function showTripErr(m) { $('triperr').textContent = m; $('triperr').hidden = false; }
-    const locArg = o => o.lid ? { lid: o.lid } : { type: 'C', name: o.name, crd: o.crd };
 
-    // "Depart at" / "Arrive by": HAFAS takes outDate/outTime plus a direction flag
+    // "Depart at" / "Arrive by": a day, a time and a direction flag
     let tmode = 'n';               // n: leave now · d: depart at · a: arrive by
     function setTmode(v) {
       tmode = v;
@@ -5916,9 +5645,8 @@
       const b = e.target.closest('button[data-v]');
       if (b) setTmode(b.dataset.v);
     });
-    // With the test switch on the connections come from the new source too:
-    // the question is posted to our server (/api/trip, see tools/trias_poller.js),
-    // which answers in the shape TripSearch does. An end of the trip is a stop
+    // Connections: the question is posted to our server (/api/trip, see
+    // tools/trias_poller.js), which answers with trips. An end of the trip is a stop
     // id or a point; what the user called the point stays here and is written
     // back into the answer.
     function tripEndArg(o) {
@@ -5938,11 +5666,6 @@
       return q;
     }
     async function tripSearch(from, to, when) {
-      if (feedSrc !== 'trias') return hafas('TripSearch', {
-        depLocL: [locArg(from)], arrLocL: [locArg(to)],
-        getPolyline: true, getPasslist: true, maxChg: 3, numF: 5,
-        ...when
-      });
       const q = tripQuestion(from, to, when);
       if (!q) throw new Error('no place');
       const r = await fetch('./api/trip', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(q),
@@ -6311,7 +6034,7 @@
       // closed: the stub reads "tap to plan a trip" and has to open the form,
       // not bring the card back. closeCard() comes back here without the card.
       if (state === 'peek' && document.body.classList.contains('card-mode')) { closeCard('peek'); return; }
-      if (state === 'peek') closeSettings();   // same for the settings: the stub opens the form
+      if (state === 'peek') closePane();   // same for the settings: the stub opens the form
       const prev = sheetState();
       if (state !== 'full') dismissKeyboard();
       document.body.classList.remove('panel-hidden');
@@ -6538,7 +6261,7 @@
     }
     // the map ends around Graz: say so instead of going to its edge
     function awayFromGraz(ll) {
-      if (feedSrc !== 'trias' || inArea(ll.lat, ll.lng)) return false;
+      if (inArea(ll.lat, ll.lng)) return false;
       meSetFollow(false);
       toast(i18('You are outside the area BimRadar covers (Graz and surroundings)'), 6000);
       return true;
@@ -6574,10 +6297,8 @@
           if (awayFromGraz(ll)) return;
           if (map) zoomIn(ll, 15.8, 700);
           try {
-            const res = await stopsNear(ll.lat, ll.lng, 600, 1);
-            const near = (res.locL || []).find(l => l.type === 'S' && l.crd);
-            if (near) openStopData({ lid: near.lid, name: shortStop(near.name),
-              lat: near.crd.y / 1e6, lng: near.crd.x / 1e6 });
+            const [near] = await stopsNear(ll.lat, ll.lng, 600, 1);
+            if (near) openStopData({ lid: near.lid, name: shortStop(near.name), lat: near.lat, lng: near.lng });
             else toast(i18('No stop found nearby'));
           } catch (e) { toast(i18('No stop found nearby')); }
         }, () => toast(i18('Location unavailable — check the site permission')));
@@ -6702,10 +6423,9 @@
       paintInstall();
     });
     // ---------- settings ----------
-    $('setbtn').addEventListener('click', () => openSettings());
-    $('setback').addEventListener('click', closeSettings);
-    // the legal notice is the last part of the settings; its own link opens them there
-    $('aboutbtn').addEventListener('click', () => openSettings($('legal')));
+    for (const p in PANES) $(PANES[p]).addEventListener('click', () => openPane(p));
+    $('setback').addEventListener('click', closePane);
+    $('legalback').addEventListener('click', closePane);
     $('setlang').addEventListener('click', e => {
       const b = e.target.closest('button[data-v]');
       if (!b || b.dataset.v === LANG) return;
@@ -6713,27 +6433,10 @@
       location.reload();                       // every built string re-renders in the new language
     });
     // ...and the reload comes back to where the language was changed
-    try { if (sessionStorage.getItem('bm_set') === '1') { sessionStorage.removeItem('bm_set'); openSettings(); } } catch (e) {}
-    // the source switch: flip, remember, and ask at once. The two sources name
-    // their vehicles differently, so the next report replaces every marker.
-    // (The credit on the map follows at the next start.)
-    $('srcbtn').addEventListener('click', () => {
-      feedSrc = feedSrc === 'trias' ? 'hafas' : 'trias';
-      try { if (feedSrc === 'hafas') localStorage.setItem('bm_src', 'hafas'); else localStorage.removeItem('bm_src'); } catch (e) {}
-      paintSrcBtn();
-      limitMap();
-      try { info.close(); } catch (e) {}
-      clearRoute();
-      poll(true);
-      // departures shown or remembered are the other source's
-      favDep.t = 0; favDep.txt = ''; NEAR.t = 0;
-      updatePeek(); refreshNearby(true);
-      // ...and so are the stop badges
-      clearStops(); lastStopKey = ''; loadStops();
-    });
+    try { if (sessionStorage.getItem('bm_set') === '1') { sessionStorage.removeItem('bm_set'); openPane('setpane'); } } catch (e) {}
     // the connection went or came back: say so at once, and ask again the moment it is back
     window.addEventListener('offline', () => { updateLive(); updatePeekText(); if (MOBILE_MQ.matches) toast(i18('No internet connection')); });
-    window.addEventListener('online', () => { updateLive(); updatePeekText(); poll(true); });
+    window.addEventListener('online', () => { updateLive(); updatePeekText(); poll(); });
     if ('serviceWorker' in navigator) {
       window.addEventListener('load',() => navigator.serviceWorker.register('./sw.js').catch(() => {}));
     }
