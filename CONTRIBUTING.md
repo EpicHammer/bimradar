@@ -7,21 +7,19 @@ PRs welcome! A few things that make this repo unusual — and easy:
 No build step, no keys, no dependencies:
 
 ```bash
-npx serve .        # or any static file server, then open the printed URL
+node tools/dev.js            # then open http://localhost:8080
 ```
 
-Switch *New data source* off in the settings: the default source needs our
-server. You're then running the real app against live Graz data (the client falls
-back to querying HAFAS directly when the `/api/vehicles.json` feed isn't there).
+The files come from your folder, the live Graz data from bimradar.at (the timetable
+interface behind it needs an access of its own). Reminders don't work locally.
 
 ## The shape of the code
 
 - **The whole app is one file, `index.html`** (~4.5k lines, inline JS/CSS).
   Keep PRs small and focused — two large PRs against one file will conflict.
-- `tools/feed_poller.js` — the feed proxy of the old source (zero npm deps).
-- `tools/trias_poller.js` — the app's default feed, from the official TRIAS
-  interface ("New data source" in the settings switches back to the old one). It
-  runs beside the feed proxy and logs a comparison. It also answers the app's departure boards and trip searches:
+- `tools/trias_poller.js` — runs on the server: works out where every vehicle is from
+  the official TRIAS timetable interface and writes the one file all apps read
+  (`/api/trias.json`). It also answers the departure boards and trip searches:
   it listens on `127.0.0.1:9093`, and the web server has to hand `/api/dep/`
   and `/api/trip` to that port (nginx: `location /api/dep/ { proxy_pass
   http://127.0.0.1:9093; }` and the same for `location = /api/trip`, placed
@@ -41,8 +39,8 @@ seconds** (a webhook on the server pulls, deploys, health-checks). Notes:
 
 - **Don't bump the service-worker cache version** in `sw.js` — the deploy
   stamps it with the commit sha automatically.
-- If your change touches `tools/feed_poller.js`, the feed service is
-  restarted automatically as part of the deploy.
+- If your change touches `tools/trias_poller.js` or `tools/push_server.js`, that
+  service is restarted automatically as part of the deploy.
 
 ## Before you open a PR
 

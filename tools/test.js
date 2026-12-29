@@ -8,7 +8,6 @@ const fs = require('node:fs'), path = require('node:path'), vm = require('node:v
 const root = path.join(__dirname, '..');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8').replace(/\r\n/g, '\n');
 const script = html.slice(html.lastIndexOf('<script>') + 8, html.lastIndexOf('</script>'));
-const poller = fs.readFileSync(path.join(root, 'tools/feed_poller.js'), 'utf8').replace(/\r\n/g, '\n');
 
 let failed = 0, passed = 0;
 const later = [];                                   // checks that need a moment; waited for at the end
@@ -116,39 +115,11 @@ ok(K.kindOf({ prodCtx: { catOutL: 'S-Bahn', line: 'S1' } }) === 'train', 'kindOf
 ok(K.kindOf({ prodCtx: { catOutL: 'Stadtbus', line: '40' } }) === 'bus', 'kindOf bus');
 ok(K.lineName({ prodCtx: { line: 'xxx' }, nameS: 'RJX 164' }) === 'RJX 164', 'lineName long-distance fallback');
 
-// ---- 4. polyline decoding (client + poller agree) ----
+// ---- 4. polyline decoding ----
 const D = box(script, ['decodePath']);
-const P = box(poller, ['decodePoly', 'cumDist', 'project', 'slicePoly', 'pathBetween']);
 const enc = '_p~iF~ps|U_ulLnnqC_mqNvxq`@';                 // Google's reference example
-const pts = D.decodePath(enc), pp = P.decodePoly(enc);
+const pts = D.decodePath(enc);
 ok(pts.length === 3 && near(pts[0].lat, 38.5, 1e-5) && near(pts[2].lng, -126.453, 1e-5), 'decodePath reference polyline');
-ok(pp.length === 3 && near(pp[1][0], 40.7, 1e-5) && near(pp[1][1], -120.95, 1e-5), 'poller decodePoly agrees');
-
-// ---- 5. poller geometry ----
-const line = [[47.07, 15.43], [47.07, 15.44], [47.07, 15.45]];      // ~760 m per segment, due east
-const cum = P.cumDist(line);
-ok(near(cum[2], 2 * cum[1], 0.5) && cum[1] > 700 && cum[1] < 800, 'cumDist');
-const pr = P.project([47.0701, 15.435], line);
-ok(pr[0] === 0 && near(pr[1], 0.5, 0.01) && pr[2] > 5 && pr[2] < 20, 'project onto segment');
-const sl = P.slicePoly(line, cum, cum[1] * 0.5, cum[1] * 1.5);
-ok(sl.length === 3 && near(sl[0][1], 15.435, 1e-4) && near(sl[2][1], 15.445, 1e-4), 'slicePoly interpolates both ends');
-ok(P.pathBetween([47.07, 15.431], [47.07, 15.449], line).length === 1, 'pathBetween ships the middle vertex');
-ok(P.pathBetween([47.07, 15.449], [47.07, 15.431], line).length === 0, 'pathBetween refuses to go backwards');
-
-// ---- 5b. the proxy feed is trimmed to exactly what the client reads ----
-{
-  const S = box(poller, ['slimFeed']);
-  const thin = S.slimFeed({
-    common: { locL: [{ name: 'Graz Jakominiplatz', crd: {}, lid: 'x' }], icoL: [{}], opL: [{}], himL: [{ hid: 'h', head: 'Umleitung' }],
-      prodL: [{ name: 'Tram 4', nameS: '4', cls: 16, icoX: 0, prodCtx: { line: '4', catOutL: 'Straßenbahn', catOutS: 's00', lineId: 'x' } }] },
-    jnyL: [{ jid: 'a', prodX: 0, pos: { x: 1, y: 2 }, dirGeo: 3, dirTxt: 'Puntigam', date: '20261003', proc: 1, seg: [[1, 2], [3, 4]], st: [], sp: 0,
-      stopL: [{ locX: 0, dTimeS: '120000', dTimeR: '120100', dInS: true }] }] });
-  ok(K.kindOf(thin.common.prodL[0]) === 'tram' && K.lineName(thin.common.prodL[0]) === '4' &&
-     thin.common.locL[0].name === 'Graz Jakominiplatz' && thin.common.himL.length === 1 &&
-     T.delayOf(thin.jnyL[0].stopL[0]) === 1 && thin.jnyL[0].dirGeo === 3 && thin.jnyL[0].seg.length === 2 &&
-     !thin.common.icoL && !thin.jnyL[0].date && !('dInS' in thin.jnyL[0].stopL[0]),
-     'slimFeed keeps exactly what the client reads');
-}
 
 // ---- 6. i18n: every i18('...') key that should be German has an entry ----
 {
