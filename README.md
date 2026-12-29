@@ -67,7 +67,9 @@ the first time 3D is switched on.
 
 Canonical line names come from the official GTFS feed
 (© [Mobilitätsverbünde Österreich](https://data.mobilitaetsverbuende.at),
-Datenlizenz MVO), pre-processed into the 3.6 KB `data/lines.json`. Line **colours** are
+Datenlizenz MVO), pre-processed into the 3.6 KB `data/lines.json`. Everything that
+  comes from others, with its licence, is listed on
+  [bimradar.at/licences](https://bimradar.at/licences/) and in `vendor/licences.txt`. Line **colours** are
 not in that feed — they were taken from the published network plan.
 
 The underlying data is produced by the operators who run the vehicles: Graz Linien
