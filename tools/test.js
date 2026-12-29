@@ -1070,6 +1070,9 @@ async function pushTests() {
   ok(ctx.start('?line=5').join() === '5', 'line view: a ?line= link still opens with its line');
 }
 
+// ---- the tilt stays: two fingers on the map must not flatten it ----
+ok(/new maplibregl\.Map\(\{[\s\S]{0,1200}touchPitch: false/.test(script), 'map: no two-finger tilt, so the view cannot be flattened by accident');
+
 pushTests().catch(e => ok(false, 'push tests threw: ' + e.message)).then(() => Promise.all(later)).then(() => {
   console.log((failed ? 'FAILED ' : 'ok ') + passed + ' passed, ' + failed + ' failed');
   process.exit(failed ? 1 : 0);
