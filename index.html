@@ -3368,7 +3368,8 @@
         attributionControl: feedSrc === 'trias' ? { compact: true } : { compact: true, customAttribution:
           'Daten: <a href="https://www.verbundlinie.at" target="_blank" rel="noopener">Verbund Linie</a>' },
         pitch: pitched ? 45 : 0,
-        dragRotate: false, pitchWithRotate: false, maxPitch: 45
+        // no two-finger tilt: it only flattened the map by accident, with no way back
+        dragRotate: false, pitchWithRotate: false, touchPitch: false, maxPitch: 45
       });
       // rotation is off for good — the top-down vehicle art only reads north-up
       if (map.touchZoomRotate) map.touchZoomRotate.disableRotation();
