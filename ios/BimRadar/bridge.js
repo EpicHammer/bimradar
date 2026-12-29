@@ -8,7 +8,8 @@
   window.BIM_NATIVE = {
     remind: r => ask({ do: 'remind', ...r }),          // 'set' or 'denied'
     forget: id => ask({ do: 'forget', id }),
-    reminders: () => ask({ do: 'reminders' })          // still to ring: [{ id, title, body, at }]
+    reminders: () => ask({ do: 'reminders' }),         // still to ring: [{ id, title, body, at }]
+    phoneLook: () => ask({ do: 'phoneLook' })          // 'light' or 'dark', whatever the app has pinned
   };
 
   // ---- location: asked for once by the app, not a second time by the page ----

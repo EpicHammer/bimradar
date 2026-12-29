@@ -1039,6 +1039,19 @@ async function pushTests() {
 // ---- the tilt stays: two fingers on the map must not flatten it ----
 ok(/new maplibregl\.Map\(\{[\s\S]{0,1200}touchPitch: false/.test(script), 'map: no two-finger tilt, so the view cannot be flattened by accident');
 
+// ---- light and dark: the button must not cut the app off from the phone's setting for good ----
+later.push((async () => {
+  const ctx = vm.createContext({});
+  vm.runInContext('let phone = "light", pref = "auto"; const window = { matchMedia: () => ({ matches: phone === "dark" }) };\n' +
+    'const themePref = () => pref, setThemePref = v => { pref = v; }, isDark = () => pref === "auto" ? phone === "dark" : pref === "dark";\n' +
+    lift(script, 'flipTheme') + '\nthis.press = async p => { if (p) phone = p; await flipTheme(); return pref; };' +
+    '\nthis.native = p => { window.BIM_NATIVE = { phoneLook: async () => p }; };', ctx);
+  ok(await ctx.press() === 'dark' && await ctx.press() === 'auto', 'look: pressed twice, the app follows the phone again');
+  ok(await ctx.press('dark') === 'light' && await ctx.press() === 'auto', 'look: the same on a dark phone');
+  ctx.native('light');                             // the page sees dark, the iPhone is light
+  ok(await ctx.press('dark') === 'auto', 'look: in the iPhone app the phone itself is asked');
+})());
+
 pushTests().catch(e => ok(false, 'push tests threw: ' + e.message)).then(() => Promise.all(later)).then(() => {
   console.log((failed ? 'FAILED ' : 'ok ') + passed + ' passed, ' + failed + ' failed');
   process.exit(failed ? 1 : 0);

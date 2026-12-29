@@ -6018,6 +6018,15 @@
       if (isDark() !== was) setTheme();        // the map style only changes when the look does
     }
     paintTheme();
+    // the moon/sun button flips the look. Back at the look the phone has anyway
+    // nothing stays pinned: the app follows the phone again.
+    async function flipTheme() {
+      const want = isDark() ? 'light' : 'dark', app = window.BIM_NATIVE;
+      setThemePref(want);
+      // in the iPhone app the page sees its own pinned look, not the phone's
+      const phone = app && app.phoneLook ? await app.phoneLook() : window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      if (phone === want && themePref() === want) setThemePref('auto');
+    }
     // the phone switched between light and dark: follow it, unless one is pinned
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
       if (themePref() === 'auto') { paintTheme(); setTheme(); }
@@ -6031,7 +6040,7 @@
       try { localStorage.setItem('bm_3d', pitched ? '1' : '0'); } catch (e) {}
       apply3D();
     });
-    $('themebtn').addEventListener('click', () => setThemePref(isDark() ? 'light' : 'dark'));
+    $('themebtn').addEventListener('click', flipTheme);
 
     // ---------- panel + boot ----------
     // Collapsing the sheet must dismiss the keyboard too: iOS keeps the input
