@@ -35,30 +35,11 @@ JavaScript all the way down.
 
 ## Where the data comes from
 
-By default everything comes from the official TRIAS interface for Styria, through
+Everything comes from the official TRIAS interface for Styria, through
 `tools/trias_poller.js` on the server: timetable, live times, stops, departures
 and trips. It has no vehicle positions, so the poller works out where each
 vehicle is from its times at the stops and writes `/api/trias.json`. The access
 URL is personal and not in this repo.
-
-The old source is still there with *New data source* switched off in the
-settings, and will be removed. It is an undocumented HAFAS endpoint:
-
-| Call | Used for |
-|---|---|
-| `JourneyGeoPos` | live vehicle positions in the viewport |
-| `JourneyDetails` | a vehicle's stop list + route polyline |
-| `LocGeoPos` | every stop in an area |
-| `StationBoard` | live departures at a stop |
-| `LocMatch` | trip-planner autocomplete |
-| `TripSearch` | journey planning |
-
-For it a tiny server-side poller (`tools/feed_poller.js`, run via systemd)
-polls `JourneyGeoPos` for the whole Graz area every 5 s, snaps positions onto the
-route polylines, ships the street geometry between reports, and atomically writes
-a static `/api/vehicles.json` that nginx serves to every client — one upstream
-request instead of one per user. Without it the client transparently falls back
-to querying HAFAS directly.
 
 Basemap tiles are [CARTO](https://carto.com) vector styles (free key), rendered with
 a self-hosted, pinned [MapLibre GL](https://maplibre.org) (BSD-3); the 3D
@@ -78,34 +59,31 @@ The underlying data is produced by the operators who run the vehicles: Graz Lini
 
 ### Two things worth knowing if you fork this
 
-- **The HAFAS endpoint is undocumented.** The access ID (`aid`) is a value used by
-  the official app. It works and the request volume matches what that app
-  generates, but nothing is guaranteed — the operator could change it any day.
-  Don't build anything commercial on it.
-- **Positions are worked out**, not raw GPS: both sources say where a vehicle
+- **You need your own access to the timetable interface.** The TRIAS access URL is
+  given out personally and free of charge, on conditions (it must not be passed on).
+  Without it the map loads but stays empty.
+- **Positions are worked out**, not raw GPS: the times say where a vehicle
   *should* be given its current delay. A Bim's dot can sit a stop or two from
   reality. It's a radar, not a tracker bolted to the vehicle.
 
 ## Running it
 
-No keys, no build step — serve the folder with any static file server and open it:
+No build step — serve the folder with any static file server and open it:
 
 ```bash
 npx serve .                   # or: python3 -m http.server, nginx, anything
 ```
 
 Everything (MapLibre, three.js, icons) is vendored and pinned, so it works
-offline-first out of the box. The optional feed proxy is a single script with
-zero npm dependencies (Node ≥ 18):
+offline-first out of the box. Vehicles, departures, stops and trips need the
+poller, a single script with zero npm dependencies (Node ≥ 18), and a web server
+that serves its files as `/api/` and hands `/api/dep/` and `/api/trip` to its port
+(9093):
 
 ```bash
-node tools/feed_poller.js     # writes api/vehicles.json every 5 s
+TRIAS_URL=… node tools/trias_poller.js     # writes api/trias.json every 5 s
 ```
 
-— point it at a directory your web server serves as `/api/`, or skip it entirely
-(the client falls back to direct HAFAS queries, just a little slower). Either way
-switch *New data source* off in the settings: without the TRIAS poller the
-default source has nothing to show.
 Visitor numbers come from the nginx log, without cookies or tracking code:
 `node tools/stats.js` (nightly: `--write` into `/var/apps/_stats/bimradar.json`,
 totals only). The PWA icons and launch screens are rendered from one artwork with

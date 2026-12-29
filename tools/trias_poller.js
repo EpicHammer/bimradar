@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-/* BimRadar TRIAS poller — a trial that runs BESIDE feed_poller.js.
+/* BimRadar TRIAS poller: everything the app shows about vehicles, stops,
+departures and trips comes from here.
 
 The Verkehrsverbund Steiermark offers a free, official TRIAS interface
 (VDV 431) that may be used commercially. It has no vehicle positions, but a
@@ -9,20 +10,18 @@ turn (for departures, and where lines end for arrivals too), keeps the
 journeys it learns, and works out BY CLOCK where each vehicle is between its
 last and its next stop.
 
-It writes /api/trias.json in the same shape as /api/vehicles.json (a HAFAS
-JourneyGeoPos answer, with the same drive plan "seg"/"st"/"sp" per vehicle),
-so the client ingests it unchanged. The app reads that file only when its
-test switch is on ("New data source (test)", in the settings). For the card of
-a tapped vehicle it also writes /api/run/<id>.json per vehicle on the road:
+It writes /api/trias.json, one file for everyone, in the shape of a HAFAS
+JourneyGeoPos answer (the app's first source, until the end of 2026) with a
+drive plan "seg"/"st"/"sp" per vehicle. For the card of a tapped vehicle it also writes /api/run/<id>.json per vehicle on the road:
 every stop of the run and its route line, shaped like a HAFAS JourneyDetails
 answer.
 
-With the switch on, the app's departure boards come from here as well. They
+The app's departure boards come from here as well. They
 cannot be files: any stop may be asked for. So the poller listens on a local
 port (BM_TRIAS_PORT, 9093) and nginx hands /api/dep/ to it; a request for
 /api/dep/<stop id>.json is one StopEventRequest for that stop, answered in the
 shape of a HAFAS StationBoard and kept for 20 s. The stop ids are the
-interface's own ("at:46:3047"); the app finds them inside its HAFAS stop ids.
+interface's own ("at:46:3047"); the app carries them inside its own.
 Trip searches come the same way: the app posts its question to /api/trip, the
 poller asks one TripRequest and answers in the shape of a HAFAS TripSearch,
 with the track of every ride. Both are rationed, so the app cannot multiply
@@ -33,18 +32,11 @@ path only this machine can reach.
 The stops themselves are a file: /api/stops.json, every stop within 40 km of
 Graz with its place, position and whether trams or trains call there. The
 poller loads that list once a day anyway (to place vehicles) and writes it
-out; with the switch on the app draws its stop badges from it and searches
+out; the app draws its stop badges from it and searches
 it, without asking anyone per pan or per key. Some stops in the list have no
 line at all; nothing in the list says so, only the answer to a departure board
 does. Such a stop is remembered (in a file) and left out the next time the
 list is written.
-
-Once a minute the poller compares its positions with the current feed and
-appends one line to a log, and
-
-    node tools/trias_poller.js --report
-
-sums that log up per hour. The switch is decided on those numbers.
 
 Positions are estimates. Where the street path between two stops is known the
 vehicle is placed along it, else on the straight line between the stops. The
@@ -70,7 +62,7 @@ committed; and the Verbund's name and brands must not be used.
 
     TRIAS_URL=… BM_TRIAS_OUT=./trias.json node tools/trias_poller.js --once
 
-runs one round and prints the comparison with the live feed.
+runs one round and prints what it found.
 
 Zero npm dependencies — global fetch + node:fs only (Node >= 18). */
 'use strict';
@@ -80,8 +72,6 @@ const http = require('node:http');
 
 const TRIAS_URL = process.env.TRIAS_URL || '';
 const OUT = process.env.BM_TRIAS_OUT || '/var/apps/eliashammer/bimradar/api/trias.json';
-const FEED = process.env.BM_OUT || '/var/apps/eliashammer/bimradar/api/vehicles.json';   // a path or an http(s) URL
-const LOG = process.env.BM_TRIAS_LOG || '/var/apps/_trias/compare.jsonl';
 const PATHS = process.env.BM_TRIAS_PATHS || '/var/apps/_trias/paths.json';
 const KEPT = process.env.BM_TRIAS_KEPT || '/var/apps/_trias/journeys.json';
 const RUNS = process.env.BM_TRIAS_RUNS || path.join(path.dirname(OUT), 'run');
@@ -95,7 +85,7 @@ const UNSERVED = process.env.BM_TRIAS_UNSERVED || '/var/apps/_trias/unserved.jso
 const PATH_EVERY = 4;
 const PATH_RETRY_H = 12;
 const PATH_OFF_M = 150;
-// Graz + surroundings; the same box as feed_poller.js
+// Graz + surroundings
 const RECT = { minLon: 15.30, maxLon: 15.60, minLat: 46.98, maxLat: 47.15 };
 const REQ_GAP_S = 4;            // one request every 4 s: 15 a minute, a round of the hubs in about two minutes
 const IDLE_GAP_S = 15;          // …and every 15 s while nothing is on the road (night)
@@ -489,7 +479,7 @@ function viennaOffset(ms) {
   }
   return off;
 }
-/** The drive plan the client animates by, as feed_poller.js ships it: seg = the
+/** The drive plan the client animates by: seg = the
  *  street path from the stop the vehicle is at or left last to the stop after
  *  next ([[lat, lng] in microdegrees]), st = the stops on it ({ d: metres along
  *  seg, a / p: arrival / departure as a HAFAS clock, live when known }), sp =
@@ -569,84 +559,6 @@ function toFeed(journeys, stops, now, paths) {
     jnyL.push(o);
   }
   return { common: { locL, prodL }, jnyL };
-}
-
-// ---- comparison with the current feed ----
-// The two sources spell some stops differently ("Hart b.Graz Bahnhof" / "Hart
-// bei Graz", "Seiersberg Endstation (Schleife)" / "Seiersberg", "…viertel" /
-// "…vt."); the same rule is applied to both sides, so it only has to be consistent.
-function normStop(s) {
-  return String(s || '').toLowerCase().replace(/^graz\s+/, '').replace(/\(.*?\)/g, '').replace(/ß/g, 'ss').replace(/\bb\./g, 'bei ')
-    .replace(/viertel/g, 'vt').replace(/[^a-z0-9äöü]/g, '').replace(/(.)(bahnhof|endstation)$/, '$1');
-}
-// trains carry their name behind the number here ("IR 572 InterRegio"), not in the current feed
-function normLineName(s) {
-  return String(s || '').trim().toUpperCase().replace(/^(BUS|TRAM)\s+/, '').replace(/^([A-Z]{2,4} \d+)\s.*$/, '$1');
-}
-/** One log line: how far this poller's vehicles are from the same vehicles in
- *  the current feed. A vehicle is paired by identity, never by nearness (that
- *  would hide large errors): same line, and exactly one journey here that calls
- *  at the feed's next stop at the same timetabled minute — when both
- *  directions meet at a stop in the same minute, the one that comes from the
- *  feed's previous stop. */
-function compareFeeds(feed, journeys, stops, now, paths) {
-  const res = feed.res || {}, prodL = (res.common || {}).prodL || [], locL = (res.common || {}).locL || [];
-  const mine = onRoad(journeys, stops, now, paths), dist = [], miss = {};
-  let n = 0, same = 0;
-  for (const v of res.jnyL || []) {
-    const st = v.stopL || [];
-    if (!v.pos || st.length < 3) continue;
-    n++;
-    const prod = prodL[v.prodX] || {}, ctx = prod.prodCtx || {};
-    const line = normLineName(ctx.line && ctx.line.toLowerCase() !== 'xxx' ? ctx.line : (prod.nameS || prod.name));
-    const nx = st[st.length - 2], name = normStop((locL[nx.locX] || {}).name), hhmm = String(nx.aTimeS || nx.dTimeS || '').slice(-6, -2);
-    const callAt = o => o.j.calls.findIndex(c => normStop(c.name) === name && String(hafasClock(c.at != null ? c.at : c.dt) || '').slice(0, 4) === hhmm);
-    let hit = mine.filter(o => normLineName(o.j.line) === line && callAt(o) >= 0);
-    if (hit.length > 1) {
-      const prev = normStop((locL[st[st.length - 3].locX] || {}).name);
-      hit = hit.filter(o => o.j.calls.slice(0, callAt(o)).some(c => normStop(c.name) === prev));
-    }
-    if (hit.length !== 1) { miss[line] = (miss[line] || 0) + 1; continue; }
-    const o = hit[0], next = o.j.calls[o.w.i + 1];
-    dist.push(metres(o.p, { lat: v.pos.y / 1e6, lng: v.pos.x / 1e6 }));
-    if (next && normStop(next.name) === name) same++;
-  }
-  dist.sort((a, b) => a - b);
-  const q = f => dist.length ? Math.round(dist[Math.min(dist.length - 1, Math.floor(dist.length * f))]) : null;
-  return { feed: n, trias: mine.length, live: mine.filter(o => o.w.live).length, road: mine.filter(o => o.p.road).length, paired: dist.length, same,
-    d50: q(0.5), d90: q(0.9), max: q(1), miss };
-}
-/** Per-hour summary of the comparison log. */
-function report(file) {
-  const rows = new Map();
-  for (const l of fs.readFileSync(file, 'utf8').split('\n')) {
-    if (!l.trim()) continue;
-    let r; try { r = JSON.parse(l); } catch (e) { continue; }
-    const p = {};
-    for (const x of VIENNA.formatToParts(new Date(r.t))) p[x.type] = x.value;
-    const k = p.month + '-' + p.day + ' ' + p.hour + 'h';
-    if (!rows.has(k)) rows.set(k, []);
-    rows.get(k).push(r);
-  }
-  const med = a => { const s = a.filter(x => x != null).sort((x, y) => x - y); return s.length ? s[s.length >> 1] : null; };
-  const pad = (v, n) => String(v == null ? '-' : v).padStart(n);
-  console.log('hour       samples   feed  trias  paired  same seg  live  on path   d50 m  d90 m  max m');
-  for (const [k, rs] of rows) {
-    // same section: over the whole hour, not a median — it swings within every minute (see main)
-    const sum = k => rs.reduce((a, r) => a + (r[k] || 0), 0);
-    const paired = med(rs.map(r => r.paired)), sameP = sum('paired') ? Math.round(100 * sum('same') / sum('paired')) : null;
-    const liveP = med(rs.map(r => r.trias ? Math.round(100 * r.live / r.trias) : null));
-    const roadP = med(rs.map(r => r.trias && r.road != null ? Math.round(100 * r.road / r.trias) : null));
-    console.log(k.padEnd(10), pad(rs.length, 7), pad(med(rs.map(r => r.feed)), 6), pad(med(rs.map(r => r.trias)), 6), pad(paired, 7),
-      pad(sameP == null ? null : sameP + '%', 9), pad(liveP == null ? null : liveP + '%', 5), pad(roadP == null ? null : roadP + '%', 8),
-      pad(med(rs.map(r => r.d50)), 7), pad(med(rs.map(r => r.d90)), 6), pad(med(rs.map(r => r.max)), 6));
-  }
-  const miss = {};
-  for (const rs of rows.values()) for (const r of rs) for (const k in r.miss || {}) miss[k] = (miss[k] || 0) + r.miss[k];
-  const top = Object.entries(miss).sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, v]) => k + ':' + v).join(' ');
-  console.log('\n(medians per hour; d = distance between the two feeds for the same vehicle; on path = placed along a\n' +
-    'street path instead of a straight line between two stops; "same seg" depends on the\n' +
-    'second of the minute a sample was taken at, so compare it only between hours sampled the same way)\nunpaired feed vehicles by line: ' + (top || 'none'));
 }
 
 // ---- requests ----
@@ -1036,8 +948,8 @@ function unpackJourneys(text, now) {
 }
 /** The stop list as the app reads it (/api/stops.json): one row per stop,
  *  [id, name, town, lat, lng, kinds] with kinds 1 = trams stop here, 2 = trains.
- *  The app looks stops up in it (map, nearby, search) while its test switch is
- *  on, so none of that costs the interface a request. Sorted, so the file only
+ *  The app looks stops up in it (map, nearby, search),
+ *  so none of that costs the interface a request. Sorted, so the file only
  *  changes when the stops do. Without the stops known to be unserved. */
 function stopsFile(stops, unserved, now) {
   const r5 = x => Math.round(x * 1e5) / 1e5;
@@ -1075,10 +987,7 @@ function nextCount(n, lastHereMs, now, ahead = AHEAD_DEP) {
 }
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-async function readFeed() {
-  if (/^https?:/.test(FEED)) return (await fetch(FEED, { signal: AbortSignal.timeout(10000) })).json();
-  return JSON.parse(fs.readFileSync(FEED, 'utf8'));
-}
+
 function writeAtomic(file, text) {
   const tmp = file + '.tmp';
   fs.writeFileSync(tmp, text);
@@ -1095,7 +1004,7 @@ async function main(once) {
     try { writeAtomic(KEPT, packJourneys(journeys, Date.now())); }
     catch (e) { console.error('cannot write ' + KEPT + ': ' + e.message); }
   };
-  let stops = new Map(), hubs = [], stopsAt = 0, lastOk = 0, fails = 0, reqs = 0, tookMs = 0, chars = 0, logWarned = false;
+  let stops = new Map(), hubs = [], stopsAt = 0, lastOk = 0, fails = 0, reqs = 0, tookMs = 0, chars = 0;
   // street paths: 'refA>refB' -> { pts, cum }, kept in a file; tried: run -> when its path was last asked for
   const paths = new Map(), tried = new Map();
   const farStops = new Map(), triedStops = new Map();   // see farStop
@@ -1156,16 +1065,6 @@ async function main(once) {
     for (const id of [...written.keys()]) if (!keep.has(id)) written.delete(id);
     try { for (const f of fs.readdirSync(RUNS)) if (!keep.has(f.replace(/\.json$/, ''))) fs.unlinkSync(path.join(RUNS, f)); }
     catch (e) { /* no directory yet */ }
-  };
-  const compare = async () => {
-    try {
-      const feed = await readFeed(), now = Date.now();
-      if (!feed || !feed.res || now - feed.t > 30000 || now - lastOk > STALE_S * 1000) return null;
-      const row = { t: now, ...compareFeeds(feed, [...journeys.values()], stops, now, paths) };
-      try { fs.mkdirSync(path.dirname(LOG), { recursive: true }); fs.appendFileSync(LOG, JSON.stringify(row) + '\n'); }
-      catch (e) { if (!logWarned) { logWarned = true; console.error('cannot write ' + LOG + ': ' + e.message); } }
-      return row;
-    } catch (e) { return null; }
   };
   // Departure boards for the app, on request: GET /api/dep/<stop id>.json (nginx
   // hands that path on to this port). The answer for a stop is kept for
@@ -1272,10 +1171,6 @@ async function main(once) {
     if (API_PORT) serveApi();
     setInterval(write, WRITE_S * 1000);
     setInterval(writeRuns, RUN_S * 1000);
-    // 61 s, not 60: the current feed moves its vehicles on to the next stop in
-    // one-minute steps, so "same section" swings between 40 and 85 % with the
-    // second of the minute. A drifting second gives every hour all of them.
-    setInterval(compare, 61000);
     setInterval(savePaths, 120000);
     setInterval(saveJourneys, 60000);
     for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { saveJourneys(); savePaths(); process.exit(0); });
@@ -1374,8 +1269,7 @@ async function main(once) {
     for (const [k, j] of journeys) if (isOver(j, now)) journeys.delete(k);
     if (once && i === hubs.length) {
       write();
-      const row = await compare();
-      console.log('journeys ' + journeys.size + ', paths ' + paths.size + ', written ' + OUT + '\n' + JSON.stringify(row));
+      console.log('journeys ' + journeys.size + ', paths ' + paths.size + ', written ' + OUT + ', on the road ' + onRoad([...journeys.values()], stops, now, paths).length);
       return;
     }
     const busy = onRoad([...journeys.values()], stops, now).length > 0 || i <= hubs.length;
@@ -1388,6 +1282,5 @@ async function main(once) {
 
 if (require.main === module) {
   const a = process.argv.slice(2);
-  if (a[0] === '--report') report(a[1] || LOG);
-  else main(a[0] === '--once').catch(e => { console.error(e && e.stack ? e.stack : e); process.exit(1); });
+  main(a[0] === '--once').catch(e => { console.error(e && e.stack ? e.stack : e); process.exit(1); });
 }
