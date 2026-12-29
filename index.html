@@ -257,9 +257,8 @@
     .sugg { max-width: 100%; }
     .sugg div { padding: .45rem .7rem; font-size: .84rem; cursor: pointer; overflow-wrap: anywhere; }
     .sugg div:hover, .sugg div.on { background: color-mix(in srgb, var(--accent) 16%, transparent); }
-    .sugg .k { color: var(--muted); font-size: .72rem; margin-right: .35rem; }
-    .sugg .dist { color: var(--muted); font-size: .72rem; margin-left: .4rem; }
-    .sugg .sub2 { color: var(--ink-3); font-size: .74rem; }
+    .sugg .nm { display: block; }
+    .sugg .k { display: block; color: var(--muted); font-size: .74rem; margin-top: .05rem; }
     .sugg .nores { color: var(--muted); font-size: .82rem; cursor: default; }
     .gorow { display: flex; gap: .4rem; }
     .clr { width: 46px; flex: none; border: 1px solid var(--line); border-radius: 12px;
@@ -295,6 +294,8 @@
     .opt .walk { color: var(--muted); font-size: .78rem; }
     .opt .arrow { color: var(--muted); font-size: .7rem; }
     .opt .meta { color: var(--muted); font-size: .75rem; margin-top: .3rem; }
+    .opt .chain .meta { margin: 0 0 0 auto; }
+    .tripform { scroll-margin-top: 14px; }
     .legs { margin-top: .5rem; border-top: 1px solid var(--line); padding-top: .45rem; display: none; }
     .opt.sel .legs { display: block; }
     .leg { display: flex; gap: .5rem; font-size: .8rem; margin-bottom: .3rem; }
@@ -326,7 +327,13 @@
     .veh .vlabel { position: absolute; left: 0; transform: translateX(-50%);
       color: var(--fg); font: 700 11px/1 system-ui, sans-serif; white-space: nowrap;
       text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg); pointer-events: none; }
-    .maplibregl-ctrl-attrib { font-size: 10px; }
+    .maplibregl-ctrl-attrib { font: 10px/1.6 system-ui, sans-serif; }
+    .maplibregl-ctrl.maplibregl-ctrl-attrib, .maplibregl-ctrl.maplibregl-ctrl-attrib.maplibregl-compact {
+      background: color-mix(in srgb, var(--card) 82%, transparent); color: var(--muted); }
+    .maplibregl-ctrl-attrib a { color: inherit; }
+    .maplibregl-ctrl-attrib-button, .maplibregl-ctrl-attrib.maplibregl-compact-show .maplibregl-ctrl-attrib-button { background-color: transparent; opacity: .55; }
+    :root[data-theme="dark"] .maplibregl-ctrl-attrib-button { filter: invert(1); }
+    @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .maplibregl-ctrl-attrib-button { filter: invert(1); } }
     .maplibregl-ctrl-bottom-right { z-index: 99998; }   /* credits above the markers, below popups */
     .iw { background: var(--card); color: var(--fg); }
     .iw .canon, .iw b { color: var(--fg); }
@@ -438,7 +445,7 @@
       .mini { width: 38px; height: 38px; }
       #from { padding-right: 5.3rem; }
       #to { padding-right: 3rem; }
-      .sugg div { padding: .62rem .75rem; min-height: 44px; display: flex; align-items: center; flex-wrap: wrap; }
+      .sugg div { padding: .45rem .75rem; min-height: 44px; }
       .cardback { min-height: 44px; touch-action: none; }   /* also a sheet drag handle */
       /* map licence attribution (CARTO / OSM): bottom-right lay under the sheet
          stub and beside the fabs — on phones it sits bottom-LEFT, just above
@@ -759,7 +766,7 @@
           </div>
           <div class="fields">
             <div class="fieldwrap">
-              <input id="from" type="text" placeholder="From — stop, address…" autocomplete="off" autocorrect="off" spellcheck="false"
+              <input id="from" type="text" placeholder="Where from?" autocomplete="off" autocorrect="off" spellcheck="false"
                 role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="sugg-from">
               <span class="minis">
                 <button class="mini" id="pick-from" title="Pick on the map (no typing)" aria-label="Pick start on the map">
@@ -985,7 +992,7 @@
       "Now":"Jetzt",
       "Depart":"Abfahrt",
       "Arrive":"Ankunft",
-      "From — stop, address…":"Von — Haltestelle, Adresse…",
+      "Where from?":"Von wo?",
       "Where to?":"Wohin?",
       "towards ":"Richtung ",
       "on time":"pünktlich",
@@ -1198,7 +1205,7 @@
     const pressSeg = (id, v) => { for (const b of $(id).children) b.setAttribute('aria-pressed', String(b.dataset.v === v)); };
     function applyLang() {
       document.documentElement.lang = LANG;
-      $('from').placeholder = i18('From \u2014 stop, address\u2026');
+      $('from').placeholder = i18('Where from?');
       $('to').placeholder = i18('Where to?');
       $('go').textContent = i18('Find connections');
       if (!lastOk) $('livetxt').textContent = i18('connecting…');
@@ -3331,9 +3338,8 @@
     // The map ends where the data does. AREA: every stop of the source and
     // every place the search offers lies in it (40 km around Graz). ZOOM_OUT:
     // the city with its edge; further out there would only be empty map around
-    // it. A trip may need more (Graz - Leibnitz): roomFor() lets the map out
+    // it. A trip may need more (Graz - Leibnitz): showWhole() lets the map out
     // that far, and the limit is back once the user has zoomed in again.
-    // The old source knows vehicles everywhere, so there nothing is limited.
     const AREA = { minLon: 14.91, maxLon: 15.98, minLat: 46.71, maxLat: 47.42 };
     const ZOOM_OUT = { minLon: 15.34, maxLon: 15.55, minLat: 46.99, maxLat: 47.14 };
     const inArea = (lat, lng) => lat >= AREA.minLat && lat <= AREA.maxLat && lng >= AREA.minLon && lng <= AREA.maxLon;
@@ -3350,9 +3356,39 @@
       map.setMinZoom(zoomFloor());
       map.setMaxBounds([[AREA.minLon, AREA.minLat], [AREA.maxLon, AREA.maxLat]]);
     }
-    function roomFor(bounds, padding) {
-      const c = map.cameraForBounds(bounds, { padding });
-      if (c && c.zoom < map.getMinZoom()) map.setMinZoom(Math.max(0, c.zoom - 0.05));
+    /** The camera that shows rectangle r inside `box` (screen pixels) of a map H
+     *  pixels high, tilted by `pitch` degrees: the zoom, and the screen point
+     *  the middle of r belongs on. MapLibre's own fitBounds reckons with a flat
+     *  map, which put a route behind the panel. */
+    function cameraInto(r, box, H, pitch) {
+      const D = 1.5 * H, a = pitch * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);   // D: camera to centre
+      const ground = y => { const up = H / 2 - y; return up * D / (D * c - up * s); };  // map pixels north of the centre
+      const near = ground(box.b), far = ground(box.t), mid = (near + far) / 2;
+      return { zoom: zoomToFit(r, (box.r - box.l) * (D + near * s) / D, far - near),
+        x: (box.l + box.r) / 2, y: H / 2 - mid * c * D / (D + mid * s) };
+    }
+    /** The part of the map no panel lies on, with room for the pins. */
+    function freeMap() {
+      const W = innerWidth, H = innerHeight, panel = document.querySelector('main');
+      if (!MOBILE_MQ.matches) {
+        const side = document.body.classList.contains('panel-hidden') ? 0 : panel.offsetWidth;
+        return { l: side + 60, r: W - 60, t: 60, b: H - 60 };
+      }
+      const st = sheetState(), h = panel.offsetHeight;
+      const b = st === 'full' ? H - h : st === 'half' ? H - h * 0.48 : H - 70;
+      const t = Math.max(44, st === 'full' ? $('themebtn').getBoundingClientRect().bottom : 0);
+      return { l: 30, r: W - 30, t: Math.min(t, b - 80), b: b - 14 };
+    }
+    /** Moves the map so that all points are in sight, no closer than maxZoom. */
+    function showWhole(pts, maxZoom) {
+      if (!map || !pts.length) return;
+      const lat = pts.map(p => p.lat), lng = pts.map(p => p.lng), box = map.getContainer();
+      const r = { minLat: Math.min(...lat), maxLat: Math.max(...lat), minLon: Math.min(...lng), maxLon: Math.max(...lng) };
+      const cam = cameraInto(r, freeMap(), box.clientHeight, map.getPitch()), z = Math.min(maxZoom, cam.zoom);
+      if (z < map.getMinZoom()) map.setMinZoom(Math.max(0, z - 0.05));      // a trip out of town needs more room
+      map.easeTo({ center: [(r.minLon + r.maxLon) / 2, (r.minLat + r.maxLat) / 2], zoom: z,
+        offset: [cam.x - box.clientWidth / 2, cam.y - box.clientHeight / 2], duration: REDUCED ? 0 : 700 });
+      aim = map.isEasing() ? z : 0;
     }
 
     function initMap() {
@@ -4447,7 +4483,7 @@
     async function searchTrias(q) {
       try {
         return matchStops(await loadTriasStops(), q, 30).map(s => ({
-          name: s.name, sub: s.sub, kind: i18('Stop'), isStop: true, isAddr: false, lid: s.lid, lat: s.lat, lon: s.lng
+          name: s.name, sub: s.sub, kind: i18('Stop'), isStop: true, isAddr: false, tram: s.tram, lid: s.lid, lat: s.lat, lon: s.lng
         }));
       } catch (e) { return []; }
     }
@@ -5281,21 +5317,27 @@
       stopSugg(which);
       if (which === 'to') { trip.finalWalk = null; saveRecent(item); }
       // stops carry an id (exact routing); places go in as coordinates
+      const name = item.isStop ? shortStop(item.name) : item.name;      // the field is narrow
       trip[which] = item.lid
-        ? { lid: item.lid, name: item.name }
-        : { crd: { x: Math.round(item.lon * 1e6), y: Math.round(item.lat * 1e6) }, name: item.name };
-      $(which).value = item.name;
+        ? { lid: item.lid, name }
+        : { crd: { x: Math.round(item.lon * 1e6), y: Math.round(item.lat * 1e6) }, name };
+      $(which).value = name;
       $('sugg-' + which).hidden = true;
       $(which).setAttribute('aria-expanded', 'false');
       if (map) {
         dropPin(which, { lat: item.lat, lng: item.lon }, item.name);
-        // typing an address means "show me this place" — jump there
-        zoomIn({ lat: item.lat, lng: item.lon }, 15.5, 900, 'flyTo');
+        // typing an address means "show me this place" — with both ends known, both
+        showEnds(which);
       }
       updateClearBtn();
     }
     let tripLine = null;
     const pins = { from: null, to: null };
+    function showEnds(which) {
+      const both = [pins.from, pins.to].filter(Boolean).map(p => p.getPosition());
+      if (both.length === 2) showWhole(both, 16);
+      else showWhole([pins[which].getPosition()], Math.max(map.getZoom(), 15.5));
+    }
 
     const pinSvg = which =>
       '<svg width="26" height="34" viewBox="-13 -30 26 34" style="position:absolute;left:-13px;top:-30px;overflow:visible">' +
@@ -5314,10 +5356,7 @@
       $(which).value = place.name;
       dropPin(which, pos, place.name);
       updateClearBtn();
-      if (!isMobile()) return;
-      // the form is back over the lower part of the map: keep the new pin in sight above it
-      const strip = window.innerHeight - document.querySelector('main').offsetHeight;
-      map.easeTo({ center: [pos.lng, pos.lat], offset: [0, strip / 2 + 16 - map.getContainer().clientHeight / 2], duration: REDUCED ? 0 : 380 });
+      showEnds(which);
     }
 
     // ---------- choosing a place on the map (the pin button in a field) ----------
@@ -5519,7 +5558,11 @@
       // So does the address itself once a house number is typed, ahead of the
       // shops that happen to sit at it.
       const num = /\d/.test(q || '');
-      const rank = x => x.d - (x.isStop || (num && x.isAddr) ? 1.5 : 0);
+      // "LKH" means the tram stop at its gate, not one of the campus bus's
+      // stops: trams and names that begin with what was typed count as nearer.
+      const want = searchWords(q || '');
+      const rank = x => x.d - (x.isStop || (num && x.isAddr) ? 1.5 : 0) -
+        (x.isStop ? (x.tram ? 1 : 0) + (want && searchWords(x.name).startsWith(want) ? 1 : 0) : 0);
       return kept.sort((x, y) => rank(x) - rank(y)).slice(0, 9);
     }
     function searchLoc(q, box, which) {
@@ -5553,22 +5596,9 @@
         const row = document.createElement('div');
         row.setAttribute('role', 'option');
         row.id = 'sugg-' + which + '-' + ri;
-        const k = document.createElement('span');
-        k.className = 'k';
-        k.textContent = item.kind;
-        row.append(k, document.createTextNode(item.name));
-        if (item.sub) {
-          const sub = document.createElement('span');
-          sub.className = 'sub2';
-          sub.textContent = ' · ' + item.sub;
-          row.appendChild(sub);
-        }
-        if (item.d > 8) {
-          const far = document.createElement('span');
-          far.className = 'dist';
-          far.textContent = Math.round(item.d) + ' km';
-          row.appendChild(far);
-        }
+        // the name, and below it what it is and where
+        row.append(mkEl('span', 'nm', item.isStop ? shortStop(item.name) : item.name),
+          mkEl('span', 'k', [item.kind, item.sub, item.d > 8 ? Math.round(item.d) + ' km' : ''].filter(Boolean).join(' · ')));
         // pointerdown, not mousedown: touch browsers deliver mousedown late (or
         // not at all once the input blurs) — this fires reliably for finger + mouse
         row.addEventListener('pointerdown', e => { e.preventDefault(); pickSuggestion(which, item); });
@@ -5683,6 +5713,7 @@
       setTripWatch(null);
       if (!trip.from || !trip.to) return showTripErr(i18('Pick a start and a destination from the suggestions.'));
       endPick();
+      dismissKeyboard();
       $('triperr').hidden = true;
       $('go').disabled = true; $('go').textContent = i18('Searching…');
       clearTripLine();
@@ -5692,6 +5723,9 @@
         trip.common = res.common || {};
         renderTrips();
         updateClearBtn();
+        // a phone shows few results below the form: its top moves out of the way
+        if (isMobile()) document.querySelector('.tripform').scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'start' });
+        if (pins.from && pins.to) showEnds();                 // the panel has grown over the map
       } catch (e) {
         showTripErr(offline() ? i18('No internet connection') : i18('No connections found (') + e.message + ').');
         $('results').replaceChildren();
@@ -5795,10 +5829,7 @@
             tripLine = 'trip';
             dropPin('from', wA, $('from').value || 'Start');
             dropPin('to', wB, $('to').value || i18('Destination'));
-            const wb2 = new maplibregl.LngLatBounds();          // extend() — never assume corner order
-            pth.forEach(pt => wb2.extend([pt.lng, pt.lat]));
-            roomFor(wb2, 80);
-            map.fitBounds(wb2, { padding: 80, maxZoom: 16.5 });
+            showWhole(pth, 16.5);
           });
           box.appendChild(card);
         }
@@ -5854,7 +5885,7 @@
         meta.className = 'meta';
         meta.textContent = (c.chg === 0 ? i18('direct') : LANG === 'de' ? c.chg + '\u00d7 umsteigen' : c.chg + ' change' + (c.chg > 1 ? 's' : ''))
           + (trip.finalWalk ? i18(' · then ') + trip.finalWalk.mins + i18('′ walk to ') + trip.finalWalk.name : '');
-        card.appendChild(meta);
+        (trip.finalWalk ? card : chain).appendChild(meta);      // "direct" fits beside the lines
 
         // detailed legs, revealed when the option is selected
         const legs = document.createElement('div');
@@ -5946,11 +5977,7 @@
             setSegs('tripwalk', routed, WALK_PAINT);
           });
         }
-        const b = new maplibregl.LngLatBounds();
-        path.forEach(pt => b.extend([pt.lng, pt.lat]));
-        walkSegs.forEach(sg => sg.forEach(pt => b.extend([pt.lng, pt.lat])));
-        roomFor(b, 60);
-        map.fitBounds(b, { padding: 60 });
+        showWhole([...path, ...walkSegs.flat()], 16);
         // A/B pins at the journey's true ends — so "My location" starts are visible
         const cn = trip.opts[idx];
         const pA = coLoc(locL[cn.dep.locX]), pB = coLoc(locL[cn.arr.locX]);
