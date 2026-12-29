@@ -32,7 +32,7 @@ self.addEventListener('fetch', e => {
   // navigations: network-first, fall back to the cached shell when offline
   // (not for the pages in folders: the shell's relative paths would not hold there)
   if (req.mode === 'navigate') {
-    if (/\/(app|privacy|support)\/$/.test(url.pathname)) return;
+    if (/\/(app|privacy|support|licences)\/$/.test(url.pathname)) return;
     e.respondWith(fetch(req).catch(() => caches.match('./index.html')));
     return;
   }

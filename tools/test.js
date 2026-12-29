@@ -325,10 +325,10 @@ async function pushTests() {
     'const document = { body: { classList: { add: c => cls.add(c), remove: c => cls.delete(c), contains: c => cls.has(c) } },\n' +
     '  activeElement: null, getElementById: () => ({ replaceChildren() {} }), contains: () => false, querySelector: () => ({}) };\n' +
     'const MOBILE_MQ = { matches: true }, info = { close() {} }, map = null, REDUCED = true, window = { innerHeight: 800 };\n' +
-    'const $ = () => ({ focus() {}, setAttribute() {} }), clearRoute = () => {}, dismissKeyboard = () => {}, sheetState = () => state, setSheet = s => { state = s; };\n' +
+    'const els = {}, $ = id => els[id] || (els[id] = { focus() {}, setAttribute() {} }), clearRoute = () => {}, dismissKeyboard = () => {}, sheetState = () => state, setSheet = s => { state = s; };\n' +
     'let cardReturnFocus = null, cardPrevSheet = null;\n' +
-    'let aim = 0;\n' + ['presentCard', 'closeCard', 'cardSheetAfter', 'openSettings', 'closeSettings'].map(n => lift(script, n)).join('\n') +
-    '\nthis.__x = { presentCard, closeCard, openSettings, closeSettings, state: () => state, set: s => { state = s; }, card: () => cls.has("card-mode"), sett: () => cls.has("set-mode"), MOBILE_MQ };', ctx);
+    'let aim = 0;\n' + ['presentCard', 'closeCard', 'cardSheetAfter', 'openPane', 'closePane'].map(n => lift(script, n)).join('\n') + '\n' + lift(script, 'PANES') +
+    '\nthis.__x = { presentCard, closeCard, openPane, closePane, state: () => state, set: s => { state = s; }, card: () => cls.has("card-mode"), sett: () => cls.has("set-mode"), hidden: id => $(id).hidden, MOBILE_MQ };', ctx);
   const c = ctx.__x;
   c.presentCard({}, null);
   ok(c.state() === 'half' && c.card(), 'card: opens in the half sheet');
@@ -343,11 +343,15 @@ async function pushTests() {
   c.set('peek'); c.closeCard();
   ok(c.state() === 'peek', 'card: closing with no card open changes nothing');
   // the settings take over the sheet the same way, and the two never show together
-  c.set('full'); c.openSettings();
+  c.set('full'); c.openPane('setpane');
   ok(c.sett() && !c.card() && c.state() === 'full', 'settings: open in the full sheet');
+  c.openPane('legalpane');
+  ok(c.sett() && c.hidden('setpane') && !c.hidden('legalpane'), 'legal notice: a view of its own, without the settings');
+  c.openPane('setpane');
+  ok(!c.hidden('setpane') && c.hidden('legalpane'), 'settings: a view of their own, without the legal notice');
   c.presentCard({}, null);
   ok(c.card() && !c.sett(), 'settings: a tapped vehicle replaces them with its card');
-  c.closeCard(); c.openSettings(); c.closeSettings();
+  c.closeCard(); c.openPane('setpane'); c.closePane();
   ok(!c.sett() && !c.card() && c.state() === 'full', 'settings: "Back" returns to the form');
 }
 
@@ -366,8 +370,8 @@ async function pushTests() {
     'const $ = () => ({ focus() {}, setAttribute() {} }), clearRoute = () => {}, dismissKeyboard = () => {};\n' +
     'const isMobile = () => true, updatePeek = () => {}, refreshNearby = () => {};\n' +
     'let cardReturnFocus = null, cardPrevSheet = null;\n' +
-    'let aim = 0;\n' + ['presentCard', 'closeCard', 'cardSheetAfter', 'setSheet', 'sheetState', 'openSettings', 'closeSettings'].map(n => lift(script, n)).join('\n') +
-    '\nthis.__x = { presentCard, setSheet, sheetState, openSettings, card: () => cls.has("card-mode"), sett: () => cls.has("set-mode") };', ctx);
+    'let aim = 0;\n' + ['presentCard', 'closeCard', 'cardSheetAfter', 'setSheet', 'sheetState', 'openPane', 'closePane'].map(n => lift(script, n)).join('\n') + '\n' + lift(script, 'PANES') +
+    '\nthis.__x = { presentCard, setSheet, sheetState, openPane, card: () => cls.has("card-mode"), sett: () => cls.has("set-mode") };', ctx);
   const c = ctx.__x;
   c.setSheet('peek'); c.presentCard({}, null);
   ok(c.sheetState() === 'half' && c.card(), 'sheet: a card opens in the half sheet');
@@ -381,7 +385,7 @@ async function pushTests() {
   ok(c.sheetState() === 'full' && !c.card(), 'sheet: the stub then opens the trip form, not the card');
   c.presentCard({}, null); c.setSheet('peek'); c.setSheet('full');
   ok(c.sheetState() === 'full' && !c.card(), 'sheet: also for a card opened from the open sheet');
-  c.openSettings(); c.setSheet('peek'); c.setSheet('full');
+  c.openPane('setpane'); c.setSheet('peek'); c.setSheet('full');
   ok(c.sheetState() === 'full' && !c.sett(), 'sheet: settings put away to the stub are closed too');
 }
 
@@ -453,7 +457,7 @@ async function pushTests() {
     vm.runInContext('const moves = [], REDUCED = false, MOBILE_MQ = { matches: true }, info = { close() {} }, window = { innerHeight: 800 }; let easing = false, aim = 0;\n' +
       'const done = () => { if (easing) { easing = false; aim = 0; } }, go = o => { done(); easing = true; moves.push(o); }, map = { getZoom: () => 13, easeTo: go, flyTo: go, isEasing: () => easing };\n' +
       'const document = { body: { classList: { add() {}, contains: () => false } }, activeElement: null, getElementById: () => ({ replaceChildren() {} }) };\n' +
-      'const $ = () => ({ focus() {} }), closeSettings = () => {}, sheetState = () => "peek", setSheet = () => {}; let cardReturnFocus, cardPrevSheet;\n' +
+      'const $ = () => ({ focus() {} }), closePane = () => {}, sheetState = () => "peek", setSheet = () => {}; let cardReturnFocus, cardPrevSheet;\n' +
       ['zoomIn', 'presentCard'].map(n => lift(script, n)).join('\n') +
       '\nconst p = { lat: 47, lng: 15 }; presentCard({}, p); zoomIn(p, 15.5, 700); presentCard({}, p); presentCard({}, p); done(); presentCard({}, p); this.__m = moves.map(m => m.zoom || 0);', x);
     ok(x.__m.join() === '0,15.5,15.5,15.5,0', 'card: opened while the map zooms in, it takes that zoom over, however slow the phone; afterwards it leaves the zoom alone');
@@ -504,12 +508,12 @@ async function pushTests() {
   ok(sheetPull(120, 500) === 120 && sheetPull(900, 500) === 500, 'panel: between its stops it follows the finger, and never goes below the lowest');
   ok(pulls.every((p, i) => !i || p < pulls[i - 1] && p > -64) && pulls[1] < -0.5 && pulls[3] > -40, 'panel: above the top stop it follows less and less, never 64 px');
   // the privacy and help pages: both languages, a contact, reachable from the app, not swallowed by the service worker
-  for (const p of ['privacy', 'support']) {
+  for (const p of ['privacy', 'support', 'licences']) {
     const t = fs.readFileSync(path.join(root, p, 'index.html'), 'utf8'), n = c => (t.match(new RegExp('class="' + c + '"', 'g')) || []).length;
     ok(n('de') > 4 && n('de') === n('en') && !/verbund ?linie|busbahnbim|holding/i.test(t), p + ' page: every text in both languages, no name of a transport company');
     ok(/href="mailto:[^"]+@[^"]+"/.test(t) && !/CONTACT/.test(t), p + ' page: names a contact address');
     ok(html.includes('href="./' + p + '/" data-page="' + p + '"') && JSON.parse(fs.readFileSync(path.join(root, 'tools/app_files.json'), 'utf8')).includes(p + '/') &&
-      new RegExp('app\\|privacy\\|support').test(fs.readFileSync(path.join(root, 'sw.js'), 'utf8')), p + ' page: linked in the app and deployed');
+      new RegExp('app\\|privacy\\|support\\|licences').test(fs.readFileSync(path.join(root, 'sw.js'), 'utf8')), p + ' page: linked in the app and deployed');
   }
   {
     const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'texts-')), at = Date.now(), name = c => c.repeat(64) + '.json';
@@ -519,6 +523,17 @@ async function pushTests() {
     clearTexts(dir, at);
     ok(fs.readdirSync(dir).sort().join() === [name('b'), 'other.txt'].join(), 'reminders: the text of a sent one is deleted after a day, nothing else is');
     fs.rmSync(dir, { recursive: true });
+  }
+  {
+    // the licences: every library that is delivered has its text, every source its credit
+    const texts = fs.readFileSync(path.join(root, 'vendor/licences.txt'), 'utf8'), page = fs.readFileSync(path.join(root, 'licences/index.html'), 'utf8');
+    const ver = n => (script.match(n) || html.match(n) || [])[1];
+    ok(texts.includes('MapLibre GL JS ' + ver(/maplibre-gl\.js\?v=([\d.]+)/)) && page.includes('</a> ' + ver(/maplibre-gl\.js\?v=([\d.]+)/) + ', BSD') &&
+      ['three.js r', 'Mapbox', 'Evan Wallace', 'Mike Bostock', 'Vladimir Agafonkin', 'Gary Court', 'Apache License'].every(w => texts.includes(w)) &&
+      page.includes('</a> r' + ver(/three\.module\.js\?v=0\.(\d+)/)), 'licences: the texts of the bundled software are there, for the versions in use');
+    ok(['openstreetmap.org/copyright', 'opendatacommons.org/licenses/odbl', 'carto.com/attributions', 'photon.komoot.io', 'fossgis.de', 'openstreetmap.org/fixthemap',
+      'Mobilitätsverbünde Österreich OG', 'Die Daten wurden verändert', './timetable-licence.pdf', '../vendor/licences.txt'].every(w => page.includes(w)) &&
+      fs.readFileSync(path.join(root, 'licences/timetable-licence.pdf')).subarray(0, 5).toString() === '%PDF-', 'licences: map, search, walking routes and timetable are credited as they ask');
   }
   // the page that shows how to install the app
   const page = fs.readFileSync(path.join(root, 'app/index.html'), 'utf8'), body = page.slice(page.indexOf('<body>'), page.indexOf('<script>'));

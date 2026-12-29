@@ -70,6 +70,9 @@ Canonical line names come from the official GTFS feed
 Datenlizenz MVO), pre-processed into the 3.6 KB `data/lines.json`. Line **colours** are
 not in that feed — they were taken from the published network plan.
 
+Everything that comes from others is listed with its licence on
+[bimradar.at/licences](https://bimradar.at/licences/) and in `vendor/licences.txt`.
+
 The underlying data is produced by the operators who run the vehicles: Graz Linien
 / Holding Graz, ÖBB, Postbus and regional carriers.
 
