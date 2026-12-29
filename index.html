@@ -3464,6 +3464,7 @@
           if (lm) { openLandmark(lm.L, lm.part, e.lngLat); return; }
           info.close(); clearRoute();
           if (lineFocus) setLineFocus(null);
+          if (tripFade) setTripFade([], []);
           closeCard('peek');
         });
         if (!document.hidden) {                 // a background tab starts on visibilitychange
@@ -4505,6 +4506,21 @@
         return px.x >= 0 && px.y >= 0 && px.x <= innerWidth && px.y <= innerHeight;
       });
     }
+    // A chosen connection does the same for its lines, or the rest of the
+    // traffic covers its route. It ends with the connection or a tap on the free
+    // map, and here too nothing fades once the route is out of the picture.
+    let tripFade = null;                   // { lines: Set, pts: points along the route }
+    function setTripFade(lines, path) {
+      const step = Math.max(1, Math.floor(path.length / 60));
+      tripFade = lines.length && path.length ? { lines: new Set(lines), pts: path.filter((p, i) => i % step === 0) } : null;
+      updateOcclusion();
+    }
+    function tripInView() {
+      return !!tripFade && !!map && tripFade.pts.some(p => {
+        const px = map.project([p.lng, p.lat]);
+        return px.x >= 0 && px.y >= 0 && px.x <= innerWidth && px.y <= innerHeight;
+      });
+    }
     function linePillText() {
       const t = document.querySelector('#linepill .t');
       if (t) t.textContent = i18(lineInView() ? 'Show all lines' : 'not in view right now');
@@ -5051,7 +5067,7 @@
         return;
       }
       occT = nowT;
-      const fade = lineInView();
+      const lit = lineInView() ? v => v.line === lineFocus : tripInView() ? v => tripFade.lines.has(v.line) : null;
       linePillText();
       const on = pitched && map.getPitch() > 5 && map.getZoom() >= 15;
       let cam = null, camAlt = 0;
@@ -5111,7 +5127,7 @@
         }
         // NB: not el.style.opacity — MapLibre's Marker rewrites the root
         // element's opacity on every move, silently undoing it. Children are ours.
-        const o = occ ? 0.3 : (fade && v.line !== lineFocus ? 0.18 : '');
+        const o = occ ? 0.3 : (lit && !lit(v) ? 0.18 : '');
         for (const ch of el.children) ch.style.opacity = o;
       }
     }
@@ -5458,7 +5474,7 @@
       const h = +t.slice(0, 2), m = +t.slice(2, 4);
       return h ? h + ' h ' + m + ' min' : m + ' min';
     };
-    function clearTripLine() { if (tripLine) { removeLine('trip'); removeLine('tripwalk'); tripLine = null; } }
+    function clearTripLine() { if (tripFade) setTripFade([], []); if (tripLine) { removeLine('trip'); removeLine('tripwalk'); tripLine = null; } }
 
     function debounce(fn, ms) {
       let t;
@@ -5924,6 +5940,11 @@
     }
 
     function selectTrip(idx, card) {
+      if (trip.sel === idx && card.classList.contains('sel')) {      // tapped again: closed
+        card.classList.remove('sel'); trip.sel = -1;
+        setTripWatch(null); clearTripLine();
+        return;
+      }
       document.querySelectorAll('.opt.sel').forEach(e => e.classList.remove('sel'));
       card.classList.add('sel');
       trip.sel = idx;
@@ -5978,6 +5999,8 @@
           });
         }
         showWhole([...path, ...walkSegs.flat()], 16);
+        const prods = trip.common.prodL || [];
+        setTripFade(trip.opts[idx].secL.filter(s => s.type === 'JNY').map(s => lineName(prods[s.jny.prodX] || {})), path);
         // A/B pins at the journey's true ends — so "My location" starts are visible
         const cn = trip.opts[idx];
         const pA = coLoc(locL[cn.dep.locX]), pB = coLoc(locL[cn.arr.locX]);
