@@ -1055,6 +1055,21 @@ async function pushTests() {
     'trias card: a journey\'s file name is made of letters, digits and dashes only');
 }
 
+// ---- one line picked: fades the others only while it is on the screen, gone after a restart ----
+{
+  const store = { bm_line: '61' }, calls = [];
+  const ctx = vm.createContext({ String, URLSearchParams, innerWidth: 400, innerHeight: 800, map: { project: ([x, y]) => ({ x, y }) }, location: { search: '' },
+    localStorage: { getItem: k => k in store ? store[k] : null, removeItem: k => { delete store[k]; } }, calls });
+  vm.runInContext('let lineFocus = null; const vehicles = new Map(); const setLineFocus = l => { calls.push(l); };\n' +
+    ['normLine', 'lineInView', 'restoreLineFocus'].map(n => lift(script, n)).join('\n') +
+    '\nthis.out = (focus, lines) => { lineFocus = focus; vehicles.clear(); lines.forEach(([l, x], i) => vehicles.set(i, { line: l, marker: { getPosition: () => ({ lng: x, lat: 300 }) } })); return lineInView(); };' +
+    '\nthis.start = s => { location.search = s; calls.length = 0; restoreLineFocus(); return calls.slice(); };', ctx);
+  ok(ctx.out('61', [['17', 9], ['39', 9]]) === false && ctx.out('17', [['17', 9], ['39', 9]]) === true && ctx.out('17', [['17', 460], ['39', 9]]) === false && ctx.out(null, [['17', 9]]) === false,
+    'line view: the others fade only while a vehicle of the line is on the screen');
+  ok(ctx.start('').length === 0 && !('bm_line' in store), 'line view: a line from an earlier visit is not brought back');
+  ok(ctx.start('?line=5').join() === '5', 'line view: a ?line= link still opens with its line');
+}
+
 // ---- the tilt stays: two fingers on the map must not flatten it ----
 ok(/new maplibregl\.Map\(\{[\s\S]{0,1200}touchPitch: false/.test(script), 'map: no two-finger tilt, so the view cannot be flattened by accident');
 
