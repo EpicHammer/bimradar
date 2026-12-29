@@ -19,6 +19,7 @@ for the code layout; the essentials are repeated here.
   PR link.
   - Never merge a red PR: fix it on the branch first.
   - PRs from other contributors are merged only when the owner says so.
+    GitHub enforces it: `.github/CODEOWNERS` makes the owner's approval required.
   - Admin bypass needs the owner's GitHub login (local `gh`, or `/web-setup`
     in the cloud). As the Claude GitHub App the merge is blocked by the
     required review; then leave the PR for the owner.
