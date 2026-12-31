@@ -1012,15 +1012,17 @@
     // English instead of to a blank.
     let LANG = 'en';
     const NATIVE = window.BIM_NATIVE || null;    // set in the iPhone app only (ios/BimRadar/bridge.js)
-    // The simple phone layout and the collection are still being tried out:
-    // ?new=1 switches them on for this device, ?new=0 off again.
-    let SIMPLE = false;
+    // The phone layout is the simple one. ?new=1 also shows the collection, which
+    // is still being built; ?new=0 brings the former layout back. Both are
+    // remembered on this device, ?new= forgets them.
+    const layoutOf = v => ({ simple: v !== '0', game: v === '1' });
+    let tryout = null;
     try {
       const n = new URLSearchParams(location.search).get('new');
-      if (n === '1') localStorage.setItem('bm_new', '1'); else if (n === '0') localStorage.removeItem('bm_new');
-      SIMPLE = localStorage.getItem('bm_new') === '1';
+      if (n === '1' || n === '0') localStorage.setItem('bm_new', n); else if (n === '') localStorage.removeItem('bm_new');
+      tryout = localStorage.getItem('bm_new');
     } catch (e) {}
-    const GAME = SIMPLE;                         // the tab bar with the collection
+    const { simple: SIMPLE, game: GAME } = layoutOf(tryout);
     document.documentElement.classList.toggle('simple', SIMPLE);
     try { LANG = localStorage.getItem('bm_lang') || ((navigator.language || 'en').toLowerCase().startsWith('de') ? 'de' : 'en'); } catch (e) {}
     const DE = {
@@ -5135,7 +5137,7 @@
       if (started) return;
       started = true;
       const qp = new URLSearchParams(location.search), f = freeMap();
-      if (qp.get('lat') || qp.get('line') || !inArea(pos.lat, pos.lng)) return;
+      if (qp.get('lat') || qp.get('line') || qp.get('nearby') || !inArea(pos.lat, pos.lng)) return;
       map.easeTo({ center: [pos.lng, pos.lat], zoom: 15.2, offset: [0, Math.round((f.t + f.b) / 2 - map.getContainer().clientHeight / 2)], duration: REDUCED ? 0 : 900 });
     }
     async function refreshNearby(force) {

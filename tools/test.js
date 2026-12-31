@@ -583,6 +583,8 @@ async function pushTests() {
   const a = { name: 'a' }, b = { name: 'b' };
   ok(ctx.t(a, b, null) === 1 && ctx.t(null, b, null) === 0 && ctx.t(a, null, null) === 0, 'simple layout: the search starts by itself once both ends are set');
   ok(ctx.t(a, b, b) === 0 && ctx.t(a, a, b) === 1 && ctx.t(a, b, null, false) === 0, 'simple layout: ...not while the stop to get off at is still looked up, and not in the old layout');
+  const { layoutOf } = box(script, ['layoutOf']);
+  ok(JSON.stringify([null, '1', '0'].map(layoutOf)) === '[{"simple":true,"game":false},{"simple":true,"game":true},{"simple":false,"game":false}]', 'phones: the simple layout for everyone, the collection only when asked for');
   const { albumLines } = box(script, ['albumLines']);
   const list = albumLines({ 17: { t: 'tram' }, 5: { t: 'tram' }, E: { t: 'tram' }, '3/5': { t: 'tram' }, 40: { t: 'bus' } }, { 5: 3, 40: 9 });
   ok(JSON.stringify(list) === '[{"line":"5","rides":3},{"line":"17","rides":0}]', 'collection: the numbered tram lines in order, with their rides');
