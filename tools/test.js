@@ -301,14 +301,14 @@ async function pushTests() {
     'const cls = new Set();\n' +
     'const document = { body: { classList: { add: c => cls.add(c), remove: (...a) => a.forEach(c => cls.delete(c)), contains: c => cls.has(c),\n' +
     '  toggle: (c, on) => { on ? cls.add(c) : cls.delete(c); } } },\n' +
-    '  activeElement: null, getElementById: () => ({ replaceChildren() {} }), contains: () => false, querySelector: () => ({}) };\n' +
+    '  activeElement: null, getElementById: () => ({ replaceChildren() {} }), contains: () => false, querySelector: () => ({ scrollTo() {} }) };\n' +
     'const MOBILE_MQ = { matches: true }, info = { close() {} }, map = null, REDUCED = true;\n' +
     'const window = { innerHeight: 800, scrollTo() {} }, navigator = {};\n' +
     'const $ = () => ({ focus() {}, setAttribute() {} }), clearRoute = () => {}, endPick = () => {}, dismissKeyboard = () => {};\n' +
-    'const isMobile = () => true, updatePeek = () => {}, refreshNearby = () => {};\n' +
+    'const isMobile = () => true, updatePeek = () => {}, refreshNearby = () => {}, showTrip = () => {}, closePlan = () => { cls.delete("plan-mode"); }; let isSimple = false, picking = null; const trip = { to: null }, simple = () => isSimple;\n' +
     'let cardReturnFocus = null, cardPrevSheet = null;\n' +
     'let aim = 0;\n' + ['presentCard', 'closeCard', 'cardSheetAfter', 'setSheet', 'sheetState', 'openPane', 'closePane'].map(n => lift(script, n)).join('\n') + '\n' + lift(script, 'PANES') +
-    '\nthis.__x = { presentCard, setSheet, sheetState, openPane, card: () => cls.has("card-mode"), sett: () => cls.has("set-mode") };', ctx);
+    '\nthis.__x = { presentCard, setSheet, sheetState, openPane, card: () => cls.has("card-mode"), sett: () => cls.has("set-mode"), trip, plan: on => { if (on != null) { isSimple = true; on ? cls.add("plan-mode") : cls.delete("plan-mode"); } return cls.has("plan-mode"); }, pick: w => { picking = w; } };', ctx);
   const c = ctx.__x;
   c.setSheet('peek'); c.presentCard({}, null);
   ok(c.sheetState() === 'half' && c.card(), 'sheet: a card opens in the half sheet');
@@ -324,6 +324,13 @@ async function pushTests() {
   ok(c.sheetState() === 'full' && !c.card(), 'sheet: also for a card opened from the open sheet');
   c.openPane('setpane'); c.setSheet('peek'); c.setSheet('full');
   ok(c.sheetState() === 'full' && !c.sett(), 'sheet: settings put away to the stub are closed too');
+  // simple layout: the trip view lowered with nothing asked for gives way to the stops
+  c.plan(true); c.setSheet('full'); c.setSheet('peek');
+  const empty = c.plan();
+  c.plan(true); c.pick('to'); c.setSheet('peek');
+  const picking = c.plan();
+  c.pick(null); c.trip.to = { name: 'LKH' }; c.setSheet('peek');
+  ok(!empty && picking && c.plan(), 'simple layout: a lowered trip view ends when empty, and stays while a place is picked or a destination is set');
 }
 
 {
@@ -425,7 +432,7 @@ async function pushTests() {
     vm.runInContext('const mk = () => ({ hidden: true, disabled: false, textContent: "", style: {}, value: "", className: "", offsetTop: 640, offsetHeight: 160, classList: { add() {}, remove() {} }, focus() {} });\n' +
       'const els = {}, $ = id => els[id] = els[id] || mk(), body = new Set(), trip = { from: null, to: null }, pins = { from: null, to: null }, MOBILE_MQ = { matches: true }, REDUCED = true;\n' +
       'const document = { querySelector: () => ({ offsetWidth: 340, offsetHeight: 500 }), body: { style: { setProperty() {} }, classList: { add: (...c) => c.forEach(k => body.add(k)), remove: (...c) => c.forEach(k => body.delete(k)), contains: c => body.has(c) } } };\n' +
-      'const window = { innerWidth: 400, innerHeight: 800 }, i18 = s => s, shortStop = s => s, stopSugg = () => {}, dismissKeyboard = () => {}, meSetFollow = () => {}, info = { close() {} }, closePane = () => {}, togglePanel = () => {}, pinSvg = w => w, updateClearBtn = () => {}, isMobile = () => true, opened = [], openStopData = o => opened.push(o.name);\n' +
+      'const window = { innerWidth: 400, innerHeight: 800 }, i18 = s => s, shortStop = s => s, stopSugg = () => {}, dismissKeyboard = () => {}, meSetFollow = () => {}, info = { close() {} }, closePane = () => {}, togglePanel = () => {}, pinSvg = w => w, updateClearBtn = () => {}, isMobile = () => true, simple = () => false, autoPlan = () => {}, opened = [], openStopData = o => opened.push(o.name);\n' +
       'let sheet = "full", ctr = { lat: 47.07, lng: 15.44 }, near = [{ type: "S", name: "Jakominiplatz" }], slow = false; const setSheet = s => { sheet = s; };\n' +
       // (a stand-in for the map: one pixel is 0.0001 degrees, the window 400 x 800)
       'const map = { getContainer: () => ({ clientWidth: 400, clientHeight: 800 }), unproject: ([x, y]) => ({ lng: ctr.lng + (x - 200) / 1e4, lat: ctr.lat - (y - 400) / 1e4 }), stop() {}, getPitch: () => 0, getZoom: () => 14, getMinZoom: () => 10, setMinZoom() {}, isEasing: () => false, easeTo: o => { ctr = { lng: o.center[0] - o.offset[0] / 1e4, lat: o.center[1] + o.offset[1] / 1e4 }; pickLook(); } };\n' +
@@ -561,10 +568,26 @@ async function pushTests() {
 // ---- 10b. nearby departures: on by default only on a desktop, and what the user said last wins ----
 {
   const ctx = vm.createContext({});
-  vm.runInContext('let nearWanted = null, mob = true; const MOBILE_MQ = { get matches() { return mob; } };\n' + lift(script, 'nearOn') +
-    '\nthis.t = (w, m) => { nearWanted = w; mob = m; return nearOn(); };', ctx);
+  vm.runInContext('let nearWanted = null, mob = true, isSimple = false; const simple = () => isSimple && mob, MOBILE_MQ = { get matches() { return mob; } };\n' + lift(script, 'nearOn') +
+    '\nthis.t = (w, m, s) => { nearWanted = w; mob = m; isSimple = !!s; return nearOn(); };', ctx);
   ok(ctx.t(null, true) === false && ctx.t(null, false) === true, 'nearby: a phone asks first, a desktop shows the list');
   ok(ctx.t(true, true) === true && ctx.t(false, false) === false && ctx.t(false, true) === false, 'nearby: asked for it or closed it, on either');
+  ok(ctx.t(null, true, true) === true && ctx.t(false, true, true) === true, 'simple layout: the departures around you are always on');
+}
+
+// ---- 10b2. the simple phone layout: a trip searches by itself, the collection lists the numbered trams ----
+{
+  const ctx = vm.createContext({});
+  vm.runInContext('let n = 0, on = true; const simple = () => on, trip = { from: null, to: null, hold: null }, planTrip = () => { n++; };\n' + lift(script, 'autoPlan') +
+    '\nthis.t = (from, to, hold, s) => { n = 0; on = s !== false; trip.from = from; trip.to = to; trip.hold = hold; autoPlan(); return n; };', ctx);
+  const a = { name: 'a' }, b = { name: 'b' };
+  ok(ctx.t(a, b, null) === 1 && ctx.t(null, b, null) === 0 && ctx.t(a, null, null) === 0, 'simple layout: the search starts by itself once both ends are set');
+  ok(ctx.t(a, b, b) === 0 && ctx.t(a, a, b) === 1 && ctx.t(a, b, null, false) === 0, 'simple layout: ...not while the stop to get off at is still looked up, and not in the old layout');
+  const { albumLines } = box(script, ['albumLines']);
+  const list = albumLines({ 17: { t: 'tram' }, 5: { t: 'tram' }, E: { t: 'tram' }, '3/5': { t: 'tram' }, 40: { t: 'bus' } }, { 5: 3, 40: 9 });
+  ok(JSON.stringify(list) === '[{"line":"5","rides":3},{"line":"17","rides":0}]', 'collection: the numbered tram lines in order, with their rides');
+  const { stickerSvg } = box(script, ['stickerSvg', 'mixHex']);
+  ok(/^<svg /.test(stickerSvg('#cf181f')) && !/NaN|undefined/.test(stickerSvg('#cf181f')), 'collection: a sticker is a clean drawing');
 }
 
 // ---- 10c. the offer to install: only in a browser that can, never in the app, never after "not now" ----
