@@ -116,6 +116,8 @@ ok(K.kindOf({ prodCtx: { catOutL: 'Straßenbahn', line: '7' } }) === 'tram', 'ki
 ok(K.kindOf({ prodCtx: { catOutL: 'Nachtbus', line: 'N3' } }) === 'night', 'kindOf night outranks type');
 ok(K.kindOf({ prodCtx: { catOutL: 'S-Bahn', line: 'S1' } }) === 'train', 'kindOf S-Bahn');
 ok(K.kindOf({ prodCtx: { catOutL: 'Stadtbus', line: '40' } }) === 'bus', 'kindOf bus');
+ok(['Schloßbergbahn', 'Schlossbergbahn'].every(c => K.kindOf({ prodCtx: { catOutL: c, line: 'SBB' } }) === 'cable') && K.kindOf({ prodCtx: { catOutL: 'Zug', line: 'S3' } }) === 'train',
+  'kindOf: the Schloßbergbahn is no train');
 ok(K.lineName({ prodCtx: { line: 'xxx' }, nameS: 'RJX 164' }) === 'RJX 164', 'lineName long-distance fallback');
 
 // ---- 4. polyline decoding ----
@@ -615,6 +617,8 @@ async function pushTests() {
     'avatar: the blue dot unless one is chosen that is owned');
   const names = /const NAMES = \[([^\]]+)\]/.exec(fs.readFileSync(path.join(__dirname, 'make_avatars.js'), 'utf8'))[1].replace(/['\s]/g, '');
   ok(names === SKINS.map(s => s.id).join(), 'avatar: the picture holds the figures in the order of the shop');
+  const { cabinSvg } = box(script, ['MODEL', 'CABIN', 'DETAIL', 'mixHex', 'cabinSvg']);
+  ok(/^<svg /.test(cabinSvg('#d42a1c')) && !/NaN|undefined/.test(cabinSvg('#d42a1c')), 'collection: and so is the cabin of the Schloßbergbahn');
   const { stickerSvg } = box(script, ['stickerSvg', 'mixHex']);
   ok(/^<svg /.test(stickerSvg('#cf181f')) && !/NaN|undefined/.test(stickerSvg('#cf181f')), 'collection: a sticker is a clean drawing');
 }
@@ -651,6 +655,16 @@ async function pushTests() {
   ok(/^2\d\d,7$/.test(go([line('a', '7', 5, 60)], t => t < 40 || t > 220 ? at(5 * t) : null, 400)), 'riding: the phone may be put away in between');
 }
 
+{
+  const { cableStep, CABLE } = box(script, ['metresBetween', 'lerp', 'modelPoint', 'projectOnPts', 'CABLE', 'CABLE_RIDE', 'cableStep'], 'const bearing = () => 0;');
+  const [a, , mid, b] = CABLE.way, aside = [47.0748, 15.4372];      // aside: the foot of the stairs
+  // [minute, place]: how often a ride counts
+  const go = steps => { let s = null, n = 0; for (const [m, p] of steps) { s = cableStep(s, { lat: p[0], lng: p[1], acc: 10 }, m * 60000); if (s && s.done) n++; } return n; };
+  ok(go([[0, a], [1, a], [2, mid], [3, b], [4, b]]) === 1 && go([[0, b], [2, a]]) === 1 && go([[0, a], [6, b]]) === 1, 'Schloßbergbahn: from one end to the other counts once, up or down, also with the phone put away');
+  ok(go([[0, a], [2, b], [30, b], [32, a]]) === 2, 'Schloßbergbahn: up and later down are two rides');
+  ok(go([[0, a], [9, b]]) === 0 && go([[0, a], [3, aside], [6, b]]) === 0 && go([[0, a], [1, mid], [2, a]]) === 0 && go([[0, a], [5, a]]) === 0, 'Schloßbergbahn: walking up, or only standing there, does not');
+}
+
 // ---- 10b4. the iPhone app: asking for the location while it is being watched ----
 later.push((async () => {
   let now = 1e6; const asked = [], got = [], W = { webkit: { messageHandlers: { bim: { postMessage: async m => { asked.push(m); return 'granted'; } } } } };
@@ -682,6 +696,7 @@ later.push((async () => {
   let n = 0; while (S.ask({ do: 'add', key: B, code: 'ZZZZZ' + n }, '2', T)[0] === 404 && n < 200) n++;
   ok(n === 30 && S.ask({ do: 'add', key: B, code: a.code }, '2', T)[0] === 429 && S.ask({ do: 'add', key: B, code: a.code }, '3', T)[0] === 200, 'friends: codes cannot be tried out');
   S.flush(); const disk = fs.readFileSync(file, 'utf8');
+  ok(JSON.stringify(F.open(file + '2').ask({ do: 'save', key: A, name: 'Anna', got: { SBB: [2, 0], XYZ: [1, 0] } }, '1', T)[1].me.got) === '{"SBB":[2,0]}', 'friends: the Schloßbergbahn is in the album they see, made-up lines are not');
   ok(!disk.includes(A) && !disk.includes('"1.') && F.open(file).ask({ do: 'save', key: A, name: 'Anna', got: {} }, '1', T)[1].friends.length === 1, 'friends: kept over a restart, the keys themselves are not');
   const [, r2] = S.ask({ do: 'drop', key: A, id: save(A, 'Anna', {})[1].friends[0].id }, '1', T);
   ok(!r2.friends.length && !save(B, 'Ben', {})[1].friends.length, 'friends: ended by one, ended for both');
@@ -707,7 +722,7 @@ later.push((async () => {
   // the only URLs in it are the XML namespaces; the access URL comes from the environment
   ok((src.match(/https?:\/\/[^\s'"<>]+/g) || []).every(u => /^http:\/\/www\.(vdv\.de\/trias|siri\.org\.uk\/siri)$/.test(u)) && /process\.env\.TRIAS_URL/.test(src),
     'trias: the access URL is not in the source');
-  const P = box(src, ['RECT', 'VIENNA', 'xmlTag', 'xmlAll', 'xmlText', 'xmlPlain', 'own', 'modeOf', 'parseCall', 'parseStopEvents', 'parseStops', 'stopKey',
+  const P = box(src, ['RECT', 'VIENNA', 'xmlTag', 'xmlAll', 'xmlText', 'xmlPlain', 'own', 'modeOf', 'parseCall', 'unserved1', 'servedCalls', 'parseStopEvents', 'parseStops', 'stopKey',
     'arrOf', 'depOf', 'whereAt', 'bearing', 'metres', 'placeAt', 'inRect', 'onRoad', 'VIENNA_OFF', 'viennaOffset', 'hafasClock', 'drivePlan', 'runId', 'encodePoly', 'runDetails', 'toFeed',
     'AHEAD_DEP', 'AHEAD_ARR', 'RARE_EVERY', 'EVICT_MIN', 'farStop', 'isOver', 'packJourneys', 'unpackJourneys', 'LATE_MIN', 'AUTO_RUNS', 'AUTO_MAX', 'entryStop', 'lateFrom', 'noteLate', 'addAuto', 'autoHubs', 'nextHub', 'nextCount', 'HUBS', 'resolveHubs', 'stopEventRequest', 'EARLY_MIN', 'moveUp', 'learn', 'BOARD_N', 'BOARD_MAX', 'BOARD_BACK_MIN', 'boardRef', 'boardRequest', 'parseBoard', 'toBoard', 'UNSERVED_DAYS', 'saysUnserved', 'noteUnserved', 'stopsFile', 'TRIP_N', 'TRIP_MAX', 'TRIP_CHANGES', 'tripEnd', 'tripQuery', 'planRequest', 'parseTrips', 'stopName', 'toTrips',
     'PATH_RETRY_H', 'PATH_OFF_M', 'cumOf', 'mkPath', 'nearestOn', 'slicePath', 'simplify', 'splitLeg', 'pointAt', 'pathJob', 'retrySoon', 'tripRequest', 'parseTripLegs']);
@@ -745,6 +760,28 @@ later.push((async () => {
   ok(j.calls.length === 3 && j.here === 1 && j.calls[0].de === at('20:21:30') && j.calls[0].at === null && j.calls[2].ae === null && j.calls[1].ref === 'at:46:2:0:1',
     'trias: all stops of the run, timetabled and live times');
   ok(P.whereAt(j, at('20:21:10')).state === 'not started' && P.whereAt(j, at('23:10:00')).state === 'finished', 'trias: before the first departure / after the last arrival');
+  {
+    // 31 December 2026, city centre closed: line 7 leaves out Hauptplatz and goes by Andreas-Hofer-Platz, which the source puts before Jakominiplatz
+    const mark = (c, m) => c.replace('</trias:CallAtStop>', '<trias:' + m + '>true</trias:' + m + '></trias:CallAtStop>'), z = s => '2026-11-30T' + s + ':00Z';
+    const st = (tag, ref, a, d, live, m) => { const c = call(tag, ref, ref, [z(a), live && z(live)], [z(d), live && z(live)]); return m ? mark(c, m) : c; };
+    const div = '<trias:X>' + event('d7', '7', st('PreviousCall', 'at:46:3048:0:3', '20:20', '20:20', '20:20') + st('PreviousCall', 'at:46:3046:0:8', '20:24', '20:24', '20:24', 'UnplannedStop') +
+      st('ThisCall', 'at:46:3047:0:15', '20:22', '20:25', '20:22') + st('OnwardCall', 'at:46:4164:0:1', '20:25', '20:25', '20:25', 'UnplannedStop') +
+      st('OnwardCall', 'at:46:4046:0:4', '20:27', '20:27', null, 'NotServicedStop') + st('OnwardCall', 'at:46:3687:0:1', '20:31', '20:31', '20:31')) + '</trias:X>';
+    const way = r => r.calls.map(c => c.ref.split(':')[2]).join(), d = P.parseStopEvents(div)[0];
+    ok(way(d) === '3048,3047,3046,4164,3687' && d.here === 1 && !d.cancelled, 'diversion: stops left out are gone, added ones stand where their time belongs');
+    ok(way(P.parseStopEvents(div.replace(/<trias:UnplannedStop>true<\/trias:UnplannedStop>/g, ''))[0]) === '3048,3046,3047,4164,3687', 'diversion: a planned stop is never moved');
+    ok(P.parseStopEvents('<trias:X>' + event('d8', '7', st('ThisCall', 'at:46:1:0:1', '20:00', '20:00', null, 'NotServicedStop') + st('OnwardCall', 'at:46:2:0:1', '20:05', '20:05', null, 'NotServicedStop')) + '</trias:X>')[0].cancelled,
+      'diversion: a run that serves none of its stops counts as cancelled');
+    const at46 = P.parseBoard('<trias:X>' + event('d9', '7', st('ThisCall', 'at:46:4046:0:4', '20:27', '20:27', null, 'NotServicedStop')) + event('d10', '3', st('ThisCall', 'at:46:4046:0:4', '20:28', '20:28', '20:28')) + '</trias:X>');
+    ok(at46.length === 2 && P.toBoard(at46, at('20:20:00'), 12).jnyL.length === 1, 'diversion: the board of a stop does not list a run that leaves it out');
+    const known = () => ({ key: d.key, cancelled: false, seen: 1, calls: ['3048:0:3', '3047:0:15', '4046:0:4', '3687:0:1', '9:0:1'].map((r, i) => ({ ref: 'at:46:' + r, name: r, at: i, ae: null, dt: i, de: null })) });
+    const into = j => { const m = new Map([[d.key, known()]]); P.learn(m, j, 2); return m.get(d.key); };
+    const none = c => ({ key: d.key, cancelled: true, none: true, whole: false, calls: known().calls.slice(0, c) });
+    ok(!into(none(2)).cancelled && into(none(2)).calls.length === 5 && into(none(5)).cancelled, 'diversion: a run that only starts after the hub is not taken for cancelled there, one that ends there is');
+    ok(into({ ...d, whole: false, calls: [d.calls[0], { ...d.calls[1], ref: 'at:46:3047' }] }).calls[1].ref === 'at:46:3047:0:15', 'diversion: a stop named without its platform keeps the one known');
+    ok(way(into({ ...d })) === way(d), 'diversion: the whole new way replaces the old one, even with fewer stops');
+    ok(way(into({ ...d, whole: false, calls: d.calls.slice(0, 5) })) === '3048,3047,3046,4164,3687,9', 'diversion: an answer up to its hub changes the way up to there and keeps the rest');
+  }
   // departure boards, asked for by the app
   ok(P.boardRef('/api/dep/at:46:3047.json') === 'at:46:3047' && P.boardRef('/api/dep/at%3A46%3A3047.json?x=1') === 'at:46:3047', 'board: the stop id from the request path');
   ok(['/api/dep/at:46:3047:0:1.json', '/api/dep/at:46:1</x>.json', '/api/dep/../trias.json', '/api/dep/%E0.json', '/api/dep/at:46:.json', '/api/vehicles.json']

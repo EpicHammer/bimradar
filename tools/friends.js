@@ -27,7 +27,7 @@ const cleanAv = a => typeof a === 'string' && /^[a-z]{1,12}$/.test(a) ? a : '';
 function cleanGot(got) {
   const out = {}, count = x => Number.isInteger(x) && x > 0 ? Math.min(x, 99999) : 0;
   if (got && typeof got === 'object') for (const l of Object.keys(got).slice(0, 40)) {
-    if (!/^\d{1,3}$/.test(l) || !Array.isArray(got[l])) continue;
+    if (!/^(\d{1,3}|SBB)$/.test(l) || !Array.isArray(got[l])) continue;
     const n = count(got[l][0]); if (n) out[l] = [n, Math.min(n, count(got[l][1]))];
   }
   return out;
