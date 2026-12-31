@@ -1,6 +1,5 @@
 // The App Store pictures: what the app shows in each. Used by shots.sh (on the
 // simulator) and frame.js (headline around it). `go` runs inside the app.
-// `only: 'iphone'`: not for Google Play, whose app does not show it.
 const until = `const sleep = ms => new Promise(r => setTimeout(r, ms));
 const until = async (f, s) => { for (let i = 0; i < s * 4; i++) { const v = f(); if (v) return v; await sleep(250); } throw new Error('nothing after ' + s + ' s: ' + f); };
 await until(() => document.querySelectorAll('.veh').length, 60);
@@ -55,11 +54,10 @@ await until(() => document.querySelector('#results .opt'), 45); await sleep(5000
   { id: '5-dark', query: 'lat=47.0688&lon=15.4404&z=15.5', look: 'dark',
     de: ['Graz in 3D', 'Vom Uhrturm bis zum Rathaus, bei Tag und Nacht'], en: ['Graz in 3D', 'From the clock tower to the city hall, day and night'],
     go: until + `await stop(); await traffic(4, .62); calm(); return '{}'` },
-  // the collection is only in the iPhone app so far
-  { id: '6-collection', only: 'iphone', query: 'lat=47.0690&lon=15.4400', look: 'light',
+  { id: '6-collection', query: 'lat=47.0690&lon=15.4400', look: 'light',
     de: ['Sammle die Bims von Graz', 'Fahr mit und fang jede Linie'], en: ['Collect the trams of Graz', 'Ride along and catch every line'],
     go: until + album + `return '{}'` },
-  { id: '7-avatar', only: 'iphone', query: 'lat=47.0690&lon=15.4400', look: 'light',
+  { id: '7-avatar', query: 'lat=47.0690&lon=15.4400', look: 'light',
     de: ['Wer fährt mit?', 'Hol dir mit deinen Münzen eine Figur für die Karte'], en: ['Who is riding along?', 'Spend your coins on a figure for the map'],
     go: until + album.replace('forget();', `document.querySelector('.albme').click(); await until(() => document.querySelectorAll('.skin').length > 7, 10); forget();`) + `return '{}'` }
 ];

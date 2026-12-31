@@ -1138,7 +1138,11 @@
     // English instead of to a blank.
     let LANG = 'en';
     const NATIVE = window.BIM_NATIVE || null;    // set in the iPhone app only (ios/BimRadar/bridge.js)
-    // The phone layout is the simple one. The collection is new: the iPhone app has
+    // The Android app shows this very website; Android names the app as where the visit comes from.
+    const byAndroidApp = ref => ref.startsWith('android-app://at.bimradar.app');
+    let droid = byAndroidApp(document.referrer);
+    try { if (droid) sessionStorage.setItem('bm_droid', '1'); else droid = sessionStorage.getItem('bm_droid') === '1'; } catch (e) {}   // (back from the privacy page it is no longer named)
+    // The phone layout is the simple one. The collection is new: the apps have
     // it, the website only with ?new=1. ?new=0 brings the former layout back. Both
     // are remembered on this device, ?new= forgets them.
     const layoutOf = (v, app) => ({ simple: v !== '0', game: v === '1' || !!app && v !== '0' });
@@ -1149,7 +1153,7 @@
       if (n === '1' || n === '0') localStorage.setItem('bm_new', n); else if (n === '') localStorage.removeItem('bm_new');
       tryout = localStorage.getItem('bm_new');
     } catch (e) {}
-    const { simple: SIMPLE, game: GAME } = layoutOf(tryout, NATIVE);
+    const { simple: SIMPLE, game: GAME } = layoutOf(tryout, NATIVE || droid);
     document.documentElement.classList.toggle('simple', SIMPLE);
     try { LANG = localStorage.getItem('bm_lang') || ((navigator.language || 'en').toLowerCase().startsWith('de') ? 'de' : 'en'); } catch (e) {}
     const DE = {

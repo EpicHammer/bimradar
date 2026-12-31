@@ -18,6 +18,12 @@ out.trip = await attempt(async () => {
 out.location = await attempt(() => new Promise((ok, bad) => navigator.geolocation.getCurrentPosition(
   p => ok([p.coords.latitude.toFixed(3), p.coords.longitude.toFixed(3)]), bad, { timeout: 15000, enableHighAccuracy: true })));
 out.departures = await until(() => document.querySelectorAll('main .bell').length, 25);
+out.collection = await attempt(async () => {
+  document.getElementById('tabalbum').click();
+  const n = [getComputedStyle(document.getElementById('tabs')).display, document.querySelectorAll('#album img').length > 6, typeof navigator.share];
+  document.getElementById('tabmap').click();
+  return n.join();
+});
 out.language = [navigator.language, document.documentElement.lang];
 out.headerHidden = getComputedStyle(document.querySelector('header')).display === 'none';
 out.installOffer = !document.getElementById('instrow').hidden;
