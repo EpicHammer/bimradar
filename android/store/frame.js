@@ -55,7 +55,7 @@ if (require.main === module) {
   render(icon, 512, 512, path.join(out, 'icon-512.png'), true);
   for (const lang of ['de', 'en']) {
     render(wide(texts[lang]), 1024, 500, path.join(out, lang + '-0-top.png'));
-    for (const s of require('../../ios/store/scenes.js')) {
+    for (const s of require('../../ios/store/scenes.js').filter(s => !s.only)) {
       const f = path.join(src, lang + '-' + s.id + '.png');
       if (fs.existsSync(f)) render(picture(uri(f), s[lang], s.look === 'dark'), 1080, 1920, path.join(out, lang + '-' + s.id + '.png')); else console.log('missing: ' + f);
     }

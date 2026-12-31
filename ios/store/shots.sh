@@ -17,6 +17,7 @@ for lang in de en; do
     [ -z "${ONLY:-}" ] || case " $ONLY " in *" ${name#*-} "*) ;; *) continue ;; esac
     xcrun simctl ui "$SIM" appearance "$(node "$here/scenes.js" "$i" look)"
     rm -f "$data/Documents/check.json"
+    xcrun simctl status_bar "$SIM" override --time "$(date +%H:%M)" || true      # the time the departures go by
     SIMCTL_CHILD_BIM_QUERY="$(node "$here/scenes.js" "$i" query)" SIMCTL_CHILD_BIM_CHECK="$(node "$here/scenes.js" "$i" go)" \
       xcrun simctl launch --terminate-running-process "$SIM" $id -AppleLanguages "($lang)" -AppleLocale $region >/dev/null
     for _ in $(seq 1 180); do [ -f "$data/Documents/check.json" ] && break; sleep 1; done
