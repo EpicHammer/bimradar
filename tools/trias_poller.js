@@ -230,6 +230,25 @@ function parseCall(c) {
     at: ms(xmlTag(a, 'TimetabledTime')), ae: ms(xmlTag(a, 'EstimatedTime')),
     dt: ms(xmlTag(d, 'TimetabledTime')), de: ms(xmlTag(d, 'EstimatedTime')) };
 }
+// A run that is diverted keeps the stops it leaves out, marked as not served, and
+// has the ones it calls at instead added to them.
+const unserved1 = c => c.indexOf('<NotServicedStop>true<') >= 0;
+/** The stops a run really calls at, in the order it does. c: its calls as parsed,
+ *  with out (not served today) and extra (added today). An added stop is now and
+ *  then on the wrong side of its neighbour (a tram at Andreas-Hofer-Platz at :24,
+ *  before Jakominiplatz at :22), so it is moved to where its time belongs. Only
+ *  added stops move: elsewhere late times next to planned ones look like that too. */
+function servedCalls(c) {
+  const list = c.filter(k => !k.out), come = k => k.at != null ? k.at : k.dt, live = k => k.ae != null ? k.ae : k.de;
+  const before = (a, b) => live(a) != null && live(b) != null ? live(a) < live(b) : come(a) != null && come(b) != null && come(a) < come(b);
+  for (const x of list.filter(k => k.extra)) {
+    let i = list.indexOf(x); list.splice(i, 1);
+    while (i < list.length && before(list[i], x)) i++;
+    while (i > 0 && before(x, list[i - 1])) i--;
+    list.splice(i, 0, x);
+  }
+  return list;
+}
 // What kind of line it is, in words. For runs put in on the day the source sends
 // its own code there ("at:stv:5:") instead of "Straßenbahn"; then its PtMode tells.
 function modeOf(svc) {
@@ -245,16 +264,19 @@ function parseStopEvents(xml) {
   for (const e of xmlAll(xmlPlain(xml), 'StopEventResult')) {
     const svc = xmlTag(e, 'Service') || '', jref = xmlTag(svc, 'JourneyRef');
     if (!jref) continue;
-    const calls = xmlAll(e, 'PreviousCall').map(parseCall);
-    const here = calls.length, tc = xmlTag(e, 'ThisCall');
-    if (tc) calls.push(parseCall(tc));
-    for (const c of xmlAll(e, 'OnwardCall')) calls.push(parseCall(c));
-    if (calls.length < 2) continue;
+    const tc = xmlTag(e, 'ThisCall'), on = xmlAll(e, 'OnwardCall');
+    const all = [...xmlAll(e, 'PreviousCall'), ...(tc ? [tc] : []), ...on];
+    if (all.length < 2) continue;
+    let calls = all.map(parseCall), none = false, at = calls[all.length - on.length - 1];
+    if (all.some(c => unserved1(c) || c.indexOf('<UnplannedStop>true<') >= 0)) {
+      const served = servedCalls(calls.map((k, i) => ({ ...k, k, out: unserved1(all[i]), extra: all[i].indexOf('<UnplannedStop>true<') >= 0 }))).map(x => x.k);
+      if (served.length < 2) none = true; else calls = served;      // left out altogether: as good as cancelled
+    }
     const day = own(xmlTag(svc, 'OperatingDayRef') || '');
     out.push({ key: own(jref + '|' + day), day, line: own(xmlText(xmlTag(svc, 'PublishedLineName')) || '?'),
       lineRef: own(xmlTag(svc, 'LineRef') || ''), dirRef: own(xmlTag(svc, 'DirectionRef') || ''),
       mode: modeOf(svc), dest: own(xmlText(xmlTag(svc, 'DestinationText')) || ''),
-      cancelled: xmlTag(svc, 'Cancelled') === 'true', here: tc ? here : -1, calls });
+      cancelled: none || xmlTag(svc, 'Cancelled') === 'true', here: tc ? calls.indexOf(at) : -1, none, whole: on.length > 0, calls });
   }
   return out;
 }
@@ -614,7 +636,7 @@ function parseBoard(xml) {
     const day = own(xmlTag(svc, 'OperatingDayRef') || '');
     out.push({ key: own(jref + '|' + day), day, line: own(xmlText(xmlTag(svc, 'PublishedLineName')) || '?'),
       mode: modeOf(svc), dest: own(xmlText(xmlTag(svc, 'DestinationText')) || ''),
-      dt: c.dt, de: c.de, cancelled: xmlTag(svc, 'Cancelled') === 'true' });
+      dt: c.dt, de: c.de, cancelled: unserved1(tc) || xmlTag(svc, 'Cancelled') === 'true' });      // diverted: it does not come by here
   }
   return out;
 }
@@ -828,18 +850,29 @@ function toTrips(trips, q, stops) {
  *  has every time of every stop: the hub's own stop comes without its arrival
  *  in a departures answer, without its departure in an arrivals one. A time an
  *  answer lacks is kept from before, whichever of the two is the longer.
+ *  A run diverted since: the new way counts, from an arrivals answer up to its hub.
  *  A run that is far too early at an arrivals answer's hub: see moveUp. */
 function learn(journeys, j, now) {
   const old = journeys.get(j.key);
   j.seen = now;
   if (!old) { journeys.set(j.key, j); return; }
-  const keep = j.calls.length >= old.calls.length ? j : old, n = Math.min(j.calls.length, old.calls.length);
+  // it only starts after this hub today: the arrivals there know nothing of the rest
+  if (j.none && !j.whole && !old.none && stopKey(old.calls[old.calls.length - 1].ref) !== stopKey(j.calls[j.calls.length - 1].ref)) { old.seen = now; return; }
+  const n = Math.min(j.calls.length, old.calls.length), same = (o, c) => stopKey(o.ref) === stopKey(c.ref);
+  // (a stop named without its platform keeps the one known: the street paths go by platforms)
+  const both = (o, c) => ({ ref: c.ref === stopKey(c.ref) ? o.ref : c.ref, name: c.name, at: c.at != null ? c.at : o.at, ae: c.ae != null ? c.ae : o.ae,
+    dt: c.dt != null ? c.dt : o.dt, de: c.de != null ? c.de : o.de });
   let k = 0;
-  for (; k < n && stopKey(old.calls[k].ref) === stopKey(j.calls[k].ref); k++) {
-    const o = old.calls[k], c = j.calls[k];
-    keep.calls[k] = { ref: c.ref, name: c.name, at: c.at != null ? c.at : o.at, ae: c.ae != null ? c.ae : o.ae,
-      dt: c.dt != null ? c.dt : o.dt, de: c.de != null ? c.de : o.de };
+  while (k < n && same(old.calls[k], j.calls[k])) k++;
+  const hubAt = k < n && !j.whole ? old.calls.findLastIndex(o => same(o, j.calls[j.calls.length - 1])) : -1;
+  if (k < n && (j.whole || hubAt >= 0)) {
+    let from = 0;
+    const calls = j.calls.map(c => { const i = old.calls.findIndex((o, x) => x >= from && same(o, c)); if (i < 0) return c; from = i + 1; return both(old.calls[i], c); });
+    j.calls = j.whole ? calls : [...calls, ...old.calls.slice(hubAt + 1)];
+    journeys.set(j.key, j); return;
   }
+  const keep = j.whole || j.calls.length >= old.calls.length ? j : old;
+  for (let i = 0; i < k; i++) keep.calls[i] = both(old.calls[i], j.calls[i]);
   if (keep === j) { journeys.set(j.key, j); return; }
   old.seen = now; old.cancelled = j.cancelled;
   const hub = j.calls[n - 1];
