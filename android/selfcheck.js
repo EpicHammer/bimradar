@@ -18,12 +18,6 @@ out.trip = await attempt(async () => {
 out.location = await attempt(() => new Promise((ok, bad) => navigator.geolocation.getCurrentPosition(
   p => ok([p.coords.latitude.toFixed(3), p.coords.longitude.toFixed(3)]), bad, { timeout: 15000, enableHighAccuracy: true })));
 out.departures = await until(() => document.querySelectorAll('main .bell').length, 25);
-out.collection = await attempt(async () => {
-  document.getElementById('tabalbum').click();
-  const n = [getComputedStyle(document.getElementById('tabs')).display, document.querySelectorAll('#album img').length > 6, typeof navigator.share];
-  document.getElementById('tabmap').click();
-  return n.join();
-});
 out.language = [navigator.language, document.documentElement.lang];
 out.headerHidden = getComputedStyle(document.querySelector('header')).display === 'none';
 out.installOffer = !document.getElementById('instrow').hidden;
@@ -45,4 +39,11 @@ out.shown = await attempt(async () => { const sw = await navigator.serviceWorker
   await sw.showNotification('BimRadar', { body: 'With the symbol of the app', tag: 'check' });
   await sw.showNotification('BimRadar', { body: 'With the symbol of the website, like a reminder', tag: 'check2', icon: './icons/icon-192.png?v=3', badge: './icons/badge-96.png' });
   return true; });
+// last, because it closes the departures
+out.collection = await attempt(async () => {
+  document.getElementById('tabalbum').click();
+  const lines = document.querySelectorAll('#album .albslot').length;
+  document.querySelector('#album .albme').click();
+  return [getComputedStyle(document.getElementById('tabs')).display, lines >= 7, document.querySelectorAll('#album .skin').length, typeof navigator.share].join();
+});
 return JSON.stringify(out);
