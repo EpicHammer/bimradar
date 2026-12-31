@@ -5903,6 +5903,7 @@
     }
     function openPlan(type) {
       closeCard(); closePane(); endPick();
+      document.body.classList.remove('panel-min');
       document.body.classList.add('plan-mode');
       setSheet('full');
       document.querySelector('main').scrollTop = 0;
@@ -6420,11 +6421,15 @@
       if (b.contains('card-mode') || b.contains('set-mode')) return;     // the row is not laid out now
       const el = peekRow(), sheet = document.querySelector('main');
       for (const c of sheet.children) c.classList.toggle('inpeek', !!el && (c.contains(el) || c.id === 'topbar' && b.contains('plan-mode')));
-      b.toggle('peek-text', !el);
+      // swiped down once more: only the handle is left
+      const min = b.contains('panel-min');
+      if (min) for (const c of sheet.children) c.classList.remove('inpeek');
+      b.toggle('peek-text', !el && !min);
       const row = el && !el.offsetHeight ? document.querySelector('.tripform') : el;    // (the field stands in for it while the panel is up)
-      const h = el ? Math.min(window.innerHeight * 0.5, row.getBoundingClientRect().bottom - sheet.getBoundingClientRect().top + sheet.scrollTop + 10) : 58;
+      const h = min ? PANEL_MIN : el ? Math.min(window.innerHeight * 0.5, row.getBoundingClientRect().bottom - sheet.getBoundingClientRect().top + sheet.scrollTop + 10) : 58;
       document.documentElement.style.setProperty('--peekh', Math.round(h) + 'px');
     }
+    const PANEL_MIN = 26;
     const panelLeft = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--peekh')) || 58;
     if (window.ResizeObserver) {
       const ro = new ResizeObserver(() => layoutPeek());
@@ -6463,8 +6468,12 @@
       const offsets = () => {
         const H = sheet.offsetHeight;
         const tabs = document.body.classList.contains('tabs-on');
-        return { full: 0, half: H * 0.52, peek: Math.max(0, H - (simple() ? panelLeft() : 58) - (tabs ? 0 : sab())) };
+        const low = px => Math.max(0, H - px - (tabs ? 0 : sab()));
+        return { full: 0, half: H * 0.52, peek: low(simple() ? panelLeft() : 58), min: low(PANEL_MIN) };
       };
+      // from its low place the simple layout's panel can be put away further, to the handle
+      const canHide = () => simple() && !document.body.classList.contains('card-mode') && !document.body.classList.contains('set-mode') && sheetState() === 'peek';
+      const lowest = o => canHide() ? o.min : o.peek;
       const start = e => {
         if (!isMobile()) return;
         dragging = true; moved = false;
@@ -6485,7 +6494,7 @@
         if (dt > 0) vel = vel * 0.6 + ((e.clientY - lastY) / dt) * 0.4;   // px/ms, smoothed
         lastY = e.clientY; lastT = e.timeStamp;
         const o = offsets();
-        curOff = sheetPull(startOff + dy, o.peek);
+        curOff = sheetPull(startOff + dy, lowest(o));
         sheet.style.transform = 'translateY(' + curOff + 'px)';
         e.preventDefault();
       };
@@ -6496,7 +6505,11 @@
         sheet.style.transition = '';
         sheet.style.transform = '';
         if (!moved) {
-          if (e.currentTarget === grab) setSheet(sheetState() === 'peek' ? 'full' : 'peek');
+          if (e.currentTarget === grab) {
+            const away = document.body.classList.contains('panel-min') && sheetState() === 'peek';
+            document.body.classList.remove('panel-min');
+            setSheet(!away && sheetState() === 'peek' ? 'full' : 'peek');
+          }
         } else settle();
         try { e.currentTarget.releasePointerCapture(e.pointerId); } catch (err) {}
       };
@@ -6515,13 +6528,18 @@
           // 'half' is the CARD state: for the plain trip form it shows exactly
           // one input row and reads as broken — the form sheet snaps full<->peek
           const snaps = document.body.classList.contains('card-mode')
-            ? ['full', 'half', 'peek'] : ['full', 'peek'];
+            ? ['full', 'half', 'peek'] : canHide() ? ['full', 'low', 'min'] : ['full', 'peek'];
+          if (canHide()) {                            // --peekh is the handle's while the panel is away: measure the low place anew
+            document.body.classList.remove('panel-min'); layoutPeek(); o.low = offsets().peek;
+          }
           let best = 'full', bestD = Infinity;
           for (const k of snaps) {
             const d = Math.abs(o[k] - projected);
             if (d < bestD) { bestD = d; best = k; }
           }
-          setSheet(best);
+          if (best === 'min') document.body.classList.add('panel-min');
+          else if (snaps.includes('low')) document.body.classList.remove('panel-min');
+          setSheet(best === 'min' || best === 'low' ? 'peek' : best);
           // a drag mustn't fire the click of whatever chip/button it started on —
           // but only that click: when no click follows (touch drags), the guard
           // must not eat the user's NEXT tap
@@ -6597,7 +6615,7 @@
         const dt = e.timeStamp - lastT;
         if (dt > 0) vel = vel * 0.6 + ((t.clientY - lastY) / dt) * 0.4;
         lastY = t.clientY; lastT = e.timeStamp;
-        curOff = sheetPull(startOff + t.clientY - startY, offsets().peek);
+        curOff = sheetPull(startOff + t.clientY - startY, lowest(offsets()));
         sheet.style.transform = 'translateY(' + curOff + 'px)';
       }, { passive: false });
       const touchEnd = e => {
