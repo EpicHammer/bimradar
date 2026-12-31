@@ -185,7 +185,7 @@
     #setpane, #legalpane { display: none; }
     body.set-mode :is(#setpane, #legalpane):not([hidden]) { display: block; }
     :is(body.card-mode, body.set-mode) :is(.tripform, #results, #livetxt, #triperr, #err, #favrow,
-      #nearrow, #remrow, #tripbar, .instrow, .footrow) { display: none; }
+      #nearrow, #topbar, #remrow, #tripbar, .instrow, .footrow) { display: none; }
     .cardback { display: inline-flex; align-items: center; gap: .25rem; border: 0;
       background: transparent; color: var(--accent); font: inherit; font-size: .92rem;
       font-weight: 650; padding: 0 .3rem .75rem 0; cursor: pointer; }
@@ -697,18 +697,18 @@
       background: color-mix(in srgb, var(--card) 96%, transparent); }
     /* let go above the top stop: spring back, quick at first and then soft */
     body.sheet-spring main { transition: transform .42s cubic-bezier(.2, .9, .25, 1); }
-    /* ---- the simple phone layout (html.simple): one search field on top, the
-       map, and a low panel with what leaves next at the nearest stop. Planning a
-       trip is a view of its own (body.plan-mode). --peekh: how much of the
-       lowered panel shows (layoutPeek); --tabh: the tab bar below it. */
-    .topbar, .planback, .tabs, #album { display: none; }
+    /* ---- the simple phone layout (html.simple): the map, and a low panel with
+       what leaves next at the nearest stop. Pulled up it has the search field
+       below that. Searching is a view of its own (body.plan-mode), always from
+       where you are. --peekh: how much of the lowered panel shows (layoutPeek);
+       --tabh: the tab bar below it. */
+    .topbar, .planback, .toclr, .tabs, #album { display: none; }
     :root { --peekh: 58px; --tabh: 0px; }
     @media (max-width: 44rem), (pointer: coarse) and (max-width: 62rem) and (max-height: 30rem) {
-      html.simple .topbar { position: fixed; z-index: 6; left: 12px; right: 12px; top: calc(10px + env(safe-area-inset-top, 0px));
-        display: flex; align-items: stretch; height: 54px; border: 1px solid var(--line); border-radius: 18px;
-        background: var(--card); box-shadow: inset 0 1px 0 var(--glasshi), 0 6px 22px rgba(0,0,0,.2); }
-      html.simple :is(body.pick-mode, body.set-mode, body.plan-mode:not(.panel-peek):not(.card-mode),
-        body.card-mode:not(.panel-half), body.album-on) .topbar { display: none; }
+      html.simple .topbar { display: flex; align-items: stretch; height: 54px; margin: 0 0 .8rem; border: 1px solid var(--line); border-radius: 16px;
+        background: color-mix(in srgb, var(--fg) 5%, transparent); }
+      /* searching has the real field in its place; lowered, this names where the trip goes */
+      html.simple body.plan-mode:not(.panel-peek) .topbar, html.simple body.plan-mode.panel-peek .tripform { display: none; }
       .topgo { flex: 1; min-width: 0; display: flex; align-items: center; gap: .7rem; padding: 0 .4rem 0 1rem; border: 0;
         background: transparent; color: var(--muted); font: inherit; font-size: 1.08rem; text-align: left; cursor: pointer; }
       .topgo span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -719,8 +719,7 @@
       .topbtn svg { width: 22px; height: 22px; }
       .topbtn[hidden] { display: none; }
       .topgo:focus-visible, .topbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; border-radius: 16px; }
-      html.simple :is(.linepill, .toast) { top: calc(74px + env(safe-area-inset-top, 0px)); }
-      html.simple :is(body.set-mode, body.plan-mode:not(.panel-peek)) .toast { top: calc(12px + env(safe-area-inset-top, 0px)); }
+      html.simple :is(.linepill, .toast) { top: calc(12px + env(safe-area-inset-top, 0px)); }
 
       html.simple main { bottom: var(--tabh); }
       html.simple:has(body.tabs-on) main { padding-bottom: .9rem; }
@@ -731,7 +730,6 @@
       html.simple body.panel-peek main > .inpeek { visibility: visible !important; }
       html.simple body.panel-peek:not(.peek-text) .grabber { height: 24px; }
       html.simple body.panel-peek:not(.peek-text) .peek { opacity: 0; }
-      html.simple body.panel-peek .nearblock + .nearblock { visibility: hidden; }
       html.simple .mapfabs { right: 12px; bottom: calc(var(--peekh) + var(--sabx) + var(--tabh) + 14px); }
       html.simple .mapfabs .tbtn { width: 50px; height: 50px; }
       html.simple body:not(.panel-peek):not(.panel-half):not(.panel-hidden) .mapfabs { display: none; }
@@ -741,12 +739,22 @@
       html.simple body.panel-half .maplibregl-ctrl-bottom-right { bottom: calc(40dvh + var(--tabh) + 6px); }
       html.simple body.pick-mode .maplibregl-ctrl-bottom-right { bottom: calc(var(--pickh, 160px) + 2px); }
 
-      /* the panel holds the stops around you, or the trip form: never both */
+      /* the panel holds the stop next to you, or the search: never both */
       html.simple body:not(.plan-mode) :is(.tripform, #results, #triperr, #tripbar) { display: none; }
       html.simple body.plan-mode :is(#nearrow, #remrow, #favrow, #livetxt, .instrow, .footrow) { display: none; }
-      html.simple body.plan-mode:not(.card-mode):not(.set-mode) .planback { display: inline-flex; padding-bottom: .4rem; min-height: 44px; }
+      html.simple .tripform { grid-template-columns: 34px 1fr; align-items: center; gap: .5rem .2rem; margin: 0 0 .8rem; }
+      html.simple .planback { display: grid; place-items: center start; height: 54px; }
+      html.simple .planback svg { width: 24px; height: 24px; }
+      html.simple .planback span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      html.simple .planner { padding: 0; box-shadow: none; background: color-mix(in srgb, var(--fg) 5%, transparent); }
+      html.simple .planner:focus-within { border-color: var(--accent); }
+      html.simple .plannergrid { display: block; }
+      html.simple :is(.dotcol, .fielddiv, .swapbtn, .whenrow, #pick-to, .fieldwrap:has(#from)) { display: none; }
+      html.simple #to { height: 52px; padding: 0 3rem 0 1rem; font-size: 1.08rem; background: transparent; }
+      html.simple .toclr:not([hidden]) { display: grid; place-items: center; }
+      html.simple .toclr svg { width: 19px; height: 19px; }
+      html.simple .gorow { grid-column: 1 / -1; }
       html.simple #tripbar { margin: 0 0 .6rem; }
-      html.simple body.plan-mode.panel-peek .planback { display: none !important; }   /* (the panel's height is fixed here) */
       html.simple body.plan-mode:not(.card-mode):not(.set-mode) main { height: 82dvh; max-height: 82dvh; }
       /* the search starts by itself: its button is there for a second try after an error */
       html.simple .tripform:not(:has(~ #triperr:not([hidden]))) .gorow { display: none; }
@@ -800,18 +808,6 @@
   <button class="tbtn" id="panelshow" title="Show panel">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9.6 4v16"/></svg>
   </button>
-  <div class="topbar" id="topbar">
-    <button class="topgo" id="topgo" type="button">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
-      <span id="toptx"></span>
-    </button>
-    <button class="topbtn" id="topx" type="button" hidden>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-    </button>
-    <button class="topbtn" id="topset" type="button">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg>
-    </button>
-  </div>
   <div class="mapfabs">
     <button class="tbtn" id="fablocate" title="My location" aria-label="My location">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><path d="M12 2.2v3M12 18.8v3M2.2 12h3M18.8 12h3"/></svg>
@@ -865,11 +861,20 @@
 
     <div id="remrow" hidden></div>
     <div id="nearrow" hidden></div>
+    <div class="topbar" id="topbar">
+      <button class="topgo" id="topgo" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+        <span id="toptx"></span>
+      </button>
+      <button class="topbtn" id="topx" type="button" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
     <div id="favrow" hidden></div>
-    <button class="cardback planback" id="planback" type="button">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span data-i18="Map">Map</span>
-    </button>
     <div class="tripform">
+      <button class="cardback planback" id="planback" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span data-i18="Map">Map</span>
+      </button>
       <div class="planner">
         <div class="plannergrid">
           <div class="dotcol" aria-hidden="true">
@@ -896,6 +901,9 @@
               <span class="minis">
                 <button class="mini" id="pick-to" title="Pick on the map (no typing)" aria-label="Pick destination on the map">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.2-5.4-6.2-10.2a6.2 6.2 0 1 1 12.4 0C18.2 15.6 12 21 12 21z"/><circle cx="12" cy="10.6" r="2.1"/></svg>
+                </button>
+                <button class="mini toclr" id="toclr" type="button" hidden>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
                 </button>
               </span>
               <div class="sugg" id="sugg-to" role="listbox" hidden></div>
@@ -1135,6 +1143,9 @@
       "Arrive":"Ankunft",
       "Where from?":"Von wo?",
       "Where to?":"Wohin?",
+      "Clear search":"Suche löschen",
+      "Pick a destination from the suggestions.":"Wähle ein Ziel aus den Vorschlägen.",
+      "BimRadar needs your location to find the way. Please allow it in the settings of your phone.":"BimRadar braucht deinen Standort, um den Weg zu finden. Bitte erlaube ihn in den Einstellungen deines Handys.",
       "towards ":"Richtung ",
       "on time":"pünktlich",
       "Low-floor vehicle":"Niederflurfahrzeug",
@@ -1357,8 +1368,8 @@
       $('legalpane').setAttribute('aria-label', i18('Legal notice'));
       $('setlang').setAttribute('aria-label', i18('Language'));
       $('settheme').setAttribute('aria-label', i18('Appearance'));
-      $('topset').setAttribute('aria-label', i18('Settings'));
       $('topx').setAttribute('aria-label', i18('End this search'));
+      $('toclr').setAttribute('aria-label', i18('Clear search'));
       paintTop();
       pressSeg('setlang', LANG);
     }
@@ -1465,7 +1476,7 @@
     // no connection at all gets its own plain sentence instead of a browser's error text
     const simple = () => SIMPLE && MOBILE_MQ.matches;
     // what its lowered panel shows has to stand at the top of the panel
-    if (SIMPLE) { $('remrow').before($('nearrow')); $('planback').after($('tripbar')); }
+    if (SIMPLE) $('remrow').before($('nearrow'), $('topbar'));
     const offline = () => navigator.onLine === false;
     const stops = new Map();          // extId -> marker
     let stopsOn = true, stopsBusy = false, lastStopKey = '';
@@ -3523,7 +3534,7 @@
       }
       const st = sheetState(), h = panel.offsetHeight, low = simple() ? H - panel.getBoundingClientRect().bottom + panelLeft() : 0;
       const b = st === 'full' ? H - h : st === 'half' ? H - h * 0.48 : simple() ? H - low : H - 70;
-      const t = Math.max(44, simple() ? $('topbar').getBoundingClientRect().bottom : st === 'full' ? $('themebtn').getBoundingClientRect().bottom : 0);
+      const t = Math.max(44, simple() ? 0 : st === 'full' ? $('themebtn').getBoundingClientRect().bottom : 0);
       return { l: 30, r: W - 30, t: Math.min(t, b - 80), b: b - 14 };
     }
     /** Moves the map so that all points are in sight, no closer than maxZoom. */
@@ -4992,19 +5003,18 @@
       endPick();
       updateClearBtn();
       info.close();
-      let ready = null;
-      if (simple()) { trip.hold = mine; ready = openPlan(); }     // no search before the stop to get off at is known
+      if (simple()) {                                              // no search before the stop to get off at is known
+        trip.hold = mine; openPlan();
+        $('results').replaceChildren(mkEl('p', 'note', i18('Searching…')));
+      }
       else {
         closeCard('full');
         setSheet('full');
         if (!trip.from) setTimeout(() => $('from').focus(), 380);
       }
-      const go = async () => {
-        if (!ready) return;
-        await ready;
+      const go = () => {
         if (trip.hold !== mine) return;
         trip.hold = null;
-        if (!trip.from && !$('from').value) $('from').focus({ preventScroll: true });
         if (!$('go').disabled) autoPlan();                          // (not when one is under way)
       };
       if (dest.lid) return go();
@@ -5102,7 +5112,7 @@
     // The glance answer: the closest stops and what leaves next. Location is
     // used only if already granted (or the user taps the ask button) — the
     // app never opens with a permission dialog.
-    const NEAR = { t: 0, busy: false, n: 0 };
+    const NEAR = { t: 0, busy: false };
     // On a phone the list is opt-in per visit: a fresh start shows the button,
     // a tap shows departures until the tab/app is closed (sessionStorage
     // survives reloads, not a new start). Desktop keeps loading it right away.
@@ -5146,7 +5156,7 @@
       const low = document.body.classList.contains('panel-peek');
       if ((low && !simple()) || document.body.classList.contains('card-mode') ||
           document.body.classList.contains('plan-mode')) return;
-      const want = low ? 1 : 2;                  // stops: the lowered panel shows one, and each costs a request
+      const want = simple() ? 1 : 2;             // stops: the simple layout shows the nearest one, and each costs a request
       if (!nearOn()) {
         let state = 'prompt';
         try { state = (await navigator.permissions.query({ name: 'geolocation' })).state; } catch (e) {}
@@ -5154,7 +5164,7 @@
         if (!row.querySelector('.nearask')) renderNearbyAsk();
         return;
       }
-      if (!force && Date.now() - NEAR.t < 60000 && NEAR.n >= want) return;
+      if (!force && Date.now() - NEAR.t < 60000) return;
       // a dot that is not being followed stands where it was last asked for
       let pos = meMarker && !(simple() && meWatch == null) ? meMarker.getPosition() : null;
       if (!pos) {
@@ -5207,7 +5217,7 @@
           row.replaceChildren(...(simple() ? [] : [nearHead(true)]), ...blocks);
           row.hidden = false;
         } else if (simple()) row.hidden = true;  // no stop around here
-        NEAR.t = Date.now(); NEAR.n = want;
+        NEAR.t = Date.now();
         updatePeek();
       } catch (e) { /* nearby is a bonus layer */ }
       finally { NEAR.busy = false; }
@@ -5850,38 +5860,54 @@
       dropPin('from', ll, i18('My location'));
       updateClearBtn();
     }
-    // ---------- the trip view of the simple phone layout ----------
-    // The search field on the map opens it. The start is where you are (when the
-    // app may know), and with both ends set the search starts by itself.
-    async function startHere() {
-      if (trip.from || $('from').value || !navigator.geolocation) return;
-      let ll = meMarker && meMarker.getPosition();
-      if (!ll) {
-        let state = 'prompt';
-        try { state = (await navigator.permissions.query({ name: 'geolocation' })).state; } catch (e) {}
-        if (state !== 'granted') return;           // never a permission dialog out of the blue
-        ll = await new Promise(done => navigator.geolocation.getCurrentPosition(
-          p => done({ lat: p.coords.latitude, lng: p.coords.longitude }), () => done(null),
-          { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 }));
+    // ---------- the search of the simple phone layout ----------
+    // One field: where to. The start is always where you are when the search
+    // begins, and a chosen place starts it. The phone asks for the location only
+    // then, never out of the blue.
+    async function hereNow() {
+      const dot = meMarker && meMarker.getPosition();
+      if (dot && meWatch != null) return dot;                        // being followed: up to date
+      if (!navigator.geolocation) return dot;
+      return await new Promise(done => navigator.geolocation.getCurrentPosition(
+        p => done({ lat: p.coords.latitude, lng: p.coords.longitude }), () => done(dot),
+        { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 }));
+    }
+    async function autoPlan() {
+      const to = trip.to;
+      if (!simple() || !to || trip.hold === to) return;
+      const mine = ++planSeq;                                        // a search still under way is out of date
+      dismissKeyboard();
+      $('go').disabled = false; $('triperr').hidden = true;
+      $('results').replaceChildren(mkEl('p', 'note', i18('Searching…')));
+      const ll = await hereNow();
+      if (mine !== planSeq || trip.to !== to) return;
+      if (!ll || !inArea(ll.lat, ll.lng)) {
+        $('results').replaceChildren();
+        return showTripErr(i18(ll ? 'You are outside the area BimRadar covers (Graz and surroundings)'
+          : 'BimRadar needs your location to find the way. Please allow it in the settings of your phone.'));
       }
-      if (!ll || !inArea(ll.lat, ll.lng) || trip.from || $('from').value || !document.body.classList.contains('plan-mode')) return;
       fromHere(ll);
+      planTrip();
+    }
+    function goSearch() {
+      if (!simple()) return planTrip();
+      if (!trip.to) return showTripErr(i18('Pick a destination from the suggestions.'));
       autoPlan();
     }
-    function autoPlan() { if (simple() && trip.from && trip.to && trip.hold !== trip.to) planTrip(); }
     function openPlan(type) {
       closeCard(); closePane(); endPick();
       document.body.classList.add('plan-mode');
       setSheet('full');
       document.querySelector('main').scrollTop = 0;
       if (type && !trip.to) $('to').focus({ preventScroll: true });   // in the tap itself, or iOS keeps the keyboard away
-      return startHere();
     }
     function closePlan() {
       if (!document.body.classList.contains('plan-mode')) return;
       document.body.classList.remove('plan-mode');
+      const away = !!pins.to, me = meMarker && meMarker.getPosition();
       clearSearch();
       refreshNearby();
+      if (away && me) { started = false; startAtMe(me); }            // the trip has moved the map: back to where you are
     }
     // the lowered panel leaves more of the map: the trip is framed anew
     function showTrip() {
@@ -5894,11 +5920,11 @@
       const on = document.body.classList.contains('plan-mode') && !!trip.to;
       $('toptx').textContent = on ? $('to').value || trip.to.name : i18('Where to?');
       $('topgo').classList.toggle('on', on);
-      $('topx').hidden = !on; $('topset').hidden = on;
+      $('topx').hidden = !on;
     }
     $('topgo').addEventListener('click', () => openPlan(true));
     $('topx').addEventListener('click', () => { closeCard('peek'); closePlan(); setSheet('peek'); });
-    $('topset').addEventListener('click', () => openPane('setpane'));
+    $('toclr').addEventListener('click', () => { clearSearch(); $('to').focus({ preventScroll: true }); });
     $('planback').addEventListener('click', () => setSheet('peek'));
     $('usegeo').addEventListener('click', () => {
       if (!navigator.geolocation) return showTripErr(i18('Geolocation is not available in this browser.'));
@@ -5986,7 +6012,7 @@
         renderTrips();
         updateClearBtn();
         // a phone shows few results below the form: its top moves out of the way
-        if (isMobile()) document.querySelector('.tripform').scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'start' });
+        if (isMobile() && !simple()) document.querySelector('.tripform').scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'start' });
         if (pins.from && pins.to) showEnds();                 // the panel has grown over the map
       } catch (e) {
         if (mine !== planSeq) return;
@@ -5998,7 +6024,7 @@
     }
     function updateClearBtn() {
       const any = trip.from || trip.to || $('from').value || $('to').value || (trip.opts && trip.opts.length);
-      $('clear').hidden = !any;
+      $('clear').hidden = !any; $('toclr').hidden = !$('to').value;
     }
     function clearSearch() {
       endPick();
@@ -6015,7 +6041,7 @@
       updateClearBtn();
     }
     $('clear').addEventListener('click', e => { e.preventDefault(); clearSearch(); });
-    $('go').addEventListener('click', planTrip);
+    $('go').addEventListener('click', goSearch);
     for (const w of ['from', 'to']) {
       $(w).addEventListener('keydown', e => {
         const box = $('sugg-' + w), list = suggState[w] || [];
@@ -6038,7 +6064,7 @@
           pickSuggestion(w, list[hi >= 0 ? hi : 0]);
           return;
         }
-        if (w === 'to') planTrip();
+        if (w === 'to') goSearch();
       });
     }
 
@@ -6376,7 +6402,7 @@
     // The simple layout's lowered panel is as high as what it shows: the nearest
     // stop, the chosen connection's countdown, or just the line of text.
     function peekRow() {
-      if (document.body.classList.contains('plan-mode')) return $('tripbar').hidden ? null : $('tripbar');
+      if (document.body.classList.contains('plan-mode')) return !$('tripbar').hidden ? $('tripbar') : trip.to ? $('topbar') : null;
       return $('nearrow').hidden ? null : $('nearrow').querySelector('.nearblock, .nearask');
     }
     function layoutPeek() {
@@ -6386,9 +6412,10 @@
       paintTop();
       if (b.contains('card-mode') || b.contains('set-mode')) return;     // the row is not laid out now
       const el = peekRow(), sheet = document.querySelector('main');
-      for (const c of sheet.children) c.classList.toggle('inpeek', !!el && c.contains(el));
+      for (const c of sheet.children) c.classList.toggle('inpeek', !!el && (c.contains(el) || c.id === 'topbar' && b.contains('plan-mode')));
       b.toggle('peek-text', !el);
-      const h = el ? Math.min(window.innerHeight * 0.5, el.getBoundingClientRect().bottom - sheet.getBoundingClientRect().top + sheet.scrollTop - $('planback').offsetHeight + 10) : 58;
+      const row = el && !el.offsetHeight ? document.querySelector('.tripform') : el;    // (the field stands in for it while the panel is up)
+      const h = el ? Math.min(window.innerHeight * 0.5, row.getBoundingClientRect().bottom - sheet.getBoundingClientRect().top + sheet.scrollTop + 10) : 58;
       document.documentElement.style.setProperty('--peekh', Math.round(h) + 'px');
     }
     const panelLeft = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--peekh')) || 58;
@@ -6535,6 +6562,11 @@
         const fld = e.target.closest('input, textarea, select');
         if (fld && fld === document.activeElement) return;
         tsX = e.touches[0].clientX; tsY = e.touches[0].clientY; tMode = 'undecided';
+        // the departures are renewed now and then: when that takes away the row
+        // under the finger, its touchend no longer comes by here, and the panel
+        // would hang where it is and never move again
+        const el = e.target, gone = ev => { for (const t of ['touchend', 'touchcancel']) el.removeEventListener(t, gone); if (!sheet.contains(el)) touchEnd(ev); };
+        for (const t of ['touchend', 'touchcancel']) el.addEventListener(t, gone);
       }, { passive: true });
       sheet.addEventListener('touchmove', e => {
         if (tMode === 'scroll') return;

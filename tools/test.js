@@ -578,11 +578,17 @@ async function pushTests() {
 // ---- 10b2. the simple phone layout: a trip searches by itself, the collection lists the numbered trams ----
 {
   const ctx = vm.createContext({});
-  vm.runInContext('let n = 0, on = true; const simple = () => on, trip = { from: null, to: null, hold: null }, planTrip = () => { n++; };\n' + lift(script, 'autoPlan') +
-    '\nthis.t = (from, to, hold, s) => { n = 0; on = s !== false; trip.from = from; trip.to = to; trip.hold = hold; autoPlan(); return n; };', ctx);
-  const a = { name: 'a' }, b = { name: 'b' };
-  ok(ctx.t(a, b, null) === 1 && ctx.t(null, b, null) === 0 && ctx.t(a, null, null) === 0, 'simple layout: the search starts by itself once both ends are set');
-  ok(ctx.t(a, b, b) === 0 && ctx.t(a, a, b) === 1 && ctx.t(a, b, null, false) === 0, 'simple layout: ...not while the stop to get off at is still looked up, and not in the old layout');
+  vm.runInContext('let n = 0, on = true, at = null, err = "", start = null, planSeq = 0; const simple = () => on, trip = { to: null, hold: null }, planTrip = () => { n++; }, dismissKeyboard = () => {}, mkEl = () => 0, i18 = s => s;\n' +
+    'const els = {}, $ = i => els[i] || (els[i] = { replaceChildren() {} }), hereNow = async () => at, inArea = la => la < 48, fromHere = ll => { start = ll; }, showTripErr = m => { err = m; };\n' + lift(script, 'autoPlan') +
+    '\nthis.t = async (to, hold, me, s, then) => { n = 0; err = ""; start = null; at = me; on = s !== false; trip.to = to; trip.hold = hold; const p = autoPlan(); if (then) then(trip); await p; return [n, !!start, err]; };', ctx);
+  const b = { name: 'b' }, me = { lat: 47.07, lng: 15.44 };
+  later.push((async () => {
+    const t = async (...a) => JSON.stringify(await ctx.t(...a));
+    ok(await t(b, null, me) === '[1,true,""]' && await t(null, null, me) === '[0,false,""]', 'simple layout: a chosen destination starts the search from where you are');
+    ok(await t(b, b, me) === '[0,false,""]' && await t(b, null, me, false) === '[0,false,""]', 'simple layout: ...not while the stop to get off at is still looked up, and not in the old layout');
+    ok(await t(b, null, me, true, trip => { trip.to = null; }) === '[0,false,""]', 'simple layout: ...nor for a search ended while the phone looks up where you are');
+    ok(/needs your location/.test(await t(b, null, null)) && /outside the area/.test(await t(b, null, { lat: 48.2, lng: 16.4 })), 'simple layout: without a location, or far from Graz, it says so instead of searching');
+  })());
   const { layoutOf } = box(script, ['layoutOf']);
   ok(JSON.stringify([null, '1', '0'].map(layoutOf)) === '[{"simple":true,"game":false},{"simple":true,"game":true},{"simple":false,"game":false}]', 'phones: the simple layout for everyone, the collection only when asked for');
   const { albumLines } = box(script, ['albumLines']);
