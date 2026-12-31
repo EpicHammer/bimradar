@@ -1,5 +1,6 @@
 // The App Store pictures: what the app shows in each. Used by shots.sh (on the
 // simulator) and frame.js (headline around it). `go` runs inside the app.
+// `only: 'iphone'`: not for Google Play, whose app does not show it.
 const until = `const sleep = ms => new Promise(r => setTimeout(r, ms));
 const until = async (f, s) => { for (let i = 0; i < s * 4; i++) { const v = f(); if (v) return v; await sleep(250); } throw new Error('nothing after ' + s + ' s: ' + f); };
 await until(() => document.querySelectorAll('.veh').length, 60);
