@@ -2,7 +2,7 @@
 // Same scenes as for the App Store (ios/store/scenes.js); frame.js puts the headlines above.
 // The language is the phone's (PART=de or en); ONLY='3-stop 4-trip' takes just those.
 'use strict';
-const fs = require('fs'), scenes = require('../../ios/store/scenes.js').filter(s => !s.only), phone = require('../phone.js');
+const fs = require('fs'), scenes = require('../../ios/store/scenes.js'), phone = require('../phone.js');
 const { adb, tryAdb, sleep, ask, page, tap, open, prepare } = phone, [apk, out] = process.argv.slice(2);
 const only = (process.env.ONLY || '').split(/\s+/).filter(Boolean), lang = process.env.PART || 'de';
 const demo = (...a) => tryAdb('shell', 'am', 'broadcast', '-a', 'com.android.systemui.demo', '-e', 'command', ...a);
