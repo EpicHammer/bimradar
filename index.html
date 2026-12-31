@@ -332,6 +332,13 @@
     .veh .vlabel { position: absolute; left: 0; transform: translateX(-50%);
       color: var(--fg); font: 700 11px/1 system-ui, sans-serif; white-space: nowrap;
       text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg); pointer-events: none; }
+    .veh.gold::before { content: ""; position: absolute; left: -46px; top: -46px; width: 92px; height: 92px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(255,205,40,.95), rgba(255,185,0,.5) 45%, transparent 70%); }
+    .goldsay { margin-top: .45rem; font-weight: 700; color: color-mix(in srgb, #d99a00 75%, var(--fg)); }
+    @media (prefers-reduced-motion: no-preference) {
+      .veh.gold::before { animation: goldglow 1.8s ease-in-out infinite alternate; }
+      @keyframes goldglow { from { transform: scale(.7); opacity: .65; } }
+    }
     .maplibregl-ctrl-attrib { font: 10px/1.6 system-ui, sans-serif; }
     .maplibregl-ctrl.maplibregl-ctrl-attrib, .maplibregl-ctrl.maplibregl-ctrl-attrib.maplibregl-compact {
       background: color-mix(in srgb, var(--card) 82%, transparent); color: var(--muted); }
@@ -832,6 +839,20 @@
       .skin.far .coin { opacity: .5; }
       .albnote { margin: 1.1rem 0 0; color: var(--muted); font-size: .92rem; }
       .albask { margin: 1rem 0 0; }
+      .albgold { grid-template-columns: repeat(4, 1fr); }
+      .albgold .albslot { height: 96px; }
+      .albgold .albslot b { left: 9px; top: 4px; font-size: 1.1rem; } .albgold .albslot em { right: 8px; top: 8px; }
+      .albgold .albslot svg { height: 68px; bottom: 3px; }
+      .goldbar:not([hidden]) { display: flex; align-items: center; position: fixed; z-index: 4; left: 12px; right: 12px; top: calc(12px + env(safe-area-inset-top, 0px));
+        border: 1px solid #d99a00; border-radius: 18px; background: color-mix(in srgb, #f2b807 24%, var(--card)); box-shadow: 0 6px 22px rgba(0,0,0,.2); }
+      .goldbar button { border: 0; background: transparent; color: var(--fg); font: inherit; cursor: pointer; }
+      .goldbar .see { flex: 1; min-width: 0; min-height: 56px; display: flex; align-items: center; gap: .7rem; padding: .5rem 0 .5rem .9rem; text-align: left; }
+      .goldbar .see i { flex: none; font-style: normal; font-size: 1.5rem; line-height: 1; color: #d99a00; }
+      .goldbar .see span { min-width: 0; }
+      .goldbar .see b, .goldbar .see small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .goldbar .see small { color: var(--muted); font-size: .84rem; }
+      .goldbar .x { flex: none; width: 48px; height: 52px; font-size: 1.35rem; color: var(--muted); }
+      :is(body.album-on, body.pick-mode, body.set-mode, body.plan-mode, body.card-mode) .goldbar, .ride:not([hidden]) ~ .goldbar, .linepill:not([hidden]) ~ .goldbar { display: none; }
       /* under way with a tram: what is about to be caught */
       .ride:not([hidden]) { display: flex; align-items: center; gap: .75rem; position: fixed; z-index: 5; left: 12px; right: 12px;
         top: calc(12px + env(safe-area-inset-top, 0px)); padding: .65rem .9rem; border: 1px solid var(--line); border-radius: 18px;
@@ -1071,6 +1092,7 @@
   </main>
   <section id="album" tabindex="-1" aria-labelledby="albtitle"></section>
   <div class="ride" id="ride" role="status" hidden></div>
+  <div class="goldbar" id="goldbar" hidden></div>
   <div class="caught" id="caught" hidden></div>
   <nav class="tabs" id="tabs">
     <button type="button" id="tabmap" aria-pressed="true">
@@ -1225,6 +1247,11 @@
       "Wrong line?":"Falsche Linie?",
       " coins":" Münzen",
       "Your avatar":"Dein Avatar",
+      "Close":"Schließen",
+      "A golden Bim: ride it for ":"Eine goldene Bim: Fahr mit für ",
+      "A golden Bim is on the road":"Eine goldene Bim ist unterwegs",
+      "Golden line ":"Goldene Linie ", " golden Bims":" goldenen Bims", "Golden Bims":"Goldene Bims",
+      "Now and then a tram is golden, for one trip and for everyone. The map tells you when one is on the road.":"Ab und zu ist eine Bim golden, eine Fahrt lang und für alle. Die Karte sagt dir, wenn eine unterwegs ist.",
       "Back to the collection":"Zurück zur Sammlung",
       "Blue dot":"Blauer Punkt", "Pigeon":"Taube", "Pumpkin":"Kürbis", "Student":"Studi", "Conductor":"Schaffner", "Inspector":"Kontrollor", "Krampus":"Krampus", "Clock tower":"Uhrturm", "Golden driver":"Goldener Fahrer",
       "Plain and simple.":"Schlicht und einfach.",
@@ -1238,7 +1265,7 @@
       "For those who have ridden a lot.":"Für alle, die viel gefahren sind.",
       "Always free":"Immer gratis", "Yours":"Gehört dir", "Chosen":"Gewählt", "On the map":"Auf der Karte",
       "Buy for ":"Kaufen um ", "Still missing: ":"Es fehlen noch ",
-      "A new line brings 50 coins, every further ride 20. You only get coins by riding, never for money.":"Eine neue Linie bringt 50 Münzen, jede weitere Fahrt 20. Münzen gibt es nur fürs Fahren, nie für Geld.",
+      "A new line brings 50 coins, every further ride 20, a golden Bim 200 on top. You only get coins by riding, never for money.":"Eine neue Linie bringt 50 Münzen, jede weitere Fahrt 20, eine goldene Bim 200 dazu. Münzen gibt es nur fürs Fahren, nie für Geld.",
       "Which Bim are you in?":"In welcher Bim sitzt du?",
       "None of these":"In keiner davon",
       "Allow my location":"Standort erlauben",
@@ -1549,6 +1576,17 @@
       '23': '#9a4fad', '11': '#00ade7', '14': '#cfa70e'
     };
     // trams wear their real line colour; everything else keeps its category colour
+    // A golden Bim: one tram trip in GOLD.every, drawn from the trip's own id. So every phone
+    // finds the same ones without asking anybody, and they change from day to day.
+    const GOLD = { every: 150, coins: 200, color: '#f2b807' };
+    function luck(id) {
+      let h = 2166136261;
+      for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
+      h = Math.imul(h ^ h >>> 15, 2246822507);
+      return (h ^ h >>> 13) >>> 0;
+    }
+    const goldenRide = c => isGolden('tram', c.line, c.jid);
+    const isGolden = (kind, line, jid) => kind === 'tram' && /^\d+$/.test(line) && luck(jid) % GOLD.every === 0;
     function vehColor(kind, line) {
       if (kind === 'tram') {
         const l = String(line || '').trim();
@@ -3752,7 +3790,7 @@
       // after a theme switch.
       map.once('idle', () => {
         refresh3D();
-        for (const v of vehicles.values()) v.marker.setIcon(vIcon(v.kind, v.head, v.line));
+        for (const v of vehicles.values()) v.marker.setIcon(vIcon(v.kind, v.head, v.line, v.gold));
         loadStops();
       });
     }
@@ -3863,8 +3901,8 @@
     }
     // The silhouette rides in a heading-rotated <g>; the line number sits on an
     // upright label just below it — the same two-part look, in one DOM marker.
-    function vIcon(kind, head, line) {
-      const color = vehColor(kind, line), S = vehScale(), H = head || 0;
+    function vIcon(kind, head, line, gold) {
+      const color = gold ? GOLD.color : vehColor(kind, line), S = vehScale(), H = head || 0;
       const detail = S >= 1.3;                      // ~z15+: close enough for detail
       const k = shapeKind(kind);
       const inner = detail ? DETAIL[k](color)
@@ -3889,14 +3927,14 @@
             '<g class="gl" transform="translate(0,' + (-L).toFixed(1) + ')">' +
               '<g class="gr" transform="rotate(' + H + ') scale(' + S + ')">' + inner + '</g></g>' +
           '</svg>' +
-          '<span class="vlabel" style="top:' + (vehHalf(kind, detail) * S + 6) + 'px">' + esc(line) + '</span>';
+          '<span class="vlabel" style="top:' + (vehHalf(kind, detail) * S + 6) + 'px">' + (gold ? '★ ' : '') + esc(line) + '</span>';
       };
     }
     function makeMarker(v) {
       const el = document.createElement('div');
       el.className = 'veh';
       return new Mk({ map, position: v.to, element: el, ground: true, depthSort: true,
-        zIndex: (v.kind === 'tram' || v.kind === 'cable') ? 30 : 20, render: vIcon(v.kind, v.head, v.line) });
+        zIndex: (v.kind === 'tram' || v.kind === 'cable') ? 30 : 20, render: vIcon(v.kind, v.head, v.line, v.gold) });
     }
 
     // ---------- stops ----------
@@ -4148,7 +4186,7 @@
         if (!got) throw new Error(i18('the server is not answering'));
         feed = got;
         showFeed();
-        try { rideLook(); } catch (e) { console.error(e); }
+        try { goldLook(); rideLook(); } catch (e) { console.error(e); }
         lastOk = Date.now();
         $('err').hidden = true;
       } catch (e) {
@@ -4319,8 +4357,9 @@
           ? (90 - j.dirGeo * 11.25 + 360) % 360 : null;
         let v = vehicles.get(jid);
         if (!v) {
-          v = { kind, line, dir, from: to, to, t0: now, dur: 0, head: feedHead ?? 0, ...meta };
+          v = { kind, line, dir, from: to, to, t0: now, dur: 0, head: feedHead ?? 0, gold: GAME && simple() && isGolden(kind, line, jid), ...meta };
           v.marker = makeMarker(v);
+          if (v.gold) v.marker.el.classList.add('gold');
           v.marker.addListener('click', () => openInfo(v));
           vehicles.set(jid, v);
           if (tripWatch && tripWatch.jid === jid) v.marker.el.classList.add('mine');
@@ -4344,7 +4383,7 @@
           v.dur = (REDUCED || snap) ? 0 : 7000;
           if (snap && feedHead != null) { v.head = feedHead; v.targetHead = feedHead; }
           v.kind = kind; v.line = line; v.dir = dir; Object.assign(v, meta);
-          v.marker.setIcon(vIcon(v.kind, v.head, v.line));
+          v.marker.setIcon(vIcon(v.kind, v.head, v.line, v.gold));
         }
         v.stamp = stamp;
         // attach/refresh the drive plan (both new and known vehicles); the
@@ -4496,9 +4535,9 @@
       const S = vehScale();
       const isDetail = el && el.dataset.detail === '1';
       const wantDetail = isDetail ? S > 1.2 : S >= 1.3;
-      if (!el || isDetail !== wantDetail) { v.marker.setIcon(vIcon(v.kind, v.head, v.line)); return; }
+      if (!el || isDetail !== wantDetail) { v.marker.setIcon(vIcon(v.kind, v.head, v.line, v.gold)); return; }
       const gr = el.querySelector('.gr'), gl = el.querySelector('.gl');
-      if (!gr || !gl) { v.marker.setIcon(vIcon(v.kind, v.head, v.line)); return; }
+      if (!gr || !gl) { v.marker.setIcon(vIcon(v.kind, v.head, v.line, v.gold)); return; }
       const L = vehLift(S);
       const rot = 'rotate(' + v.head.toFixed(1) + ') scale(' + S.toFixed(3) + ')';
       for (const sl of el.querySelectorAll('.sl'))
@@ -5571,6 +5610,7 @@
         d.className = 'dirn'; d.textContent = i18('towards ') + dirTxt;
         box.appendChild(d);
       }
+      if (v.gold) box.appendChild(mkEl('div', 'goldsay', '★ ' + i18('A golden Bim: ride it for ') + GOLD.coins + i18(' coins')));
       // status row: punctuality chip + next stop, under a divider
       const status = document.createElement('div');
       status.className = 'status';
@@ -6882,6 +6922,31 @@
     function saveRide() {
       if (GAME) try { localStorage.setItem('bm_ride', JSON.stringify({ t: Date.now(), cands: [...rideCands.values()], on: rideOn })); } catch (e) {}
     }
+    // A golden Bim on the road is news: one line on the map until it is tapped away.
+    let goldGone = null; try { goldGone = localStorage.getItem('bm_gold'); } catch (e) {}
+    function goldLook() {
+      const el = $('goldbar'), prodL = feed && feed.res.common && feed.res.common.prodL || [];
+      const j = GAME && simple() && feed && (feed.res.jnyL || []).find(j => {
+        const p = prodL[j.prodX] || {};
+        return j.pos && j.jid !== goldGone && j.jid !== rideOn && isGolden(kindOf(p), lineName(p), j.jid);
+      });
+      if (!j) { el.hidden = true; el.dataset.jid = ''; return; }
+      if (el.dataset.jid === j.jid) return;
+      const line = lineName(prodL[j.prodX]), see = btn('see', '', () => {
+        const at = () => { const v = vehicles.get(j.jid); return v && v.marker.getMap() ? v : null; };
+        const now = at();
+        if (now) { openInfo(now); return zoomIn(now.marker.getPosition(), 15.8, 700); }
+        // not in view, so not drawn yet: go there, and it is drawn on arrival
+        zoomIn({ lat: j.pos.y / 1e6, lng: j.pos.x / 1e6 }, 15.8, 900);
+        let left = 20; const t = setInterval(() => { const v = at(); if (v) openInfo(v); if (v || !--left) clearInterval(t); }, 250);
+      });
+      const tx = document.createElement('span');
+      tx.append(mkEl('b', '', i18('A golden Bim is on the road')), mkEl('small', '', i18('Line ') + line + (j.dirTxt ? ' ' + i18('towards ') + shortStop(j.dirTxt) : '') + ' · ' + GOLD.coins + i18(' coins')));
+      see.append(mkEl('i', '', '★'), tx);
+      const x = btn('x', '×', () => { goldGone = j.jid; try { localStorage.setItem('bm_gold', goldGone); } catch (e) {} el.hidden = true; });
+      x.setAttribute('aria-label', i18('Close'));
+      el.replaceChildren(see, x); el.dataset.jid = j.jid; el.hidden = false;
+    }
     // after every new file of positions
     function rideLook() {
       rideFind();
@@ -6921,21 +6986,22 @@
     function rideCounts(c) {
       const was = localStorage.getItem('bm_caught'), got = caught(), had = got[c.line];
       const others = []; for (const x of rideCands.values()) if (x.tram && x.line !== c.line && x.hit >= 3 && x.far >= 150 && !others.some(o => o.line === x.line)) others.push(x);
-      got[c.line] = { n: (had ? had.n : 0) + 1, first: had ? had.first : Date.now() };
+      const gold = goldenRide(c);
+      got[c.line] = { n: (had ? had.n : 0) + 1, first: had ? had.first : Date.now(), ...((had && had.gold || gold) && { gold: (had && had.gold || 0) + (gold ? 1 : 0) }) };
       try { localStorage.setItem('bm_caught', JSON.stringify(got)); } catch (e) {}
       rideOver(c.jid);
       if (navigator.vibrate) navigator.vibrate([30, 60, 60]);
-      if (had) toast(i18('Line ') + c.line + i18(' again: ride no. ') + got[c.line].n + ' · +' + COINS.ride + i18(' coins'), 6000);
-      else showCaught(c, others, () => {             // taken for the wrong one: undone, and the rider says which
+      if (had && !gold) toast(i18('Line ') + c.line + i18(' again: ride no. ') + got[c.line].n + ' · +' + COINS.ride + i18(' coins'), 6000);
+      else showCaught(c, gold, (had ? COINS.ride : COINS.line) + (gold ? GOLD.coins : 0), () => {             // taken for the wrong one: undone, and the rider says which
         try { was ? localStorage.setItem('bm_caught', was) : localStorage.removeItem('bm_caught'); } catch (e) {}
         closeCaught();
         if (others.length) rideAsk(others);
       });
       if (document.body.classList.contains('album-on')) $('album').querySelector('.skins') ? openShop() : openAlbum();
     }
-    const lineTag = line => {
+    const lineTag = (line, gold) => {
       const el = mkEl('span', 'ln', line);
-      el.style.background = vehColor('tram', line);
+      el.style.background = gold ? GOLD.color : vehColor('tram', line);
       return el;
     };
     // the bar on the map while a ride has not counted yet
@@ -6946,9 +7012,9 @@
       l = l.filter(c => c.tram).slice(0, 3);
       const left = Math.max(1, RIDE.stops - Math.max(...l.map(c => c.n - c.n0)));
       const tx = document.createElement('div');
-      tx.append(mkEl('b', '', i18('Catching line ') + l.map(c => c.line).join(i18(' or '))), mkEl('small', '', left === 1 ? i18('One more stop') : left + i18(' more stops')));
+      tx.append(mkEl('b', '', (l.some(goldenRide) ? '★ ' : '') + i18('Catching line ') + l.map(c => c.line).join(i18(' or '))), mkEl('small', '', left === 1 ? i18('One more stop') : left + i18(' more stops')));
       const dots = []; for (let i = 0; i < RIDE.stops; i++) dots.push(mkEl('i', i < RIDE.stops - left ? 'on' : ''));
-      el.replaceChildren(...l.map(c => lineTag(c.line)), tx, ...dots);
+      el.replaceChildren(...l.map(c => lineTag(c.line, goldenRide(c))), tx, ...dots);
     }
     function openCaught(...els) {
       const box = document.createElement('div');
@@ -6959,14 +7025,14 @@
     }
     const closeCaught = () => { $('caught').hidden = true; $('caught').replaceChildren(); };
     const btn = (cls, tx, fn) => { const b = mkEl('button', cls, tx); b.type = 'button'; b.addEventListener('click', fn); return b; };
-    function showCaught(c, others, undo) {
-      const list = albumLines(LINES, caught()), pic = mkEl('div', 'sticker'), col = vehColor('tram', c.line), box = mkEl('div', 'in');
+    function showCaught(c, gold, coins, undo) {
+      const list = albumLines(LINES, caught()), pic = mkEl('div', 'sticker'), col = gold ? GOLD.color : vehColor('tram', c.line), box = mkEl('div', 'in');
       pic.style.setProperty('--c', col); pic.innerHTML = stickerSvg(/^#[0-9a-f]{6}$/i.test(col) ? col : '#8f8d88');
-      const h = mkEl('h2', '', i18('Line ') + c.line + i18(' is yours!'));
-      const p = n => String(n).padStart(2, '0'), at = grazNow(), won = mkEl('p', 'won', '+' + COINS.line + i18(' coins'));
+      const h = mkEl('h2', '', i18(gold ? 'Golden line ' : 'Line ') + c.line + i18(' is yours!'));
+      const p = n => String(n).padStart(2, '0'), at = grazNow(), won = mkEl('p', 'won', '+' + coins + i18(' coins'));
       won.prepend(mkEl('i', 'coin'));
       box.append(h, mkEl('p', '', (c.dir ? i18('towards ') + shortStop(c.dir) + ', ' : '') + p(at.getHours()) + ':' + p(at.getMinutes())),
-        mkEl('p', '', list.filter(x => x.rides).length + i18(' of ') + list.length + i18(' tram lines')), won,
+        mkEl('p', '', list.filter(x => gold ? x.gold : x.rides).length + i18(' of ') + list.length + i18(gold ? ' golden Bims' : ' tram lines')), won,
         btn('go', i18('See my collection'), () => { closeCaught(); openAlbum(); }), btn('no', i18('Back to the map'), closeCaught), btn('no small', i18('Wrong line?'), undo));
       openCaught(pic, box);
     }
@@ -6977,7 +7043,7 @@
       box.append(mkEl('h2', '', i18('Which Bim are you in?')));
       for (const c of l.slice(0, 4)) {
         const b = btn('which', '', () => { closeCaught(); rideCounts(c); });
-        b.append(lineTag(c.line), mkEl('span', '', shortStop(c.dir))); box.append(b);
+        b.append(lineTag(c.line, goldenRide(c)), mkEl('span', '', shortStop(c.dir))); box.append(b);
       }
       box.append(btn('no', i18('None of these'), () => { closeCaught(); rideOver(l[0].jid); }));
       paintRide([]);
@@ -7022,7 +7088,7 @@
     const NOT_RIDDEN = ['6', '11', '14', '23'];
     function albumLines(all, got) {
       const trams = Object.keys(all).filter(l => all[l].t === 'tram' && /^\d+$/.test(l) && (got[l] || !NOT_RIDDEN.includes(l))).sort((a, b) => a - b);   // not "E" or "3/5": those only run now and then
-      return trams.map(l => ({ line: l, rides: got[l] ? got[l].n : 0 }));
+      return trams.map(l => ({ line: l, rides: got[l] ? got[l].n : 0, gold: got[l] && got[l].gold || 0 }));
     }
     // Coins come from the rides alone, so they need no account of their own: what the
     // rides in the album brought, less what the avatars cost.
@@ -7039,7 +7105,7 @@
     ];
     function purse(got, own) {
       let n = 0;
-      for (const l in got) if (got[l].n > 0) n += COINS.line + (got[l].n - 1) * COINS.ride;
+      for (const l in got) if (got[l].n > 0) n += COINS.line + (got[l].n - 1) * COINS.ride + (got[l].gold || 0) * GOLD.coins;
       for (const s of SKINS) if (own.includes(s.id)) n -= s.cost;
       return Math.max(0, n);
     }
@@ -7094,7 +7160,7 @@
         b.setAttribute('aria-pressed', String(on));
         grid.append(b);
       }
-      showAlbum(top, hero, grid, mkEl('p', 'albnote', i18('A new line brings 50 coins, every further ride 20. You only get coins by riding, never for money.')));
+      showAlbum(top, hero, grid, mkEl('p', 'albnote', i18('A new line brings 50 coins, every further ride 20, a golden Bim 200 on top. You only get coins by riding, never for money.')));
     }
     function openAlbum() {
       info.close(); closeCard('peek'); setSheet('peek');
@@ -7103,17 +7169,21 @@
       const bar = mkEl('div', 'albbar'), fill = document.createElement('i'); fill.style.width = (list.length ? have / list.length * 100 : 0) + '%'; bar.append(fill);
       const head = mkEl('div', 'albhead', i18('Trams')); head.append(mkEl('span', '', have + i18(' of ') + list.length));
       const grid = mkEl('div', 'albgrid');
-      for (const x of list) {
-        const col = vehColor('tram', x.line), el = mkEl('div', 'albslot' + (x.rides ? ' got' : ''));
+      const slot = (line, n, col) => {
+        const el = mkEl('div', 'albslot' + (n ? ' got' : ''));
         el.style.setProperty('--c', col);
-        el.innerHTML = stickerSvg(x.rides && /^#[0-9a-f]{6}$/i.test(col) ? col : '#8f8d88');
-        el.prepend(mkEl('b', '', x.line)); if (x.rides) el.append(mkEl('em', '', x.rides + '×'));
-        grid.append(el);
-      }
+        el.innerHTML = stickerSvg(n && /^#[0-9a-f]{6}$/i.test(col) ? col : '#8f8d88');
+        el.prepend(mkEl('b', '', line)); if (n) el.append(mkEl('em', '', n + '×'));
+        return el;
+      };
+      for (const x of list) grid.append(slot(x.line, x.rides, vehColor('tram', x.line)));
+      const ghead = mkEl('div', 'albhead', '★ ' + i18('Golden Bims')); ghead.append(mkEl('span', '', list.filter(x => x.gold).length + i18(' of ') + list.length));
+      const ggrid = mkEl('div', 'albgrid albgold');
+      for (const x of list) ggrid.append(slot(x.line, x.gold, GOLD.color));
       const top = mkEl('div', 'albtop'), me = btn('albme', '', () => { openShop(); $('album').scrollTop = 0; $('album').focus({ preventScroll: true }); });
       me.setAttribute('aria-label', i18('Your avatar')); me.append(avatarPic(SKINS.findIndex(k => k.id === avatar().on)));
       top.append(h, purseEl(), me);
-      showAlbum(top, bar, head, grid, mkEl('p', 'albnote', i18('Ride a tram with BimRadar open: after two stops its line is yours. You can put the phone away in between, just open BimRadar once more before you get off.')),
+      showAlbum(top, bar, head, grid, ghead, ggrid, mkEl('p', 'albnote', i18('Now and then a tram is golden, for one trip and for everyone. The map tells you when one is on the road.')), mkEl('p', 'albnote', i18('Ride a tram with BimRadar open: after two stops its line is yours. You can put the phone away in between, just open BimRadar once more before you get off.')),
         mkEl('p', 'albnote', i18('Your phone works this out by itself. Your rides stay on it.')));
       askForRides();
       $('album').scrollTop = 0; $('album').focus({ preventScroll: true });
