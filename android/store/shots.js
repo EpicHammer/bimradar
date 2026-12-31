@@ -21,21 +21,35 @@ const start = async query => {
   open('https://bimradar.at/?' + query);
   const p = await page(query); if (!p) throw new Error('the page did not open'); return p;
 };
+// every picture knows where the phone is. Chrome writes the yes down only some seconds
+// later, or when it goes to the background: closed before that, it asks again
+async function startAllowed(query) {
+  for (let i = 0; ; i++) {
+    const p = await start(query);
+    if (await ask(p, `return (await navigator.permissions.query({ name: 'geolocation' })).state`, 20) === 'granted') {
+      // the page asks once, at its start, and only roughly: have a position ready, then start it anew
+      const got = await ask(p, locate, 30); if (got !== 'there') console.log('location: ' + got);
+      await ask(p, 'setTimeout(() => location.reload(), 100)', 10); await sleep(3000);
+      return await page(query) || p;
+    }
+    if (i === 3) throw new Error('the location is not allowed');
+    tap(/^(Allow while visiting the site|Beim Besuch der Website zulassen)$/i, 40).catch(() => {});
+    console.log('location: ' + await ask(p, locate, 60));
+    adb('shell', 'input', 'keyevent', 'KEYCODE_HOME'); await sleep(12000);
+  }
+}
 
 (async () => {
   fs.mkdirSync(out, { recursive: true });
   // Hauptplatz, like the iPhone's; the size is the one the picture has room for
   prepare({ apk, out, size: '960x1520', density: 310, lat: 47.0710, lon: 15.4384 });
   let bad = 0;
-  const first = await start('lat=47.0690&lon=15.4400');      // every picture knows where the phone is: say yes once
-  tap(/^(Allow while visiting the site|Beim Besuch der Website zulassen)$/i, 40).catch(() => {});
-  console.log('location: ' + await ask(first, locate, 60).catch(e => e.message));
   for (const s of scenes) {
     const name = lang + '-' + s.id; if (only.length && !only.includes(s.id)) continue;
     let answer = 'no answer';
     for (let i = 0; i < 2 && answer !== '{}'; i++) try {        // a second try: the phone is slow, and now and then too slow
       adb('shell', 'cmd', 'uimode', 'night', s.look === 'dark' ? 'yes' : 'no');
-      const p = await start(s.query);
+      const p = await startAllowed(s.query);
       const done = ask(p, s.go, 200);
       if (s.id === '3-stop') tap(/^(Allow|Zulassen)$/i, 60).catch(() => {});      // may BimRadar send notifications
       answer = await done;

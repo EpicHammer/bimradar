@@ -14,7 +14,7 @@ const calm = () => { const x = document.querySelector('#goldbar:not([hidden]) .x
 const stop = () => until(() => document.querySelectorAll('#nearrow .strow').length > 2, 60);      // the nearest stop, on the lowered panel
 `;
 // an album as it looks after some weeks; forgotten again at once, so that the next picture starts empty
-const album = `localStorage.setItem('bm_caught', '{"1":{"n":9,"first":1},"3":{"n":2,"first":1},"4":{"n":4,"first":1},"5":{"n":12,"first":1,"gold":1},"7":{"n":3,"first":1},"17":{"n":1,"first":1}}');
+const album = `localStorage.setItem('bm_caught', '{"1":{"n":9,"first":1},"3":{"n":2,"first":1},"4":{"n":4,"first":1},"5":{"n":12,"first":1,"gold":1},"7":{"n":3,"first":1},"17":{"n":1,"first":1},"SBB":{"n":1,"first":1}}');
 localStorage.setItem('bm_avatar', '{"own":["pigeon","student"],"on":"student"}');
 const forget = () => { localStorage.removeItem('bm_caught'); localStorage.removeItem('bm_avatar'); };
 calm(); document.getElementById('tabalbum').click(); await until(() => document.querySelector('.albme'), 10); forget();
