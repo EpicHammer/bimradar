@@ -2,7 +2,7 @@
 // Same scenes as for the App Store (ios/store/scenes.js); frame.js puts the headlines above.
 // The language is the phone's (PART=de or en); ONLY='3-stop 4-trip' takes just those.
 'use strict';
-const fs = require('fs'), scenes = require('../../ios/store/scenes.js'), phone = require('../phone.js');
+const fs = require('fs'), scenes = require('../../ios/store/scenes.js').filter(s => !s.only), phone = require('../phone.js');
 const { adb, tryAdb, sleep, ask, page, tap, open, prepare } = phone, [apk, out] = process.argv.slice(2);
 const only = (process.env.ONLY || '').split(/\s+/).filter(Boolean), lang = process.env.PART || 'de';
 const demo = (...a) => tryAdb('shell', 'am', 'broadcast', '-a', 'com.android.systemui.demo', '-e', 'command', ...a);
@@ -27,13 +27,15 @@ const start = async query => {
   // Hauptplatz, like the iPhone's; the size is the one the picture has room for
   prepare({ apk, out, size: '960x1520', density: 310, lat: 47.0710, lon: 15.4384 });
   let bad = 0;
+  const first = await start('lat=47.0690&lon=15.4400');      // every picture knows where the phone is: say yes once
+  tap(/^(Allow while visiting the site|Beim Besuch der Website zulassen)$/i, 40).catch(() => {});
+  console.log('location: ' + await ask(first, locate, 60).catch(e => e.message));
   for (const s of scenes) {
     const name = lang + '-' + s.id; if (only.length && !only.includes(s.id)) continue;
     let answer = 'no answer';
     for (let i = 0; i < 2 && answer !== '{}'; i++) try {        // a second try: the phone is slow, and now and then too slow
       adb('shell', 'cmd', 'uimode', 'night', s.look === 'dark' ? 'yes' : 'no');
       const p = await start(s.query);
-      if (s.id === '3-stop') await tap(/^(Allow while visiting the site|Beim Besuch der Website zulassen)$/i, 40).then(() => ask(p, locate, 25)).then(v => console.log('location: ' + v));
       const done = ask(p, s.go, 200);
       if (s.id === '3-stop') tap(/^(Allow|Zulassen)$/i, 60).catch(() => {});      // may BimRadar send notifications
       answer = await done;
