@@ -408,7 +408,10 @@ async function pushTests() {
   ok(without(held, 'me', 's1|j1').length === 2 && without(held, 'me', 's1|j1').includes(held[2]) && without(held, 'x', 's1|j1').length === 3,
     'reminders: taking one back removes that one, and nobody else\'s');
   // the iPhone app
-  const { ringAt } = box(script, ['hafasMins', 'ringAt']);
+  const { ringAt } = box(script, ['hafasMins', 'ringAt'], 'const GRAZ_OFF = 0;');
+  // 2026-12-31 17:20:30 and 2026-07-01 09:05 in Graz, whatever this machine's time zone is
+  const { grazShift } = box(script, ['grazShift']), wall = t => { const d = new Date(t + grazShift(t)); return [d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds()].join(); };
+  ok(wall(Date.UTC(2026, 11, 31, 16, 20, 30)) === '31,17,20,30' && wall(Date.UTC(2026, 6, 1, 7, 5)) === '1,9,5,0', 'times: a phone in another time zone counts in Graz time');
   const at = (h, m, s) => new Date(2026, 11, 22, h, m, s || 0).getTime();
   ok(ringAt('171500', 3, at(17, 5, 40)) === at(17, 12) && ringAt('01000500', 3, at(23, 55)) === at(24, 2) && ringAt('170400', 3, at(17, 5)) === at(17, 1), 'iPhone app: a reminder rings its minutes before, also across midnight');
   const swift = fs.readdirSync(path.join(root, 'ios/BimRadar')).filter(f => f.endsWith('.swift')).map(f => fs.readFileSync(path.join(root, 'ios/BimRadar', f), 'utf8')).join('');
@@ -591,9 +594,9 @@ async function pushTests() {
   })());
   const { layoutOf } = box(script, ['layoutOf']);
   ok(JSON.stringify([null, '1', '0'].map(layoutOf)) === '[{"simple":true,"game":false},{"simple":true,"game":true},{"simple":false,"game":false}]', 'phones: the simple layout for everyone, the collection only when asked for');
-  const { albumLines } = box(script, ['albumLines']);
-  const list = albumLines({ 17: { t: 'tram' }, 5: { t: 'tram' }, E: { t: 'tram' }, '3/5': { t: 'tram' }, 40: { t: 'bus' } }, { 5: 3, 40: 9 });
-  ok(JSON.stringify(list) === '[{"line":"5","rides":3},{"line":"17","rides":0}]', 'collection: the numbered tram lines in order, with their rides');
+  const { albumLines } = box(script, ['NOT_RIDDEN', 'albumLines']);
+  const list = albumLines({ 17: { t: 'tram' }, 5: { t: 'tram' }, E: { t: 'tram' }, '3/5': { t: 'tram' }, 23: { t: 'tram' }, 40: { t: 'bus' } }, { 5: 3, 40: 9 });
+  ok(JSON.stringify(list) === '[{"line":"5","rides":3},{"line":"17","rides":0}]', 'collection: the numbered tram lines that run, in order, with their rides');
   const { stickerSvg } = box(script, ['stickerSvg', 'mixHex']);
   ok(/^<svg /.test(stickerSvg('#cf181f')) && !/NaN|undefined/.test(stickerSvg('#cf181f')), 'collection: a sticker is a clean drawing');
 }
