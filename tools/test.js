@@ -597,6 +597,17 @@ async function pushTests() {
   const { albumLines } = box(script, ['NOT_RIDDEN', 'albumLines']);
   const list = albumLines({ 17: { t: 'tram' }, 5: { t: 'tram' }, E: { t: 'tram' }, '3/5': { t: 'tram' }, 23: { t: 'tram' }, 40: { t: 'bus' } }, { 5: { n: 3 }, 40: { n: 9 } });
   ok(JSON.stringify(list) === '[{"line":"5","rides":3},{"line":"17","rides":0}]', 'collection: the numbered tram lines that run, in order, with their rides');
+  const { purse, SKINS } = box(script, ['COINS', 'SKINS', 'purse']);
+  const cost = SKINS.map(s => s.cost);
+  ok(purse({}, []) === 0 && purse({ 4: { n: 1 } }, []) === 50 && purse({ 4: { n: 3 }, 7: { n: 1 } }, []) === 140 && purse({ 4: { n: 3 }, 7: { n: 1 } }, ['pigeon']) === 90,
+    'coins: 50 for a new line, 20 for each further ride, less what the avatars cost');
+  ok(purse({ 4: { n: 1 } }, ['tower']) === 0 && purse({ 4: {} }, ['nobody']) === 0, 'coins: never below nothing, whatever is stored');
+  ok(cost[0] === 50 && cost.every((c, i) => !i || c > cost[i - 1]), 'coins: the first line pays for the first avatar, the rest get dearer');
+  const av = x => JSON.stringify(box(script, ['SKINS', 'avatar'], 'const localStorage = { getItem: () => ' + JSON.stringify(x) + ' };').avatar());
+  ok(av(null) === '{"own":[],"on":""}' && av('{oops') === av(null) && av('{"own":["tower"],"on":"pigeon"}') === '{"own":["tower"],"on":""}' && av('{"own":["pigeon","x"],"on":"pigeon"}') === '{"own":["pigeon"],"on":"pigeon"}',
+    'avatar: the blue dot unless one is chosen that is owned');
+  const names = /const NAMES = \[([^\]]+)\]/.exec(fs.readFileSync(path.join(__dirname, 'make_avatars.js'), 'utf8'))[1].replace(/['\s]/g, '');
+  ok(names === SKINS.map(s => s.id).join(), 'avatar: the picture holds the figures in the order of the shop');
   const { stickerSvg } = box(script, ['stickerSvg', 'mixHex']);
   ok(/^<svg /.test(stickerSvg('#cf181f')) && !/NaN|undefined/.test(stickerSvg('#cf181f')), 'collection: a sticker is a clean drawing');
 }

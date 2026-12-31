@@ -10,7 +10,7 @@ its own. Reminders are not passed on. Zero npm dependencies (Node >= 18). */
 const http = require('node:http'), fs = require('node:fs'), path = require('node:path');
 const ROOT = path.join(__dirname, '..'), PORT = +process.argv[2] || 8080, LIVE = 'https://bimradar.at';
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css',
-  '.png': 'image/png', '.svg': 'image/svg+xml', '.txt': 'text/plain', '.pdf': 'application/pdf' };
+  '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.txt': 'text/plain', '.pdf': 'application/pdf' };
 
 http.createServer(async (req, res) => {
   try {

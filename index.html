@@ -118,6 +118,11 @@
     .medot i { position: absolute; left: -8px; top: -8px; width: 16px; height: 16px;
       border-radius: 50%; background: #2b7de9; border: 2.5px solid #fff;
       box-shadow: 0 0 10px rgba(43,125,233,.8); }
+    /* the avatar: a figure from data/avatars.webp (tools/make_avatars.js), 44 x 56 units, feet at 50 */
+    .av { display: block; width: calc(var(--h) * .7857); height: var(--h); background: url("data/avatars.webp?v=1") calc(var(--i) * 14.2857%) 0 / 800% 100% no-repeat; }
+    .avdot .av { --h: 92px; position: absolute; left: -36px; top: -82px; pointer-events: none; }
+    .avdot { position: absolute; width: 0; height: 0; pointer-events: none; }
+    .medot.stood i { left: -26px; top: -13px; width: 52px; height: 26px; border: 1.5px solid rgba(43,125,233,.75); background: rgba(43,125,233,.26); box-shadow: none; }
     body.panel-hidden #panelshow { display: grid; }
     @media (max-width: 44rem), (pointer: coarse) and (max-width: 62rem) and (max-height: 30rem) {
       /* The map fills the viewport; the panel is a sheet ANCHORED TO THE VIEWPORT
@@ -799,6 +804,32 @@
       .albslot.got { border: 0; background: color-mix(in srgb, var(--c) 26%, var(--card)); }
       .albslot.got b, .albslot.got em { color: color-mix(in srgb, var(--c) 60%, var(--fg)); }
       .albslot.got svg { opacity: 1; filter: drop-shadow(1.6px 0 0 #fff) drop-shadow(-1.6px 0 0 #fff) drop-shadow(0 1.6px 0 #fff) drop-shadow(0 -1.6px 0 #fff) drop-shadow(0 3px 3px rgba(0,0,0,.3)); }
+      .albtop { display: flex; align-items: center; gap: 10px; }
+      .albtop h2 { margin-right: auto !important; min-width: 0; font-size: min(1.85rem, 6vw) !important; line-height: 1.15; }
+      .albtop .back { flex: none; width: 44px; height: 44px; margin: 0 -6px 0 -12px; padding: 0; border: 0; background: transparent; color: var(--accent); cursor: pointer; display: grid; place-items: center; }
+      .albtop .back svg { width: 25px; height: 25px; }
+      .purse { display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 13px; border-radius: 19px; background: var(--card); box-shadow: 0 1px 6px rgba(0,0,0,.14); font-weight: 700; white-space: nowrap; }
+      .albme { flex: none; width: 48px; height: 48px; padding: 0; border: 2px solid var(--accent); border-radius: 50%; overflow: hidden; background: color-mix(in srgb, #7fa3bb 30%, var(--card)); cursor: pointer; display: grid; place-items: center; }
+      .albme .av { --h: 56px; align-self: start; margin-top: -8px; }
+      .dotpic { width: 18px; height: 18px; border-radius: 50%; background: #2b7de9; border: 3px solid #fff; box-shadow: 0 0 0 9px rgba(43,125,233,.2), 0 1px 5px rgba(0,0,0,.3); }
+      .hero { display: flex; align-items: center; min-height: 196px; margin: .9rem 0 1rem; padding: 14px 8px 14px 18px; border-radius: 22px; background: color-mix(in srgb, #7fa3bb 26%, var(--card)); }
+      .hero > div:first-child { flex: 1; min-width: 0; }
+      .hero h3 { margin: 0; font-size: 1.35rem; font-weight: 750; }
+      .hero p { margin: .3rem 0 .8rem; color: var(--muted); font-size: .95rem; }
+      .hero .pic { flex: none; width: 128px; display: grid; place-items: center; }
+      .hero .pic .av { --h: 156px; }
+      .hero .pic .dotpic { transform: scale(1.7); }
+      .hero .buy { min-height: 46px; padding: 0 1.05rem; border: 0; border-radius: 14px; background: var(--accent); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+      .hero .is { display: inline-flex; align-items: center; min-height: 46px; font-weight: 650; }
+      .skins { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+      .skin { display: grid; justify-items: center; align-content: end; gap: 1px; min-height: 148px; padding: 8px 4px 10px; border: 2px solid transparent; border-radius: 18px; background: var(--card); color: var(--fg); font: inherit; cursor: pointer; box-shadow: 0 1px 5px rgba(0,0,0,.08); }
+      .skin .pic { height: 92px; display: grid; place-items: center; }
+      .skin .av { --h: 108px; margin-top: -14px; }
+      .skin b { font-size: .92rem; font-weight: 650; line-height: 1.2; }
+      .skin span { display: inline-flex; align-items: center; gap: 5px; min-height: 1.25rem; font-size: .85rem; color: var(--muted); font-weight: 600; }
+      .skin.on { border-color: var(--accent); } .skin.on span { color: var(--accent); }
+      .skin.look { border-color: color-mix(in srgb, var(--fg) 45%, transparent); }
+      .skin.far .coin { opacity: .5; }
       .albnote { margin: 1.1rem 0 0; color: var(--muted); font-size: .92rem; }
       .albask { margin: 1rem 0 0; }
       /* under way with a tram: what is about to be caught */
@@ -823,6 +854,9 @@
     .caught .in { display: grid; gap: .7rem; padding: 1.25rem 1.25rem 1.1rem; }
     .caught h2 { margin: 0; font-size: 1.6rem; font-weight: 750; letter-spacing: -.02em; }
     .caught p { margin: 0; color: var(--muted); }
+    .coin { flex: none; display: inline-block; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid #b98212; background: radial-gradient(circle at 35% 30%, #ffe28a, #edb72b 60%, #c98f12); }
+    .skin .coin { width: 14px; height: 14px; }
+    .caught p.won { display: flex; align-items: center; justify-content: center; gap: 7px; color: var(--fg); font-size: 1.1rem; font-weight: 700; }
     .caught .go, .caught .which { min-height: 52px; font: inherit; font-size: 1.05rem; font-weight: 700; border-radius: 15px; cursor: pointer; }
     .caught .which { display: flex; align-items: center; gap: .8rem; padding: .4rem .9rem; border: 1px solid var(--line); background: transparent; color: var(--fg); text-align: left; }
     .caught .which .ln { flex: none; min-width: 2.8rem; padding: .3rem .45rem; border-radius: 10px; text-align: center; }
@@ -1189,6 +1223,22 @@
       "See my collection":"Meine Sammlung ansehen",
       "Back to the map":"Zurück zur Karte",
       "Wrong line?":"Falsche Linie?",
+      " coins":" Münzen",
+      "Your avatar":"Dein Avatar",
+      "Back to the collection":"Zurück zur Sammlung",
+      "Blue dot":"Blauer Punkt", "Pigeon":"Taube", "Pumpkin":"Kürbis", "Student":"Studi", "Conductor":"Schaffner", "Inspector":"Kontrollor", "Krampus":"Krampus", "Clock tower":"Uhrturm", "Golden driver":"Goldener Fahrer",
+      "Plain and simple.":"Schlicht und einfach.",
+      "Lives at Hauptplatz and rides without a ticket.":"Wohnt am Hauptplatz und fährt ohne Ticket.",
+      "Full of pumpkin seed oil.":"Voller Kernöl.",
+      "Always late for the lecture.":"Immer zu spät zur Vorlesung.",
+      "Rang the bell long before there were apps.":"Hat schon geläutet, als es noch keine Apps gab.",
+      "Tickets, please!":"Die Fahrscheine, bitte!",
+      "Rides all year, not just in December.":"Fährt das ganze Jahr, nicht nur im Dezember.",
+      "Its big hand shows the hours.":"Der große Zeiger zeigt die Stunden.",
+      "For those who have ridden a lot.":"Für alle, die viel gefahren sind.",
+      "Always free":"Immer gratis", "Yours":"Gehört dir", "Chosen":"Gewählt", "On the map":"Auf der Karte",
+      "Buy for ":"Kaufen um ", "Still missing: ":"Es fehlen noch ",
+      "A new line brings 50 coins, every further ride 20. You only get coins by riding, never for money.":"Eine neue Linie bringt 50 Münzen, jede weitere Fahrt 20. Münzen gibt es nur fürs Fahren, nie für Geld.",
       "Which Bim are you in?":"In welcher Bim sitzt du?",
       "None of these":"In keiner davon",
       "Allow my location":"Standort erlauben",
@@ -4601,6 +4651,7 @@
           }
         }
       }
+      if (avOn) avatarPlace();                       // along with the tram it rides on
     }
 
     // keep the screen awake while locate-me follows you
@@ -6698,7 +6749,22 @@
         el2.className = 'medot'; el2.innerHTML = '<i></i>';
         meMarker = new Mk({ map, position: ll, element: el2, zIndex: 80 });
       } else { meMarker.setPosition(ll); meMarker.setMap(map); }
+      avatarPlace();
       if (GAME && simple() && !document.hidden) meStartWatch();      // the phone may know where it is: look along for a ride
+    }
+    // The avatar stands where the phone is. While a tram is being ridden it stands on that
+    // tram's roof, and the plain dot goes on showing where the phone really is.
+    let avMk = null, avOn = null, avSkin = '';         // avOn: the journey it rides on
+    function avatarPlace() {
+      const s = GAME && simple() && meMarker ? SKINS.findIndex(k => k.id === avatar().on) : -1;
+      if (s < 0) { if (avMk) avMk.setMap(null); avSkin = ''; if (meMarker) meMarker.el.classList.remove('stood'); return; }
+      const v = avOn && vehicles.get(avOn), up = v && v.marker.getMap() && v._lp;
+      const at = up || meMarker.getPosition();
+      if (!avMk) avMk = new Mk({ map, position: at, element: mkEl('div', 'avdot'), zIndex: 90 });
+      else { if (!avMk.getMap()) avMk.setMap(map); avMk.setPosition(at); }
+      if (avSkin !== SKINS[s].id) { avSkin = SKINS[s].id; avMk.el.replaceChildren(avatarPic(s)); }
+      avMk.el.firstChild.style.transform = up ? 'translateY(' + (-vehLift(vehScale()) * Math.cos(map.getPitch() * Math.PI / 180)).toFixed(1) + 'px)' : '';
+      meMarker.el.classList.toggle('stood', !up);
     }
     function meStartWatch() {
       if (meWatch != null || !navigator.geolocation) return;
@@ -6818,6 +6884,12 @@
     }
     // after every new file of positions
     function rideLook() {
+      rideFind();
+      // on the roof as soon as there is only one it can be
+      const l = rideOn ? [rideOn] : rideBest(rideCands, 1, 150).map(c => c.jid), on = l.length === 1 && rideCands.has(l[0]) ? l[0] : null;
+      if (on !== avOn) { avOn = on; avatarPlace(); }
+    }
+    function rideFind() {
       if (!GAME || !simple() || !feed || meWatch == null) return paintRide([]);
       const now = Date.now(), prodL = (feed.res.common && feed.res.common.prodL) || [], cars = [], here = new Set();
       for (const j of feed.res.jnyL || []) {
@@ -6853,13 +6925,13 @@
       try { localStorage.setItem('bm_caught', JSON.stringify(got)); } catch (e) {}
       rideOver(c.jid);
       if (navigator.vibrate) navigator.vibrate([30, 60, 60]);
-      if (had) toast(i18('Line ') + c.line + i18(' again: ride no. ') + got[c.line].n, 6000);
+      if (had) toast(i18('Line ') + c.line + i18(' again: ride no. ') + got[c.line].n + ' · +' + COINS.ride + i18(' coins'), 6000);
       else showCaught(c, others, () => {             // taken for the wrong one: undone, and the rider says which
         try { was ? localStorage.setItem('bm_caught', was) : localStorage.removeItem('bm_caught'); } catch (e) {}
         closeCaught();
         if (others.length) rideAsk(others);
       });
-      if (document.body.classList.contains('album-on')) openAlbum();
+      if (document.body.classList.contains('album-on')) $('album').querySelector('.skins') ? openShop() : openAlbum();
     }
     const lineTag = line => {
       const el = mkEl('span', 'ln', line);
@@ -6891,9 +6963,10 @@
       const list = albumLines(LINES, caught()), pic = mkEl('div', 'sticker'), col = vehColor('tram', c.line), box = mkEl('div', 'in');
       pic.style.setProperty('--c', col); pic.innerHTML = stickerSvg(/^#[0-9a-f]{6}$/i.test(col) ? col : '#8f8d88');
       const h = mkEl('h2', '', i18('Line ') + c.line + i18(' is yours!'));
-      const p = n => String(n).padStart(2, '0'), at = grazNow();
+      const p = n => String(n).padStart(2, '0'), at = grazNow(), won = mkEl('p', 'won', '+' + COINS.line + i18(' coins'));
+      won.prepend(mkEl('i', 'coin'));
       box.append(h, mkEl('p', '', (c.dir ? i18('towards ') + shortStop(c.dir) + ', ' : '') + p(at.getHours()) + ':' + p(at.getMinutes())),
-        mkEl('p', '', list.filter(x => x.rides).length + i18(' of ') + list.length + i18(' tram lines')),
+        mkEl('p', '', list.filter(x => x.rides).length + i18(' of ') + list.length + i18(' tram lines')), won,
         btn('go', i18('See my collection'), () => { closeCaught(); openAlbum(); }), btn('no', i18('Back to the map'), closeCaught), btn('no small', i18('Wrong line?'), undo));
       openCaught(pic, box);
     }
@@ -6951,6 +7024,78 @@
       const trams = Object.keys(all).filter(l => all[l].t === 'tram' && /^\d+$/.test(l) && (got[l] || !NOT_RIDDEN.includes(l))).sort((a, b) => a - b);   // not "E" or "3/5": those only run now and then
       return trams.map(l => ({ line: l, rides: got[l] ? got[l].n : 0 }));
     }
+    // Coins come from the rides alone, so they need no account of their own: what the
+    // rides in the album brought, less what the avatars cost.
+    const COINS = { line: 50, ride: 20 };
+    const SKINS = [                                  // in the order of data/avatars.webp
+      { id: 'pigeon', cost: 50, name: 'Pigeon', say: 'Lives at Hauptplatz and rides without a ticket.' },
+      { id: 'pumpkin', cost: 150, name: 'Pumpkin', say: 'Full of pumpkin seed oil.' },
+      { id: 'student', cost: 200, name: 'Student', say: 'Always late for the lecture.' },
+      { id: 'conductor', cost: 300, name: 'Conductor', say: 'Rang the bell long before there were apps.' },
+      { id: 'inspector', cost: 400, name: 'Inspector', say: 'Tickets, please!' },
+      { id: 'krampus', cost: 500, name: 'Krampus', say: 'Rides all year, not just in December.' },
+      { id: 'tower', cost: 800, name: 'Clock tower', say: 'Its big hand shows the hours.' },
+      { id: 'golden', cost: 1000, name: 'Golden driver', say: 'For those who have ridden a lot.' }
+    ];
+    function purse(got, own) {
+      let n = 0;
+      for (const l in got) if (got[l].n > 0) n += COINS.line + (got[l].n - 1) * COINS.ride;
+      for (const s of SKINS) if (own.includes(s.id)) n -= s.cost;
+      return Math.max(0, n);
+    }
+    // { own: [ids], on: id or '' for the blue dot }
+    function avatar() {
+      let a = null; try { a = JSON.parse(localStorage.getItem('bm_avatar') || 'null'); } catch (e) {}
+      const own = a && Array.isArray(a.own) ? a.own.filter(id => SKINS.some(s => s.id === id)) : [];
+      return { own, on: a && own.includes(a.on) ? a.on : '' };
+    }
+    function avatarSet(a) { try { localStorage.setItem('bm_avatar', JSON.stringify(a)); } catch (e) {} avatarPlace(); }
+    function avatarPic(i) {
+      if (i < 0) return mkEl('i', 'dotpic');
+      const el = mkEl('i', 'av'); el.style.setProperty('--i', i); return el;
+    }
+    const purseEl = () => { const p = mkEl('span', 'purse', String(purse(caught(), avatar().own))); p.prepend(mkEl('i', 'coin')); p.setAttribute('aria-label', p.textContent + i18(' coins')); return p; };
+    function showAlbum(...els) {
+      $('album').replaceChildren(...els);
+      document.body.classList.add('album-on');
+      $('tabalbum').setAttribute('aria-pressed', 'true'); $('tabmap').setAttribute('aria-pressed', 'false');
+    }
+    function openShop(look) {
+      const a = avatar(), have = purse(caught(), a.own), top = mkEl('div', 'albtop'), h = mkEl('h2', '', i18('Your avatar')); h.id = 'albtitle';
+      const back = btn('back', '', openAlbum); back.setAttribute('aria-label', i18('Back to the collection'));
+      back.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>';
+      top.append(back, h, purseEl());
+      if (look == null) look = a.on;
+      const all = [{ id: '', cost: 0, name: 'Blue dot', say: 'Plain and simple.' }, ...SKINS], s = all.find(x => x.id === look), mine = !s.id || a.own.includes(s.id);
+      const hero = mkEl('div', 'hero'), tx = document.createElement('div'), pic = mkEl('div', 'pic');
+      pic.append(avatarPic(SKINS.indexOf(s)));
+      tx.append(mkEl('h3', '', i18(s.name)), mkEl('p', '', i18(s.say)));
+      if (mine) tx.append(mkEl('span', 'is', i18(s.id === a.on ? 'On the map' : 'Yours')));
+      else if (have >= s.cost) tx.append(btn('buy', i18('Buy for ') + s.cost + i18(' coins'), () => {
+        const now = avatar();                        // bought and put on in one go
+        if (now.own.includes(s.id) || purse(caught(), now.own) < s.cost) return openShop(s.id);
+        avatarSet({ own: [...now.own, s.id], on: s.id });
+        if (navigator.vibrate) navigator.vibrate(30);
+        openShop(s.id);
+      }));
+      else tx.append(mkEl('span', 'is', i18('Still missing: ') + (s.cost - have) + i18(' coins')));
+      hero.append(tx, pic);
+      const grid = mkEl('div', 'skins');
+      for (const x of all) {
+        const own = !x.id || a.own.includes(x.id), on = x.id === a.on;
+        const b = btn('skin' + (on ? ' on' : x === s ? ' look' : '') + (own || have >= x.cost ? '' : ' far'), '', () => {
+          if (own) avatarSet({ own: avatar().own, on: x.id });
+          const y = $('album').scrollTop; openShop(x.id); $('album').scrollTop = own ? y : 0;
+          $('album').querySelectorAll('.skin')[all.indexOf(x)].focus({ preventScroll: true });
+        });
+        const p = mkEl('div', 'pic'), pay = mkEl('span', '', on ? i18('Chosen') : !x.id ? i18('Always free') : own ? i18('Yours') : String(x.cost));
+        if (!own) pay.prepend(mkEl('i', 'coin'));
+        p.append(avatarPic(SKINS.indexOf(x))); b.append(p, mkEl('b', '', i18(x.name)), pay);
+        b.setAttribute('aria-pressed', String(on));
+        grid.append(b);
+      }
+      showAlbum(top, hero, grid, mkEl('p', 'albnote', i18('A new line brings 50 coins, every further ride 20. You only get coins by riding, never for money.')));
+    }
     function openAlbum() {
       info.close(); closeCard('peek'); setSheet('peek');
       const list = albumLines(LINES, caught()), have = list.filter(x => x.rides).length;
@@ -6965,11 +7110,12 @@
         el.prepend(mkEl('b', '', x.line)); if (x.rides) el.append(mkEl('em', '', x.rides + '×'));
         grid.append(el);
       }
-      $('album').replaceChildren(h, bar, head, grid, mkEl('p', 'albnote', i18('Ride a tram with BimRadar open: after two stops its line is yours. You can put the phone away in between, just open BimRadar once more before you get off.')),
+      const top = mkEl('div', 'albtop'), me = btn('albme', '', () => { openShop(); $('album').scrollTop = 0; $('album').focus({ preventScroll: true }); });
+      me.setAttribute('aria-label', i18('Your avatar')); me.append(avatarPic(SKINS.findIndex(k => k.id === avatar().on)));
+      top.append(h, purseEl(), me);
+      showAlbum(top, bar, head, grid, mkEl('p', 'albnote', i18('Ride a tram with BimRadar open: after two stops its line is yours. You can put the phone away in between, just open BimRadar once more before you get off.')),
         mkEl('p', 'albnote', i18('Your phone works this out by itself. Your rides stay on it.')));
       askForRides();
-      document.body.classList.add('album-on');
-      $('tabalbum').setAttribute('aria-pressed', 'true'); $('tabmap').setAttribute('aria-pressed', 'false');
       $('album').scrollTop = 0; $('album').focus({ preventScroll: true });
     }
     function closeAlbum() {
