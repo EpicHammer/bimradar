@@ -592,7 +592,8 @@ async function pushTests() {
     ok(await t(b, null, me, true, trip => { trip.to = null; }) === '[0,false,""]', 'simple layout: ...nor for a search ended while the phone looks up where you are');
     ok(/needs your location/.test(await t(b, null, null)) && /outside the area/.test(await t(b, null, { lat: 48.2, lng: 16.4 })), 'simple layout: without a location, or far from Graz, it says so instead of searching');
   })());
-  const { layoutOf } = box(script, ['layoutOf']);
+  const { layoutOf, byAndroidApp } = box(script, ['layoutOf', 'byAndroidApp']);
+  ok(byAndroidApp('android-app://at.bimradar.app/') && !byAndroidApp('') && !byAndroidApp('https://bimradar.at/privacy/') && !byAndroidApp('android-app://com.google.android.gm/'), 'the Android app is recognised, a visit from another app is not');
   ok(JSON.stringify([null, '1', '0'].map(v => layoutOf(v))) === '[{"simple":true,"game":false},{"simple":true,"game":true},{"simple":false,"game":false}]' && layoutOf(null, {}).game && !layoutOf('0', {}).game, 'phones: the simple layout for everyone, the collection only when asked for');
   const { albumLines } = box(script, ['NOT_RIDDEN', 'albumLines']);
   const list = albumLines({ 17: { t: 'tram' }, 5: { t: 'tram' }, E: { t: 'tram' }, '3/5': { t: 'tram' }, 23: { t: 'tram' }, 40: { t: 'bus' } }, { 5: { n: 3, gold: 1 }, 40: { n: 9 } });
