@@ -26,7 +26,12 @@ const start = async query => {
 async function startAllowed(query) {
   for (let i = 0; ; i++) {
     const p = await start(query);
-    if (await ask(p, `return (await navigator.permissions.query({ name: 'geolocation' })).state`, 20) === 'granted') return p;
+    if (await ask(p, `return (await navigator.permissions.query({ name: 'geolocation' })).state`, 20) === 'granted') {
+      // the page asks once, at its start, and only roughly: have a position ready, then start it anew
+      const got = await ask(p, locate, 30); if (got !== 'there') console.log('location: ' + got);
+      await ask(p, 'setTimeout(() => location.reload(), 100)', 10); await sleep(3000);
+      return await page(query) || p;
+    }
     if (i === 3) throw new Error('the location is not allowed');
     tap(/^(Allow while visiting the site|Beim Besuch der Website zulassen)$/i, 40).catch(() => {});
     console.log('location: ' + await ask(p, locate, 60));
