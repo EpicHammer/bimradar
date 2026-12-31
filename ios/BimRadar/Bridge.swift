@@ -52,6 +52,13 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, CLLocationManager
             reply(true, nil)
         case "phoneLook":                          // the phone's own setting, also while the app has another look
             reply(web?.window?.windowScene?.traitCollection.userInterfaceStyle == .dark ? "dark" : "light", nil)
+        case "share":                              // the iPhone's own share sheet
+            guard let text = ask["text"] as? String, let page = web?.window?.rootViewController else { return reply(nil, "not understood") }
+            let sheet = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+            sheet.popoverPresentationController?.sourceView = web
+            sheet.popoverPresentationController?.sourceRect = CGRect(x: web?.bounds.midX ?? 0, y: web?.bounds.midY ?? 0, width: 0, height: 0)
+            page.present(sheet, animated: true)
+            reply(true, nil)
         default:
             reply(nil, "not understood")
         }

@@ -837,6 +837,29 @@
       .skin.on { border-color: var(--accent); } .skin.on span { color: var(--accent); }
       .skin.look { border-color: color-mix(in srgb, var(--fg) 45%, transparent); }
       .skin.far .coin { opacity: .5; }
+      .frcard { margin: .9rem 0 0; padding: 16px 18px; border-radius: 22px; background: var(--card); box-shadow: 0 1px 5px rgba(0,0,0,.08); }
+      .frcard p { margin: 0 0 .9rem; color: var(--muted); }
+      .frcard p.err { margin: .7rem 0 0; color: var(--tram); font-weight: 600; }
+      .frcard label { display: block; margin: 0 0 .35rem; font-weight: 650; }
+      .frcard label + input { margin-bottom: .9rem; }
+      .frcard input { width: 100%; min-width: 0; height: 48px; padding: 0 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); color: var(--fg); font: inherit; font-size: 1.05rem; }
+      .frcard input.code { text-transform: uppercase; letter-spacing: .08em; }
+      .frcard input.code::placeholder { text-transform: none; letter-spacing: 0; }
+      .frcard .row { display: flex; gap: 10px; align-items: center; } .frcard .row input { flex: 1; }
+      .frcard .go { flex: none; min-height: 48px; padding: 0 1.15rem; border: 0; border-radius: 14px; background: var(--accent); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+      .frcard .go:disabled { opacity: .5; }
+      .frcard .go.wide { width: 100%; }
+      .frcard .mycode { flex: 1; font-size: 1.7rem; font-weight: 750; letter-spacing: .1em; user-select: all; -webkit-user-select: all; }
+      .frpics { display: flex; justify-content: center; margin: .3rem 0 .5rem; } .frpics .av { --h: 104px; margin: 0 -14px; }
+      .frlist { margin: .9rem 0 0; border-radius: 22px; overflow: hidden; background: var(--card); box-shadow: 0 1px 5px rgba(0,0,0,.08); }
+      .frrow { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 72px; padding: 9px 16px 9px 12px; border: 0; background: transparent; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
+      .frrow + .frrow { border-top: 1px solid var(--line); }
+      .frrow.me { background: color-mix(in srgb, var(--accent) 11%, transparent); }
+      .frrow > b { flex: none; width: 1.3rem; text-align: center; color: var(--muted); }
+      .frrow .tx { flex: 1; min-width: 0; } .frrow .tx span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
+      .frrow small { display: block; color: var(--muted); font-size: .86rem; }
+      .frrow .albme { pointer-events: none; border-color: transparent; }
+      .quiet { display: block; min-height: 44px; margin: 1rem auto 0; border: 0; background: transparent; color: var(--muted); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
       .albnote { margin: 1.1rem 0 0; color: var(--muted); font-size: .92rem; }
       .albask { margin: 1rem 0 0; }
       .albgold { grid-template-columns: repeat(4, 1fr); }
@@ -1101,6 +1124,9 @@
     <button type="button" id="tabalbum" aria-pressed="false">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3.500" y="3.500" width="7" height="7" rx="1.800"/><rect x="13.500" y="3.500" width="7" height="7" rx="1.800"/><rect x="3.500" y="13.500" width="7" height="7" rx="1.800"/><rect x="13.500" y="13.500" width="7" height="7" rx="1.800"/></svg><span data-i18="Collection">Collection</span>
     </button>
+    <button type="button" id="tabfriends" aria-pressed="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.6"/><path d="M2.6 19.500c.5-3.600 3-5.600 6.400-5.600s5.900 2 6.400 5.600M15.500 4.700a3.600 3.600 0 0 1 0 6.600M17.800 14.500c2 .8 3.300 2.500 3.600 5"/></svg><span data-i18="Friends">Friends</span>
+    </button>
   </nav>
 
   <script>
@@ -1119,6 +1145,7 @@
     let tryout = null;
     try {
       const n = new URLSearchParams(location.search).get('new');
+      if (n == null && /^[A-Z0-9]{6}$/i.test(new URLSearchParams(location.search).get('friend') || '')) localStorage.setItem('bm_new', '1');   // invited by a friend: the collection comes along
       if (n === '1' || n === '0') localStorage.setItem('bm_new', n); else if (n === '') localStorage.removeItem('bm_new');
       tryout = localStorage.getItem('bm_new');
     } catch (e) {}
@@ -1234,7 +1261,7 @@
       "Arrive":"Ankunft",
       "Where from?":"Von wo?",
       "Ride a tram with BimRadar open: after two stops its line is yours. You can put the phone away in between, just open BimRadar once more before you get off.":"Fahr mit offenem BimRadar in einer Bim: Nach zwei Haltestellen gehört dir ihre Linie. Du kannst das Handy dazwischen einstecken, öffne BimRadar nur vor dem Aussteigen noch einmal.",
-      "Your phone works this out by itself. Your rides stay on it.":"Dein Handy rechnet das selbst aus. Deine Fahrten bleiben darauf.",
+      "Your phone works this out by itself. Where you ride never leaves it.":"Dein Handy rechnet das selbst aus. Wo du fährst, bleibt darauf.",
       " again: ride no. ":" wieder: Fahrt Nr. ",
       "Catching line ":"Du fängst Linie ",
       " or ":" oder ",
@@ -1247,6 +1274,20 @@
       "Wrong line?":"Falsche Linie?",
       " coins":" Münzen",
       "Your avatar":"Dein Avatar",
+      "Friends":"Freunde", "Add":"Hinzufügen", "Invite":"Einladen", "Join in":"Mitmachen", "Save":"Speichern",
+      "Your name":"Dein Name", "First name or nickname":"Vorname oder Spitzname", "Your code":"Dein Code", "A friend's code":"Code von einem Freund", "e.g. K7M 4QP":"z. B. K7M 4QP",
+      " (you)":" (du)", " lines":" Linien", " ride":" Fahrt", " rides":" Fahrten",
+      "Nobody has this code":"Diesen Code hat niemand", "That is your own code":"Das ist dein eigener Code", "There is no room for more friends":"Mehr Freunde gehen nicht", "Too many tries. Please wait a while.":"Zu viele Versuche. Bitte warte eine Weile.", "Please enter a name":"Bitte gib einen Namen ein",
+      "No answer from the server. Please try again later.":"Keine Antwort vom Server. Bitte versuch es später noch einmal.",
+      "You are friends now":"Ihr seid jetzt Freunde",
+      "Friends see your name, your avatar and your album. Never where you are.":"Freunde sehen deinen Namen, deinen Avatar und deine Sammlung. Nie, wo du bist.",
+      "Friends see your name, your avatar and your album. Never where you are. For this, these are stored on our server until you delete them.":"Freunde sehen deinen Namen, deinen Avatar und deine Sammlung. Nie, wo du bist. Das wird dafür auf unserem Server gespeichert, bis du es löschst.",
+      "Collect the trams of Graz with me in BimRadar. My code: ":"Sammle mit mir die Grazer Bims in BimRadar. Mein Code: ",
+      "Copied. Now paste it into a message.":"Kopiert. Füg es jetzt in eine Nachricht ein.", "Tell your friend this code: ":"Sag deinem Freund diesen Code: ",
+      "A friend has invited you. Choose a name and compare your albums.":"Ein Freund hat dich eingeladen. Such dir einen Namen aus und vergleicht eure Sammlungen.",
+      "See who has caught more lines. Choose a name, then give your friends your code.":"Schau, wer mehr Linien gefangen hat. Such dir einen Namen aus und gib deinen Freunden deinen Code.",
+      "Back to your friends":"Zurück zu deinen Freunden", "End this friendship":"Freundschaft beenden", "Really end it? Tap again":"Wirklich beenden? Noch einmal tippen",
+      "Leave and delete my profile":"Aussteigen und mein Profil löschen", "Really delete it? Tap again":"Wirklich löschen? Noch einmal tippen", "Your profile is deleted. Your album stays on this phone.":"Dein Profil ist gelöscht. Deine Sammlung bleibt auf diesem Handy.",
       "Close":"Schließen",
       "A golden Bim: ride it for ":"Eine goldene Bim: Fahr mit für ",
       "A golden Bim is on the road":"Eine goldene Bim ist unterwegs",
@@ -6989,15 +7030,17 @@
       const gold = goldenRide(c);
       got[c.line] = { n: (had ? had.n : 0) + 1, first: had ? had.first : Date.now(), ...((had && had.gold || gold) && { gold: (had && had.gold || 0) + (gold ? 1 : 0) }) };
       try { localStorage.setItem('bm_caught', JSON.stringify(got)); } catch (e) {}
+      frNews();
       rideOver(c.jid);
       if (navigator.vibrate) navigator.vibrate([30, 60, 60]);
       if (had && !gold) toast(i18('Line ') + c.line + i18(' again: ride no. ') + got[c.line].n + ' · +' + COINS.ride + i18(' coins'), 6000);
       else showCaught(c, gold, (had ? COINS.ride : COINS.line) + (gold ? GOLD.coins : 0), () => {             // taken for the wrong one: undone, and the rider says which
         try { was ? localStorage.setItem('bm_caught', was) : localStorage.removeItem('bm_caught'); } catch (e) {}
+        frNews();
         closeCaught();
         if (others.length) rideAsk(others);
       });
-      if (document.body.classList.contains('album-on')) $('album').querySelector('.skins') ? openShop() : openAlbum();
+      if (document.body.classList.contains('album-on')) { const p = $('album').dataset.page; if (p === 'shop') openShop(); else if (p === 'album') openAlbum(); }
     }
     const lineTag = (line, gold) => {
       const el = mkEl('span', 'ln', line);
@@ -7115,22 +7158,27 @@
       const own = a && Array.isArray(a.own) ? a.own.filter(id => SKINS.some(s => s.id === id)) : [];
       return { own, on: a && own.includes(a.on) ? a.on : '' };
     }
-    function avatarSet(a) { try { localStorage.setItem('bm_avatar', JSON.stringify(a)); } catch (e) {} avatarPlace(); }
+    function avatarSet(a) { try { localStorage.setItem('bm_avatar', JSON.stringify(a)); } catch (e) {} avatarPlace(); frNews(); }
     function avatarPic(i) {
       if (i < 0) return mkEl('i', 'dotpic');
       const el = mkEl('i', 'av'); el.style.setProperty('--i', i); return el;
     }
     const purseEl = () => { const p = mkEl('span', 'purse', String(purse(caught(), avatar().own))); p.prepend(mkEl('i', 'coin')); p.setAttribute('aria-label', p.textContent + i18(' coins')); return p; };
-    function showAlbum(...els) {
-      $('album').replaceChildren(...els);
+    const pressTab = id => { for (const t of ['tabmap', 'tabalbum', 'tabfriends']) $(t).setAttribute('aria-pressed', String(t === id)); };
+    function showAlbum(page, ...els) {
+      $('album').replaceChildren(...els); $('album').dataset.page = page;
       document.body.classList.add('album-on');
-      $('tabalbum').setAttribute('aria-pressed', 'true'); $('tabmap').setAttribute('aria-pressed', 'false');
+      pressTab(/^friend/.test(page) ? 'tabfriends' : 'tabalbum');
+    }
+    const albumTop = () => { $('album').scrollTop = 0; $('album').focus({ preventScroll: true }); };
+    function backBtn(label, fn) {
+      const b = btn('back', '', fn); b.setAttribute('aria-label', label);
+      b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>';
+      return b;
     }
     function openShop(look) {
       const a = avatar(), have = purse(caught(), a.own), top = mkEl('div', 'albtop'), h = mkEl('h2', '', i18('Your avatar')); h.id = 'albtitle';
-      const back = btn('back', '', openAlbum); back.setAttribute('aria-label', i18('Back to the collection'));
-      back.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>';
-      top.append(back, h, purseEl());
+      top.append(backBtn(i18('Back to the collection'), openAlbum), h, purseEl());
       if (look == null) look = a.on;
       const all = [{ id: '', cost: 0, name: 'Blue dot', say: 'Plain and simple.' }, ...SKINS], s = all.find(x => x.id === look), mine = !s.id || a.own.includes(s.id);
       const hero = mkEl('div', 'hero'), tx = document.createElement('div'), pic = mkEl('div', 'pic');
@@ -7160,15 +7208,14 @@
         b.setAttribute('aria-pressed', String(on));
         grid.append(b);
       }
-      showAlbum(top, hero, grid, mkEl('p', 'albnote', i18('A new line brings 50 coins, every further ride 20, a golden Bim 200 on top. You only get coins by riding, never for money.')));
+      showAlbum('shop', top, hero, grid, mkEl('p', 'albnote', i18('A new line brings 50 coins, every further ride 20, a golden Bim 200 on top. You only get coins by riding, never for money.')));
     }
-    function openAlbum() {
-      info.close(); closeCard('peek'); setSheet('peek');
-      const list = albumLines(LINES, caught()), have = list.filter(x => x.rides).length;
-      const h = mkEl('h2', '', i18('My collection')); h.id = 'albtitle';
+    // the album of { line: { n, gold } }: how far, the lines, the golden ones
+    function albumPages(got) {
+      const list = albumLines(LINES, got), have = list.filter(x => x.rides).length;
       const bar = mkEl('div', 'albbar'), fill = document.createElement('i'); fill.style.width = (list.length ? have / list.length * 100 : 0) + '%'; bar.append(fill);
-      const head = mkEl('div', 'albhead', i18('Trams')); head.append(mkEl('span', '', have + i18(' of ') + list.length));
-      const grid = mkEl('div', 'albgrid');
+      const head = (tx, n) => { const el = mkEl('div', 'albhead', tx); el.append(mkEl('span', '', n + i18(' of ') + list.length)); return el; };
+      const grid = mkEl('div', 'albgrid'), golden = mkEl('div', 'albgrid albgold');
       const slot = (line, n, col) => {
         const el = mkEl('div', 'albslot' + (n ? ' got' : ''));
         el.style.setProperty('--c', col);
@@ -7176,31 +7223,149 @@
         el.prepend(mkEl('b', '', line)); if (n) el.append(mkEl('em', '', n + '×'));
         return el;
       };
-      for (const x of list) grid.append(slot(x.line, x.rides, vehColor('tram', x.line)));
-      const ghead = mkEl('div', 'albhead', '★ ' + i18('Golden Bims')); ghead.append(mkEl('span', '', list.filter(x => x.gold).length + i18(' of ') + list.length));
-      const ggrid = mkEl('div', 'albgrid albgold');
-      for (const x of list) ggrid.append(slot(x.line, x.gold, GOLD.color));
-      const top = mkEl('div', 'albtop'), me = btn('albme', '', () => { openShop(); $('album').scrollTop = 0; $('album').focus({ preventScroll: true }); });
+      for (const x of list) { grid.append(slot(x.line, x.rides, vehColor('tram', x.line))); golden.append(slot(x.line, x.gold, GOLD.color)); }
+      return [bar, head(i18('Trams'), have), grid, head('★ ' + i18('Golden Bims'), list.filter(x => x.gold).length), golden];
+    }
+    function openAlbum() {
+      info.close(); closeCard('peek'); setSheet('peek');
+      const h = mkEl('h2', '', i18('My collection')); h.id = 'albtitle';
+      const top = mkEl('div', 'albtop'), me = btn('albme', '', () => { openShop(); albumTop(); });
       me.setAttribute('aria-label', i18('Your avatar')); me.append(avatarPic(SKINS.findIndex(k => k.id === avatar().on)));
       top.append(h, purseEl(), me);
-      showAlbum(top, bar, head, grid, ghead, ggrid, mkEl('p', 'albnote', i18('Now and then a tram is golden, for one trip and for everyone. The map tells you when one is on the road.')), mkEl('p', 'albnote', i18('Ride a tram with BimRadar open: after two stops its line is yours. You can put the phone away in between, just open BimRadar once more before you get off.')),
-        mkEl('p', 'albnote', i18('Your phone works this out by itself. Your rides stay on it.')));
+      showAlbum('album', top, ...albumPages(caught()), mkEl('p', 'albnote', i18('Now and then a tram is golden, for one trip and for everyone. The map tells you when one is on the road.')), mkEl('p', 'albnote', i18('Ride a tram with BimRadar open: after two stops its line is yours. You can put the phone away in between, just open BimRadar once more before you get off.')),
+        mkEl('p', 'albnote', i18('Your phone works this out by itself. Where you ride never leaves it.')));
       askForRides();
-      $('album').scrollTop = 0; $('album').focus({ preventScroll: true });
+      albumTop();
+    }
+    // ---------- friends (tools/friends.js on the server) ----------
+    // Only who joins has a profile there: a name, the avatar and the album, under a key
+    // this phone makes up. Never a place or a time.
+    let fr = null, invited = '', frTimer = null;       // fr: { key, name, view: the server's last answer }
+    try { fr = JSON.parse(localStorage.getItem('bm_friends') || 'null'); } catch (e) {}
+    const frKeep = () => { try { fr ? localStorage.setItem('bm_friends', JSON.stringify(fr)) : localStorage.removeItem('bm_friends'); } catch (e) {} };
+    const packGot = got => { const o = {}; for (const l in got) o[l] = [got[l].n, got[l].gold || 0]; return o; };
+    const unpackGot = got => { const o = {}; for (const l in got || {}) o[l] = { n: got[l][0], gold: got[l][1] }; return o; };
+    const FR_SAY = { code: 'Nobody has this code', self: 'That is your own code', full: 'There is no room for more friends', busy: 'Too many tries. Please wait a while.', name: 'Please enter a name' };
+    async function frAsk(what, key) {
+      let r, a = {};
+      try {
+        r = await fetch('./push/friends', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: withTimeout(12000), body: JSON.stringify({ key: key || fr.key, ...what }) });
+        a = await r.json();
+      } catch (e) {}
+      if (!r || !r.ok) throw new Error(i18(FR_SAY[a.error] || 'No answer from the server. Please try again later.'));
+      return a;
+    }
+    const frSaves = name => ({ do: 'save', name, av: avatar().on, got: packGot(caught()) });
+    // the own album has changed: friends see it a moment later, or when the tab is next opened
+    function frNews() {
+      if (!fr) return;
+      clearTimeout(frTimer);
+      frTimer = setTimeout(() => { if (fr) frAsk(frSaves(fr.name)).then(v => { if (fr) { fr.view = v; frKeep(); } }, () => {}); }, 3000);
+    }
+    // most lines first, then golden ones, then rides
+    function frRank(list) {
+      const sum = p => { const g = Object.values(p.got || {}); return { ...p, lines: g.length, gold: g.filter(x => x[1]).length, rides: g.reduce((n, x) => n + x[0], 0) }; };
+      return list.map(sum).sort((a, b) => b.lines - a.lines || b.gold - a.gold || b.rides - a.rides || a.name.localeCompare(b.name));
+    }
+    const frAvatar = p => { const el = mkEl('span', 'albme'); el.append(avatarPic(SKINS.findIndex(k => k.id === p.av))); return el; };
+    const frHead = (title, ...more) => { const top = mkEl('div', 'albtop'), h = mkEl('h2', '', title); h.id = 'albtitle'; top.append(...more, h); return top; };
+    // a button that waits for the server and says what went wrong in its card
+    const frBtn = (cls, tx, card, fn) => {
+      const b = btn(cls, tx, async () => {
+        const old = card.querySelector('.err'); if (old) old.remove();
+        b.disabled = true;
+        try { await fn(); } catch (e) { const p = mkEl('p', 'err', e.message); p.setAttribute('role', 'alert'); card.append(p); }
+        b.disabled = false;
+      });
+      return b;
+    };
+    const field = (id, max, value, hint) => { const f = document.createElement('input'); f.id = id; f.maxLength = max; f.value = value || ''; f.placeholder = hint || ''; f.autocomplete = 'off'; f.spellcheck = false; return f; };
+    const labelled = (tx, f) => { const l = mkEl('label', '', tx); l.htmlFor = f.id; return [l, f]; };
+    const enter = (f, b) => f.addEventListener('keydown', e => { if (e.key === 'Enter') b.click(); });
+    function openFriends() {
+      info.close(); closeCard('peek'); setSheet('peek');
+      paintFriends(); albumTop();
+      if (fr) frAsk(frSaves(fr.name)).then(v => {
+        if (!fr) return;
+        fr.view = v; frKeep();
+        const f = $('frcode');
+        if ($('album').dataset.page === 'friends' && !(f && (f.value || f === document.activeElement))) paintFriends();   // not under someone's fingers
+      }, () => {});
+    }
+    function paintFriends() {
+      if (!fr) return paintJoin();
+      const v = fr.view, all = frRank([{ ...v.me, av: avatar().on, got: packGot(caught()), me: true }, ...v.friends]), lines = albumLines(LINES, {}).length;
+      const list = mkEl('div', 'frlist');
+      all.forEach((p, i) => {
+        const b = btn('frrow' + (p.me ? ' me' : ''), '', () => { openFriend(p); albumTop(); }), tx = mkEl('div', 'tx');
+        tx.append(mkEl('span', '', p.name + (p.me ? i18(' (you)') : '')), mkEl('small', '', p.lines + i18(' of ') + Math.max(lines, p.lines) + i18(' lines') + (p.gold ? ' · ★ ' + p.gold : '') + ' · ' + p.rides + i18(p.rides === 1 ? ' ride' : ' rides')));
+        b.append(mkEl('b', '', String(i + 1)), frAvatar(p), tx); list.append(b);
+      });
+      const add = mkEl('div', 'frcard'), row = mkEl('div', 'row'), code = field('frcode', 8, invited, i18('e.g. K7M 4QP')); code.classList.add('code'); code.autocapitalize = 'characters';
+      const go = frBtn('go', i18('Add'), add, async () => { if (!code.value.trim()) return code.focus(); fr.view = await frAsk({ do: 'add', code: code.value }); frKeep(); invited = ''; code.value = ''; paintFriends(); toast(i18('You are friends now'), 4000); });
+      enter(code, go); row.append(code, go); add.append(labelled(i18("A friend's code"), code)[0], row);
+      const mine = mkEl('div', 'frcard'), row2 = mkEl('div', 'row');
+      row2.append(mkEl('span', 'mycode', v.code.slice(0, 3) + ' ' + v.code.slice(3)), btn('go', i18('Invite'), frInvite));
+      mine.append(mkEl('label', '', i18('Your code')), row2);
+      showAlbum('friends', frHead(i18('Friends')), list, ...(invited ? [add, mine] : [mine, add]), mkEl('p', 'albnote', i18('Friends see your name, your avatar and your album. Never where you are.')));
+    }
+    async function frInvite() {
+      const c = fr.view.code, url = 'https://bimradar.at/?friend=' + c, text = i18('Collect the trams of Graz with me in BimRadar. My code: ') + c;
+      try { if (navigator.share) return await navigator.share({ text, url }); } catch (e) { if (e && e.name === 'AbortError') return; }
+      try { await navigator.clipboard.writeText(text + ' ' + url); toast(i18('Copied. Now paste it into a message.')); } catch (e) { toast(i18('Tell your friend this code: ') + c, 6000); }
+    }
+    function paintJoin() {
+      const card = mkEl('div', 'frcard'), pics = mkEl('div', 'frpics'), name = field('frname', 20, '', i18('First name or nickname')), code = invited ? field('frcode', 8, invited) : null;
+      for (const i of [2, 0, 3]) pics.append(avatarPic(i));
+      const go = frBtn('go wide', i18('Join in'), card, async () => {
+        if (!name.value.trim()) return name.focus();
+        const key = [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, '0')).join('');
+        const view = await frAsk(frSaves(name.value), key);
+        fr = { key, name: view.me.name, view }; frKeep();
+        let miss = '';
+        if (code && code.value.trim()) try { fr.view = await frAsk({ do: 'add', code: code.value }); frKeep(); invited = ''; } catch (e) { miss = e.message; invited = code.value.trim(); }
+        paintFriends(); albumTop();
+        if (miss) toast(miss, 5000);
+      });
+      enter(name, go);
+      card.append(pics, mkEl('p', '', i18(code ? 'A friend has invited you. Choose a name and compare your albums.' : 'See who has caught more lines. Choose a name, then give your friends your code.')), ...labelled(i18('Your name'), name));
+      if (code) { code.classList.add('code'); card.append(...labelled(i18("A friend's code"), code)); }
+      card.append(go);
+      showAlbum('friends', frHead(i18('Friends')), card, mkEl('p', 'albnote', i18('Friends see your name, your avatar and your album. Never where you are. For this, these are stored on our server until you delete them.')));
+    }
+    // a friend's album, or the own profile
+    function openFriend(p) {
+      const back = backBtn(i18('Back to your friends'), () => { paintFriends(); albumTop(); }), me = frAvatar(p), top = frHead(p.name, back); top.append(me);
+      const end = mkEl('div', '');
+      // twice, so that nobody slips
+      const quiet = (tx, sure, fn) => { let asked = false; const b = frBtn('quiet', i18(tx), end, async () => { if (!asked) { asked = true; b.textContent = i18(sure); return; } await fn(); }); return b; };
+      if (!p.me) {
+        end.append(quiet('End this friendship', 'Really end it? Tap again', async () => { fr.view = await frAsk({ do: 'drop', id: p.id }); frKeep(); paintFriends(); albumTop(); }));
+        return showAlbum('friend', top, ...albumPages(unpackGot(p.got)), end);
+      }
+      const card = mkEl('div', 'frcard'), row = mkEl('div', 'row'), name = field('frname', 20, fr.name);
+      const go = frBtn('go', i18('Save'), card, async () => { if (!name.value.trim()) return name.focus(); const view = await frAsk(frSaves(name.value)); fr.name = view.me.name; fr.view = view; frKeep(); paintFriends(); albumTop(); });
+      enter(name, go); row.append(name, go); card.append(labelled(i18('Your name'), name)[0], row);
+      end.append(quiet('Leave and delete my profile', 'Really delete it? Tap again', async () => { await frAsk({ do: 'forget' }); clearTimeout(frTimer); fr = null; frKeep(); paintFriends(); albumTop(); toast(i18('Your profile is deleted. Your album stays on this phone.'), 5000); }));
+      showAlbum('friend', top, card, end);
     }
     function closeAlbum() {
       if (!document.body.classList.contains('album-on')) return;
-      document.body.classList.remove('album-on');
-      $('tabalbum').setAttribute('aria-pressed', 'false'); $('tabmap').setAttribute('aria-pressed', 'true');
+      document.body.classList.remove('album-on'); pressTab('tabmap');
     }
     $('tabalbum').addEventListener('click', openAlbum);
+    $('tabfriends').addEventListener('click', openFriends);
     $('tabmap').addEventListener('click', closeAlbum);
 
     // manifest shortcuts (long-press on the app icon): ?plan=1 jumps straight
     // into trip planning, ?nearby=1 opens the nearest stop's departure board
     function handleShortcut() {
       const qp = new URLSearchParams(location.search);
-      if (qp.get('plan')) {
+      if (qp.get('friend') && GAME && simple()) {
+        invited = qp.get('friend').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+        history.replaceState(null, '', location.pathname);           // a reload is no new invitation
+        openFriends();
+      } else if (qp.get('plan')) {
         if (simple()) openPlan(); else setSheet('full');
         setTimeout(() => $('to').focus(), 350);
       } else if (qp.get('nearby') && navigator.geolocation) {
