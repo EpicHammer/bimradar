@@ -800,6 +800,39 @@
       .albslot.got b, .albslot.got em { color: color-mix(in srgb, var(--c) 60%, var(--fg)); }
       .albslot.got svg { opacity: 1; filter: drop-shadow(1.6px 0 0 #fff) drop-shadow(-1.6px 0 0 #fff) drop-shadow(0 1.6px 0 #fff) drop-shadow(0 -1.6px 0 #fff) drop-shadow(0 3px 3px rgba(0,0,0,.3)); }
       .albnote { margin: 1.1rem 0 0; color: var(--muted); font-size: .92rem; }
+      .albask { margin: 1rem 0 0; }
+      /* under way with a tram: what is about to be caught */
+      .ride:not([hidden]) { display: flex; align-items: center; gap: .75rem; position: fixed; z-index: 5; left: 12px; right: 12px;
+        top: calc(12px + env(safe-area-inset-top, 0px)); padding: .65rem .9rem; border: 1px solid var(--line); border-radius: 18px;
+        background: var(--card); box-shadow: 0 6px 22px rgba(0,0,0,.2); }
+      :is(body.album-on, body.pick-mode, body.set-mode) .ride { display: none; }
+      .ride .ln { flex: none; min-width: 2.6rem; padding: .3rem .45rem; border-radius: 10px; font-size: 1.1rem; font-weight: 750; text-align: center; }
+      .ride .ln + .ln { margin-left: -.35rem; }
+      .ride div { flex: 1; min-width: 0; display: grid; }
+      .ride b { font-size: 1.04rem; }
+      .ride small { color: var(--muted); font-size: .84rem; }
+      .ride i { flex: none; width: 13px; height: 13px; border-radius: 50%; border: 2.5px solid color-mix(in srgb, var(--fg) 25%, transparent); }
+      .ride i.on { border-color: var(--ok); background: var(--ok); }
+      html.simple body:has(.ride:not([hidden])) .toast { top: calc(88px + env(safe-area-inset-top, 0px)); }
+    }
+    .caught:not([hidden]) { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding: 20px; background: rgba(0,0,0,.55); }
+    .caught > div { width: 100%; max-width: 360px; border-radius: 26px; overflow: hidden; background: var(--card); text-align: center; box-shadow: 0 18px 50px rgba(0,0,0,.4); }
+    .caught > div:focus { outline: none; }
+    .caught .sticker { display: grid; place-items: center; height: 220px; background: color-mix(in srgb, var(--c) 30%, var(--card)); }
+    .caught .sticker svg { width: 250px; height: 210px; filter: drop-shadow(2.5px 0 0 #fff) drop-shadow(-2.5px 0 0 #fff) drop-shadow(0 2.5px 0 #fff) drop-shadow(0 -2.5px 0 #fff) drop-shadow(0 6px 7px rgba(0,0,0,.35)); }
+    .caught .in { display: grid; gap: .7rem; padding: 1.25rem 1.25rem 1.1rem; }
+    .caught h2 { margin: 0; font-size: 1.6rem; font-weight: 750; letter-spacing: -.02em; }
+    .caught p { margin: 0; color: var(--muted); }
+    .caught .go, .caught .which { min-height: 52px; font: inherit; font-size: 1.05rem; font-weight: 700; border-radius: 15px; cursor: pointer; }
+    .caught .which { display: flex; align-items: center; gap: .8rem; padding: .4rem .9rem; border: 1px solid var(--line); background: transparent; color: var(--fg); text-align: left; }
+    .caught .which .ln { flex: none; min-width: 2.8rem; padding: .3rem .45rem; border-radius: 10px; text-align: center; }
+    .caught .which span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+    .caught .no { min-height: 44px; border: 0; background: transparent; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; }
+    @media (prefers-reduced-motion: no-preference) {
+      .caught > div { animation: caughtin .35s cubic-bezier(.2, .9, .25, 1); }
+      .caught .sticker svg { animation: stickerin .7s .1s cubic-bezier(.2, 1.5, .4, 1) backwards; }
+      @keyframes caughtin { from { transform: translateY(40px); opacity: 0; } }
+      @keyframes stickerin { from { transform: scale(.2) rotate(-14deg); opacity: 0; } }
     }
   </style>
 </head>
@@ -1002,6 +1035,8 @@
 
   </main>
   <section id="album" tabindex="-1" aria-labelledby="albtitle"></section>
+  <div class="ride" id="ride" role="status" hidden></div>
+  <div class="caught" id="caught" hidden></div>
   <nav class="tabs" id="tabs">
     <button type="button" id="tabmap" aria-pressed="true">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4L3 6.5V20l6-2.500 6 2.500 6-2.500V4l-6 2.500zM9 4v13.500M15 6.500V20"/></svg><span data-i18="Map">Map</span>
@@ -1020,17 +1055,17 @@
     // English instead of to a blank.
     let LANG = 'en';
     const NATIVE = window.BIM_NATIVE || null;    // set in the iPhone app only (ios/BimRadar/bridge.js)
-    // The phone layout is the simple one. ?new=1 also shows the collection, which
-    // is still being built; ?new=0 brings the former layout back. Both are
-    // remembered on this device, ?new= forgets them.
-    const layoutOf = v => ({ simple: v !== '0', game: v === '1' });
+    // The phone layout is the simple one. The collection is new: the iPhone app has
+    // it, the website only with ?new=1. ?new=0 brings the former layout back. Both
+    // are remembered on this device, ?new= forgets them.
+    const layoutOf = (v, app) => ({ simple: v !== '0', game: v === '1' || !!app && v !== '0' });
     let tryout = null;
     try {
       const n = new URLSearchParams(location.search).get('new');
       if (n === '1' || n === '0') localStorage.setItem('bm_new', n); else if (n === '') localStorage.removeItem('bm_new');
       tryout = localStorage.getItem('bm_new');
     } catch (e) {}
-    const { simple: SIMPLE, game: GAME } = layoutOf(tryout);
+    const { simple: SIMPLE, game: GAME } = layoutOf(tryout, NATIVE);
     document.documentElement.classList.toggle('simple', SIMPLE);
     try { LANG = localStorage.getItem('bm_lang') || ((navigator.language || 'en').toLowerCase().startsWith('de') ? 'de' : 'en'); } catch (e) {}
     const DE = {
@@ -1043,7 +1078,6 @@
       "My collection":"Meine Sammlung",
       "Trams":"Straßenbahnen",
       " of ":" von ",
-      "Soon you can collect a line by riding it. Every line then gets its sticker here.":"Bald kannst du eine Linie sammeln, indem du mit ihr fährst. Jede Linie bekommt dann hier ihren Sticker.",
       "tap to see the connections":"tippe für die Verbindungen",
       "End this search":"Suche beenden",
       " vehicles moving in view · tap one for its line":" Fahrzeuge im Bild · tippe eines an",
@@ -1142,6 +1176,20 @@
       "Depart":"Abfahrt",
       "Arrive":"Ankunft",
       "Where from?":"Von wo?",
+      "Ride a tram with BimRadar open: after two stops its line is yours. You can put the phone away in between, just open BimRadar once more before you get off.":"Fahr mit offenem BimRadar in einer Bim: Nach zwei Haltestellen gehört dir ihre Linie. Du kannst das Handy dazwischen einstecken, öffne BimRadar nur vor dem Aussteigen noch einmal.",
+      "Your phone works this out by itself. Your rides stay on it.":"Dein Handy rechnet das selbst aus. Deine Fahrten bleiben darauf.",
+      " again: ride no. ":" wieder: Fahrt Nr. ",
+      "Catching line ":"Du fängst Linie ",
+      " or ":" oder ",
+      "One more stop":"Noch eine Haltestelle",
+      " more stops":" Haltestellen noch",
+      " is yours!":" gehört dir!",
+      " tram lines":" Bim-Linien",
+      "See my collection":"Meine Sammlung ansehen",
+      "Back to the map":"Zurück zur Karte",
+      "Which Bim are you in?":"In welcher Bim sitzt du?",
+      "None of these":"In keiner davon",
+      "Allow my location":"Standort erlauben",
       "Where to?":"Wohin?",
       "Clear search":"Suche löschen",
       "Pick a destination from the suggestions.":"Wähle ein Ziel aus den Vorschlägen.",
@@ -4048,6 +4096,7 @@
         if (!got) throw new Error(i18('the server is not answering'));
         feed = got;
         showFeed();
+        try { rideLook(); } catch (e) { console.error(e); }
         lastOk = Date.now();
         $('err').hidden = true;
       } catch (e) {
@@ -6647,17 +6696,20 @@
         el2.className = 'medot'; el2.innerHTML = '<i></i>';
         meMarker = new Mk({ map, position: ll, element: el2, zIndex: 80 });
       } else { meMarker.setPosition(ll); meMarker.setMap(map); }
+      if (GAME && simple() && !document.hidden) meStartWatch();      // the phone may know where it is: look along for a ride
     }
     function meStartWatch() {
       if (meWatch != null || !navigator.geolocation) return;
       meWatch = navigator.geolocation.watchPosition(pos => {
         const ll = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        rideFix = { ...ll, acc: pos.coords.accuracy, t: Date.now() };
         meDot(ll);
         if (meFollow && awayFromGraz(ll)) return;
         if (meFollow && map) map.easeTo({ center: [ll.lng, ll.lat], offset: pickOffset(),
           zoom: Math.max(map.getZoom(), 15.8), duration: REDUCED ? 0 : 700 });
       }, () => {
         $('fablocate').classList.remove('busy');
+        if (!meFollow) return;                       // only looking along for the collection: nobody asked, nothing to say
         meSetFollow(false);
         toast(i18('Location unavailable — check the site permission'));
       }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 2000 });
@@ -6686,7 +6738,184 @@
       }
     });
 
-    // ---------- the collection (being built: GAME) ----------
+    // ---------- catching a line by riding it (GAME) ----------
+    // Nothing says which tram a phone is in, so it is worked out: whoever moves
+    // along a tram's route together with it, for two stops, is riding it. Where a
+    // tram is drawn is an estimate, at times two stops off, so the distance to it
+    // may be large; what counts is the way both have come. All of this happens on
+    // the phone. The app need not stay open: seen with a tram, and later further
+    // on with the same one, counts too.
+    const RIDE = { side: 40, lag: 650, stops: 2, far: 300, pace: 1.6, misses: 6, keep: 30 * 60000, clear: 250 };
+    // A journey's route on file reaches from its last stop to the second next. This
+    // strings those pieces together, so someone behind the estimate is still on it.
+    function rideTrack(was, j) {
+      const n0 = j.up[0], add = j.seg.map(q => ({ lat: q[0] / 1e6, lng: q[1] / 1e6 })), pts = [], cum = [], stops = [];
+      const joint = was && was.stops.find(x => x.n === n0), off = joint ? joint.d : 0;
+      if (joint) {
+        for (let i = 0; i < was.pts.length; i++) if (was.cum[i] < off - 1 && was.cum[i] > off - 1500) { pts.push(was.pts[i]); cum.push(was.cum[i]); }
+        for (const x of was.stops) if (x.n < n0 && x.d > off - 1500) stops.push(x);
+      }
+      let d = off;
+      add.forEach((p, i) => { if (i) d += metresBetween(add[i - 1], p); pts.push(p); cum.push(d); });
+      j.st.forEach((x, i) => stops.push({ n: n0 + i, d: off + x.d }));
+      return { off, pts, cum, stops };
+    }
+    // One look: `fix` is where the phone is, `cars` every vehicle { jid, line, tram, dir, tr, at }
+    // with `at` its estimated metres along `tr`. `cands` (jid -> what is known) is carried on.
+    function rideStep(cands, fix, cars, now) {
+      for (const [id, c] of cands) if (now - c.last > RIDE.keep) cands.delete(id);
+      for (const v of cars) {
+        const d = projectOnPts(fix, v.tr.pts, v.tr.cum), c = cands.get(v.jid);
+        if (d == null || Math.abs(d - v.at) > RIDE.lag ||
+            metresBetween(modelPoint(v.tr, d).pos, fix) > RIDE.side + Math.min(fix.acc || 0, 40) / 2) {
+          // Fresh from the pocket only the piece ahead of the estimate is known, not
+          // yet the one behind it where the phone may be: that is no miss.
+          const blind = v.at - v.tr.cum[0] < RIDE.lag && metresBetween(v.tr.pts[0], fix) < RIDE.lag;
+          if (c && (blind ? ++c.blind > 25 : ++c.miss >= RIDE.misses)) cands.delete(v.jid);
+          continue;
+        }
+        let n = v.tr.stops[0].n - 1;                             // the last stop the phone has reached
+        for (const x of v.tr.stops) if (x.d <= d + 40) n = x.n;
+        const fresh = { jid: v.jid, line: v.line, tram: v.tram, dir: v.dir, p0: { lat: fix.lat, lng: fix.lng }, n0: n, n, t0: now, hit: 0, miss: 0, blind: 0, lag: 0, last: now };
+        const k = !c || n < c.n0 - 1 ? fresh : c;
+        // not under way yet: the clock starts when the way does
+        if (metresBetween(k.p0, fix) < 60) { k.n0 = Math.max(k.n0, n); k.n = k.n0; k.t0 = now; k.hit = k.lag = 0; }
+        k.n = Math.max(k.n, n); k.hit++; k.miss = k.blind = 0; k.lag += Math.abs(d - v.at); k.last = now;
+        k.far = metresBetween(k.p0, fix); k.pace = k.far / Math.max(1, (now - k.t0) / 1000);
+        cands.set(v.jid, k);
+      }
+      return cands;
+    }
+    // Who it may be: one vehicle per line, the closest first. Two that are about as close cannot be told apart.
+    function rideBest(cands, stops, far) {
+      const by = new Map();
+      for (const c of cands.values()) {
+        if (c.miss || c.blind || c.hit < 3 || c.n - c.n0 < stops || c.far < far || c.pace < RIDE.pace) continue;
+        const b = by.get(c.line);
+        if (!b || c.lag / c.hit < b.lag / b.hit) by.set(c.line, c);
+      }
+      const l = [...by.values()].sort((a, b) => a.lag / a.hit - b.lag / b.hit);
+      return l.filter(c => c.lag / c.hit < l[0].lag / l[0].hit + RIDE.clear);
+    }
+    // The ride counts: the line, or the lines to ask about. Whatever lacks just one stop is
+    // still in the running, and if that is the closest (a bus on the same street, say), it waits.
+    function rideDone(cands) {
+      const l = rideBest(cands, RIDE.stops - 1, RIDE.far);
+      return l.length && l[0].n - l[0].n0 >= RIDE.stops ? l : [];
+    }
+    const rideTracks = new Map();                    // jid -> its route so far, kept from look to look
+    let rideFix = null, rideCands = new Map(), rideOn = null;   // rideOn: the journey that has counted already
+    try {
+      const k = JSON.parse(localStorage.getItem('bm_ride') || 'null');
+      if (k && Date.now() - k.t < RIDE.keep) { rideCands = new Map(k.cands.map(c => [c.jid, c])); rideOn = k.on; }
+      localStorage.removeItem('bm_ride');
+    } catch (e) {}
+    // iOS may drop the page while the phone is in a pocket
+    function saveRide() {
+      if (GAME) try { localStorage.setItem('bm_ride', JSON.stringify({ t: Date.now(), cands: [...rideCands.values()], on: rideOn })); } catch (e) {}
+    }
+    // after every new file of positions
+    function rideLook() {
+      if (!GAME || !simple() || !feed || meWatch == null) return paintRide([]);
+      const now = Date.now(), prodL = (feed.res.common && feed.res.common.prodL) || [], cars = [], here = new Set();
+      for (const j of feed.res.jnyL || []) {
+        if (!j.seg || j.seg.length < 2 || !j.st || j.st.length < 2 || !j.up) continue;
+        const at = modelTargetD({ st: j.st });
+        if (at == null) continue;
+        const tr = rideTrack(rideTracks.get(j.jid), j), prod = prodL[j.prodX] || {}, line = lineName(prod);
+        rideTracks.set(j.jid, tr); here.add(j.jid);
+        cars.push({ jid: j.jid, line, tram: kindOf(prod) === 'tram' && /^\d+$/.test(line), dir: j.dirTxt || '', tr, at: tr.off + at });
+      }
+      for (const id of rideTracks.keys()) if (!here.has(id)) rideTracks.delete(id);
+      if (!rideFix || now - rideFix.t > 25000 || rideFix.acc > 65) return;
+      if (rideOn) {                                  // still in the one that has counted
+        rideStep(rideCands, rideFix, cars.filter(v => v.jid === rideOn), now);
+        if (rideCands.has(rideOn)) return;
+        rideOn = null; rideCands = new Map();
+      }
+      rideStep(rideCands, rideFix, cars, now);
+      const l = rideDone(rideCands);
+      if (l.length && l[0].tram && l.length === 1) return rideCounts(l[0]);
+      if (l.length > 1 && l.some(c => c.tram)) return rideAsk(l.filter(c => c.tram));
+      paintRide(l.length ? [] : rideBest(rideCands, 0, 150));
+    }
+    function rideOver(jid) {                         // nothing more to find out before this one is left
+      rideOn = jid;
+      rideCands = new Map([...rideCands].filter(([id]) => id === jid));
+      saveRide(); paintRide([]);
+    }
+    function rideCounts(c) {
+      const got = caught(), had = got[c.line];
+      got[c.line] = { n: (had ? had.n : 0) + 1, first: had ? had.first : Date.now() };
+      try { localStorage.setItem('bm_caught', JSON.stringify(got)); } catch (e) {}
+      rideOver(c.jid);
+      if (navigator.vibrate) navigator.vibrate([30, 60, 60]);
+      if (had) toast(i18('Line ') + c.line + i18(' again: ride no. ') + got[c.line].n, 6000);
+      else showCaught(c);
+      if (document.body.classList.contains('album-on')) openAlbum();
+    }
+    const lineTag = line => {
+      const el = mkEl('span', 'ln', line);
+      el.style.background = vehColor('tram', line);
+      return el;
+    };
+    // the bar on the map while a ride has not counted yet
+    function paintRide(l) {
+      const el = $('ride');
+      el.hidden = !l.length || !l[0].tram;
+      if (el.hidden) return;
+      l = l.filter(c => c.tram).slice(0, 3);
+      const left = Math.max(1, RIDE.stops - Math.max(...l.map(c => c.n - c.n0)));
+      const tx = document.createElement('div');
+      tx.append(mkEl('b', '', i18('Catching line ') + l.map(c => c.line).join(i18(' or '))), mkEl('small', '', left === 1 ? i18('One more stop') : left + i18(' more stops')));
+      const dots = []; for (let i = 0; i < RIDE.stops; i++) dots.push(mkEl('i', i < RIDE.stops - left ? 'on' : ''));
+      el.replaceChildren(...l.map(c => lineTag(c.line)), tx, ...dots);
+    }
+    function openCaught(...els) {
+      const box = document.createElement('div');
+      box.tabIndex = -1; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
+      box.append(...els);
+      $('caught').replaceChildren(box); $('caught').hidden = false;
+      box.focus({ preventScroll: true });
+    }
+    const closeCaught = () => { $('caught').hidden = true; $('caught').replaceChildren(); };
+    const btn = (cls, tx, fn) => { const b = mkEl('button', cls, tx); b.type = 'button'; b.addEventListener('click', fn); return b; };
+    function showCaught(c) {
+      const list = albumLines(LINES, caught()), pic = mkEl('div', 'sticker'), col = vehColor('tram', c.line), box = mkEl('div', 'in');
+      pic.style.setProperty('--c', col); pic.innerHTML = stickerSvg(/^#[0-9a-f]{6}$/i.test(col) ? col : '#8f8d88');
+      const h = mkEl('h2', '', i18('Line ') + c.line + i18(' is yours!'));
+      const p = n => String(n).padStart(2, '0'), at = grazNow();
+      box.append(h, mkEl('p', '', (c.dir ? i18('towards ') + shortStop(c.dir) + ', ' : '') + p(at.getHours()) + ':' + p(at.getMinutes())),
+        mkEl('p', '', list.filter(x => x.rides).length + i18(' of ') + list.length + i18(' tram lines')),
+        btn('go', i18('See my collection'), () => { closeCaught(); openAlbum(); }), btn('no', i18('Back to the map'), closeCaught));
+      openCaught(pic, box);
+    }
+    // two lines on the same tracks, close together: only the rider knows
+    function rideAsk(l) {
+      if (!$('caught').hidden) return;
+      const box = mkEl('div', 'in');
+      box.append(mkEl('h2', '', i18('Which Bim are you in?')));
+      for (const c of l.slice(0, 4)) {
+        const b = btn('which', '', () => { closeCaught(); rideCounts(c); });
+        b.append(lineTag(c.line), mkEl('span', '', shortStop(c.dir))); box.append(b);
+      }
+      box.append(btn('no', i18('None of these'), () => { closeCaught(); rideOver(l[0].jid); }));
+      paintRide([]);
+      openCaught(box);
+    }
+    $('caught').addEventListener('click', e => { if (e.target === $('caught') && $('caught').querySelector('.sticker')) closeCaught(); });
+    // the album says so when the phone may not tell where it is
+    async function askForRides() {
+      let state = 'prompt';
+      try { state = (await navigator.permissions.query({ name: 'geolocation' })).state; } catch (e) {}
+      if (state === 'granted' || !navigator.geolocation) return;
+      const b = btn('nearask albask', i18('Allow my location'), () => navigator.geolocation.getCurrentPosition(
+        p => { b.remove(); meDot({ lat: p.coords.latitude, lng: p.coords.longitude }); },
+        () => toast(i18('Location unavailable — check the site permission')), { enableHighAccuracy: true, timeout: 10000 }));
+      $('album').querySelector('.albask') || $('album').append(b);
+    }
+
+    // ---------- the collection ----------
     // One place per tram line, empty until it has been ridden. A line's sticker is
     // the tram the map shows, bigger: its outline stacked slice upon slice.
     const mixHex = (h, t, k) => '#' + [1, 3, 5].map(i => Math.round(parseInt(h.slice(i, i + 2), 16) * (1 - k) + parseInt(t.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
@@ -6708,12 +6937,12 @@
       }
       return `<svg viewBox="-46 -49 92 82" aria-hidden="true">${out}</svg>`;
     }
-    const caught = () => { try { return JSON.parse(localStorage.getItem('bm_caught') || '{}') || {}; } catch (e) { return {}; } };   // line -> rides
+    const caught = () => { try { return JSON.parse(localStorage.getItem('bm_caught') || '{}') || {}; } catch (e) { return {}; } };   // line -> { n: rides, first: ms }
     // in the timetable file, but not running (2026-12-31)
     const NOT_RIDDEN = ['6', '11', '14', '23'];
     function albumLines(all, got) {
-      const trams = Object.keys(all).filter(l => all[l].t === 'tram' && /^\d+$/.test(l) && !NOT_RIDDEN.includes(l)).sort((a, b) => a - b);   // not "E" or "3/5": those only run now and then
-      return trams.map(l => ({ line: l, rides: got[l] > 0 ? got[l] : 0 }));
+      const trams = Object.keys(all).filter(l => all[l].t === 'tram' && /^\d+$/.test(l) && (got[l] || !NOT_RIDDEN.includes(l))).sort((a, b) => a - b);   // not "E" or "3/5": those only run now and then
+      return trams.map(l => ({ line: l, rides: got[l] ? got[l].n : 0 }));
     }
     function openAlbum() {
       info.close(); closeCard('peek'); setSheet('peek');
@@ -6729,7 +6958,9 @@
         el.prepend(mkEl('b', '', x.line)); if (x.rides) el.append(mkEl('em', '', x.rides + '×'));
         grid.append(el);
       }
-      $('album').replaceChildren(h, bar, head, grid, mkEl('p', 'albnote', i18('Soon you can collect a line by riding it. Every line then gets its sticker here.')));
+      $('album').replaceChildren(h, bar, head, grid, mkEl('p', 'albnote', i18('Ride a tram with BimRadar open: after two stops its line is yours. You can put the phone away in between, just open BimRadar once more before you get off.')),
+        mkEl('p', 'albnote', i18('Your phone works this out by itself. Your rides stay on it.')));
+      askForRides();
       document.body.classList.add('album-on');
       $('tabalbum').setAttribute('aria-pressed', 'true'); $('tabmap').setAttribute('aria-pressed', 'false');
       $('album').scrollTop = 0; $('album').focus({ preventScroll: true });
@@ -6792,9 +7023,10 @@
       if (document.hidden) {
         clearInterval(pollTimer); pollTimer = null;
         if (meWatch != null) { try { navigator.geolocation.clearWatch(meWatch); } catch (e) {} meWatch = null; }
+        saveRide();
       } else if (map && !pollTimer) {
         poll(); pollTimer = setInterval(poll, 7000);
-        if (meFollow) meStartWatch();
+        if (meFollow || GAME && simple() && meMarker) meStartWatch();
         startLoop();                                  // the loop parks itself while hidden
         syncWakeLock();                               // the OS drops wake locks on hide — retake
       }

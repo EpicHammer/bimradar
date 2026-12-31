@@ -593,12 +593,44 @@ async function pushTests() {
     ok(/needs your location/.test(await t(b, null, null)) && /outside the area/.test(await t(b, null, { lat: 48.2, lng: 16.4 })), 'simple layout: without a location, or far from Graz, it says so instead of searching');
   })());
   const { layoutOf } = box(script, ['layoutOf']);
-  ok(JSON.stringify([null, '1', '0'].map(layoutOf)) === '[{"simple":true,"game":false},{"simple":true,"game":true},{"simple":false,"game":false}]', 'phones: the simple layout for everyone, the collection only when asked for');
+  ok(JSON.stringify([null, '1', '0'].map(v => layoutOf(v))) === '[{"simple":true,"game":false},{"simple":true,"game":true},{"simple":false,"game":false}]' && layoutOf(null, {}).game && !layoutOf('0', {}).game, 'phones: the simple layout for everyone, the collection only when asked for');
   const { albumLines } = box(script, ['NOT_RIDDEN', 'albumLines']);
-  const list = albumLines({ 17: { t: 'tram' }, 5: { t: 'tram' }, E: { t: 'tram' }, '3/5': { t: 'tram' }, 23: { t: 'tram' }, 40: { t: 'bus' } }, { 5: 3, 40: 9 });
+  const list = albumLines({ 17: { t: 'tram' }, 5: { t: 'tram' }, E: { t: 'tram' }, '3/5': { t: 'tram' }, 23: { t: 'tram' }, 40: { t: 'bus' } }, { 5: { n: 3 }, 40: { n: 9 } });
   ok(JSON.stringify(list) === '[{"line":"5","rides":3},{"line":"17","rides":0}]', 'collection: the numbered tram lines that run, in order, with their rides');
   const { stickerSvg } = box(script, ['stickerSvg', 'mixHex']);
   ok(/^<svg /.test(stickerSvg('#cf181f')) && !/NaN|undefined/.test(stickerSvg('#cf181f')), 'collection: a sticker is a clean drawing');
+}
+
+// ---- 10b3. catching a line by riding it ----
+{
+  const { rideTrack, rideStep, rideDone, rideBest } = box(script, ['metresBetween', 'lerp', 'modelPoint', 'projectOnPts', 'RIDE', 'rideTrack', 'rideStep', 'rideBest', 'rideDone'], 'const bearing = () => 0;');
+  // a street due north with a stop every 400 m; a vehicle knows the piece from its last stop to the second next
+  const LAT = 47, LNG = 15.44, at = (d, side) => ({ lat: LAT + d / 111320, lng: LNG + (side || 0) / 75900, acc: 10 });
+  const line = (jid, line, speed, start, tram) => {
+    let tr = null;
+    return t => {
+      const d = start + speed * t, n = Math.floor(d / 400), p = k => { const q = at(400 * k); return [q.lat * 1e6, q.lng * 1e6]; };
+      tr = rideTrack(tr, { up: [n], seg: [p(n), p(n + 1), p(n + 2)], st: [0, 400, 800].map(x => ({ d: x })) });
+      return { jid, line, tram: tram !== false, dir: 'North', tr, at: tr.off + d - 400 * n };
+    };
+  };
+  // looks every 7 s: `me(t)` is where the phone is, null while it is in the pocket
+  const go = (cars, me, secs) => {
+    const cands = new Map();
+    for (let t = 0; t <= secs; t += 7) { const v = cars.map(c => c(t)), fix = me(t); if (!fix) continue; rideStep(cands, fix, v, t * 1000); const l = rideDone(cands); if (l.length) return [t, ...l.map(c => c.line)].join(); }
+    return 'nothing';
+  };
+  const tr = line('x', '7', 5, 100)(0).tr, later7 = (() => { const c = line('x', '7', 5, 100); c(0); return c(80).tr; })();
+  ok(tr.off === 0 && near(later7.off, 400, 1) && later7.stops[0].n === 0 && later7.cum[0] === 0, 'riding: a route is strung together from its pieces');
+  ok(/^1\d\d,7$/.test(go([line('a', '7', 5, 100)], t => at(5 * t), 300)), 'riding: two stops together with a tram catch its line, though it is drawn 100 m off');
+  ok(go([line('a', '7', 5, 0)], () => at(420), 300) === 'nothing', 'riding: standing at a stop while trams go by catches nothing');
+  ok(go([line('a', '7', 5, 0), line('b', '7', 5, -900)], t => at(1.3 * t), 900) === 'nothing', 'riding: nor does walking along the tracks');
+  ok(go([line('a', '7', 5, 100)], t => at(5 * t, 150), 300) === 'nothing', 'riding: nor going the same way in the next street');
+  ok(go([line('a', '7', 5, 0)], t => at(1500 - 5 * t), 300) === 'nothing', 'riding: nor going the other way');
+  ok(/,7,1$/.test(go([line('a', '7', 5, 60), line('b', '1', 5, 180)], t => at(5 * t), 300)), 'riding: of two lines close together both are offered');
+  ok(/^\d+,7$/.test(go([line('a', '7', 5, 60), line('b', '1', 5, 700)], t => at(5 * t), 300)), 'riding: ...not when one is clearly closer');
+  ok(/^\d+,40$/.test(go([line('a', '40', 5, 20, false), line('b', '7', 5, 500)], t => at(5 * t), 300)), 'riding: someone in a bus is taken to be in the bus');
+  ok(/^2\d\d,7$/.test(go([line('a', '7', 5, 60)], t => t < 40 || t > 220 ? at(5 * t) : null, 400)), 'riding: the phone may be put away in between');
 }
 
 // ---- 10c. the offer to install: only in a browser that can, never in the app, never after "not now" ----
