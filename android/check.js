@@ -69,7 +69,7 @@ fs.mkdirSync(out, { recursive: true });
   need(r.bell && r.bell[0] === true, 'the bell sets a reminder');
   need(r.removed === true, 'a reminder can be removed');
   need(r.shownBy === ID, 'a notification comes from BimRadar, not from Chrome');
-  need(r.collection === 'flex,true,function', 'the collection is there');
+  need(r.collection === 'flex,true,9,function', 'the collection is there');
   need(r.language && r.language[1] === 'de', 'German on a German phone');
   need(r.headerHidden === true && r.installOffer === false, 'no website parts');
   need(r.size && r.size[2] <= r.size[0], 'nothing sticks out sideways');
