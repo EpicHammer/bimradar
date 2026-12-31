@@ -75,11 +75,11 @@ async function main() {
     // before/after the pull misses pushes made from this box, where the file
     // is already new before the pull.)
     const pushHash = require('node:crypto').createHash('sha256')
-      .update(fs.readFileSync(path.join(REPO, 'tools/push_server.js'))).digest('hex');
+      .update(fs.readFileSync(path.join(REPO, 'tools/push_server.js'))).update(fs.readFileSync(path.join(REPO, 'tools/friends.js'))).digest('hex');
     const pushHashFile = path.join(BACKUPS, '.push-sha256');
     const lastPush = fs.existsSync(pushHashFile) ? fs.readFileSync(pushHashFile, 'utf8') : null;
     if (lastPush && lastPush !== pushHash) {
-      log('push_server.js changed since last deploy — restarting bimradar-push');
+      log('push_server.js or friends.js changed since last deploy — restarting bimradar-push');
       try { execFileSync('sudo', ['-n', 'systemctl', 'restart', 'bimradar-push']); } catch (e) { log('push restart failed: ' + e.message); }
     }
     fs.writeFileSync(pushHashFile, pushHash);

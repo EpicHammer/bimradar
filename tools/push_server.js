@@ -17,6 +17,8 @@ service worker fetches it when the empty push arrives. Auth is plain VAPID
 Subscription endpoints are only accepted on known push-service hosts, so this
 can never be used to make the server call arbitrary URLs.
 
+The friends of the collection are answered here too: tools/friends.js.
+
 Zero npm dependencies (Node >= 18). */
 'use strict';
 const http = require('node:http');
@@ -184,15 +186,28 @@ function takeToken() {
 const without = (list, endpoint, id) => list.filter(w => !(w.sub.endpoint === endpoint && w.lid + '|' + w.jid === id));
 const stopOf = lid => (/(^|@)L=(\d{1,12})@/.exec(lid) || [])[2];
 
+// ---- friends (tools/friends.js): a fault there must never stop the reminders ----
+let friends = null;
+try {
+  friends = require('./friends.js').open(path.join(STATE_DIR, 'friends.json'), log);
+  setInterval(() => { try { friends.tidy(Date.now()); } catch (e) { log('friends: ' + e.message); } }, 24 * 3600e3);
+  for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { try { friends.flush(); } catch (e) { log('friends: ' + e.message); } process.exit(0); });
+} catch (e) { log('friends are off: ' + e.message); }
+
 // ---- HTTP ----
 const send = (res, code, body, type) => { res.writeHead(code, { 'Content-Type': type || 'text/plain', 'Cache-Control': 'no-store' }); res.end(body); };
 http.createServer((req, res) => {
   if (req.method === 'GET' && req.url === '/push/key') return send(res, 200, PUB);
-  if (req.method !== 'POST' || (req.url !== '/push/watch' && req.url !== '/push/forget')) return send(res, 404, '');
+  if (req.method !== 'POST' || !['/push/watch', '/push/forget', '/push/friends'].includes(req.url)) return send(res, 404, '');
   const chunks = []; let size = 0;
   req.on('data', c => { size += c.length; if (size > 8192) req.destroy(); else chunks.push(c); });
   req.on('end', () => {
     let b; try { b = JSON.parse(Buffer.concat(chunks).toString()); } catch (e) { return send(res, 400, 'bad json'); }
+    if (req.url === '/push/friends') {
+      if (!friends) return send(res, 503, '');
+      let a; try { a = friends.ask(b, req.headers['x-forwarded-for']); } catch (e) { log('friends: ' + e.message); a = [500, {}]; }
+      return send(res, a[0], JSON.stringify(a[1]), 'application/json');
+    }
     const sub = b && b.sub, w = b && b.watch;
     if (req.url === '/push/forget') {
       if (!sub || typeof sub.endpoint !== 'string' || typeof b.id !== 'string') return send(res, 400, 'bad request');

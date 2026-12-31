@@ -61,6 +61,15 @@ out.collection = await attempt(async () => {
   return n;
 });
 
+// friends: the way to the server (it turns an empty question away) and the first page
+out.friends = await attempt(async () => {
+  const r = await fetch('./push/friends', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  document.getElementById('tabfriends').click();
+  const n = [r.status, (await r.json()).error, !!document.getElementById('frname'), typeof navigator.share];
+  document.getElementById('tabmap').click();
+  return n.join();
+});
+
 out.language = [navigator.language, document.documentElement.lang];
 out.headerHidden = getComputedStyle(document.querySelector('header')).display === 'none';
 out.installOffer = !document.getElementById('instrow').hidden;

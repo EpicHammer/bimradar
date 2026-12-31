@@ -55,6 +55,9 @@
     query: async d => d.name === 'geolocation' ? { state: await ask({ do: 'locationState' }) } : query(d)
   } });
 
+  // ---- the share sheet ----
+  Object.defineProperty(navigator, 'share', { configurable: true, value: d => ask({ do: 'share', text: [d.text, d.url].filter(Boolean).join(' ') }) });
+
   // ---- a soft tick where the web app vibrates ----
   Object.defineProperty(navigator, 'vibrate', { configurable: true, value: () => { ask({ do: 'tick' }); return true; } });
 

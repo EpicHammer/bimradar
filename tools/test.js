@@ -231,7 +231,7 @@ async function pushTests() {
   const ctx = vm.createContext({ Math, Date, String, Number, JSON, console, Set, Map });
   vm.runInContext(
     'const vehicles = new Map(), REDUCED = true; let tripWatch = null;\n' +
-    'const shortStop = s => s, openInfo = () => {}, vIcon = () => null, buildGlidePath = () => null;\n' +
+    'const GAME = false, shortStop = s => s, openInfo = () => {}, vIcon = () => null, buildGlidePath = () => null;\n' +
     'const basePos = v => v.to, deoverlap = () => {}, applyFilter = () => {}, updateOcclusion = () => {};\n' +
     'const makeMarker = () => ({ el: { classList: { add() {} } }, addListener() {}, setIcon() {}, setMap() {} });\n' +
     ['lineName', 'kindOf', 'hafasTime', 'hafasMins', 'delayOf', 'EARLY_MAX', 'metresBetween', 'ingest'].map(n => lift(script, n)).join('\n') +
@@ -595,10 +595,16 @@ async function pushTests() {
   const { layoutOf } = box(script, ['layoutOf']);
   ok(JSON.stringify([null, '1', '0'].map(v => layoutOf(v))) === '[{"simple":true,"game":false},{"simple":true,"game":true},{"simple":false,"game":false}]' && layoutOf(null, {}).game && !layoutOf('0', {}).game, 'phones: the simple layout for everyone, the collection only when asked for');
   const { albumLines } = box(script, ['NOT_RIDDEN', 'albumLines']);
-  const list = albumLines({ 17: { t: 'tram' }, 5: { t: 'tram' }, E: { t: 'tram' }, '3/5': { t: 'tram' }, 23: { t: 'tram' }, 40: { t: 'bus' } }, { 5: { n: 3 }, 40: { n: 9 } });
-  ok(JSON.stringify(list) === '[{"line":"5","rides":3},{"line":"17","rides":0}]', 'collection: the numbered tram lines that run, in order, with their rides');
-  const { purse, SKINS } = box(script, ['COINS', 'SKINS', 'purse']);
+  const list = albumLines({ 17: { t: 'tram' }, 5: { t: 'tram' }, E: { t: 'tram' }, '3/5': { t: 'tram' }, 23: { t: 'tram' }, 40: { t: 'bus' } }, { 5: { n: 3, gold: 1 }, 40: { n: 9 } });
+  ok(JSON.stringify(list) === '[{"line":"5","rides":3,"gold":1},{"line":"17","rides":0,"gold":0}]', 'collection: the numbered tram lines that run, in order, with their rides');
+  const { purse, SKINS } = box(script, ['GOLD', 'COINS', 'SKINS', 'purse']);
   const cost = SKINS.map(s => s.cost);
+  ok(purse({ 5: { n: 2, gold: 1 } }, []) === 270, 'coins: a golden Bim brings 200 on top');
+  const { isGolden, GOLD } = box(script, ['GOLD', 'luck', 'isGolden']);
+  const ids = []; for (let d = 0; d < 20; d++) for (let i = 0; i < 1500; i++) ids.push('trias|stv-330' + (10 + i % 7) + '-R-j27-' + i + '-2027-01-' + (10 + d));
+  const hits = ids.filter(id => isGolden('tram', '5', id)), days = new Set(hits.map(id => id.slice(-10)));
+  ok(near(hits.length, 30000 / GOLD.every, 45) && days.size === 20, 'golden: about one trip in ' + GOLD.every + ', on every day (' + hits.length + ' of 30000)');
+  ok(hits.every(id => isGolden('tram', '7', id) && !isGolden('bus', '5', id) && !isGolden('tram', 'E1', id)), 'golden: the same for everyone, and only trams');
   ok(purse({}, []) === 0 && purse({ 4: { n: 1 } }, []) === 50 && purse({ 4: { n: 3 }, 7: { n: 1 } }, []) === 140 && purse({ 4: { n: 3 }, 7: { n: 1 } }, ['pigeon']) === 90,
     'coins: 50 for a new line, 20 for each further ride, less what the avatars cost');
   ok(purse({ 4: { n: 1 } }, ['tower']) === 0 && purse({ 4: {} }, ['nobody']) === 0, 'coins: never below nothing, whatever is stored');
@@ -659,6 +665,30 @@ later.push((async () => {
   geo.clearWatch(id); now += 60000;
   ok(asked[asked.length - 1].on === false && await ask({ timeout: 40 }) === 'error 3', 'iPhone: once the watch has ended an old position is not passed off as new');
 })().catch(e => ok(false, 'iPhone location test threw: ' + e.message)));
+// ---- 10b5. friends (tools/friends.js) ----
+{
+  const F = require('./friends.js'), dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'bmf-')), file = path.join(dir, 'f.json');
+  const key = c => c.repeat(32), S = F.open(file), A = key('a'), B = key('b'), C = key('c'), T = Date.now();
+  const save = (k, name, got, s = S, t = T) => s.ask({ do: 'save', key: k, name, av: 'pigeon', got }, '1', t);
+  const [, a] = save(A, '  Anna\n\u202e  Lena ', { 5: [3, 1], 7: ['x'], '<b>': [1], 1: [2, 9] }), [, b] = save(B, 'Ben', {});
+  ok(a.me.name === 'Anna Lena' && JSON.stringify(a.me.got) === '{"1":[2,2],"5":[3,1]}' && /^[A-HJKMNP-Z2-9]{6}$/.test(a.code) && a.code !== b.code && !a.friends.length,
+    'friends: a profile holds a clean name, the lines caught and a code');
+  const [c1, r1] = S.ask({ do: 'add', key: B, code: a.code.slice(0, 3).toLowerCase() + ' ' + a.code.slice(3) }, '1', T);
+  ok(c1 === 200 && r1.friends[0].name === 'Anna Lena' && save(A, 'Anna', {})[1].friends[0].name === 'Ben', 'friends: a code makes friends both ways, however it is typed');
+  ok(!('code' in r1.friends[0]) && !JSON.stringify(r1).includes(a.code), 'friends: nobody learns a friend\'s code');
+  ok(S.ask({ do: 'add', key: B, code: b.code }, '1', T)[1].error === 'self' && S.ask({ do: 'add', key: B, code: 'ZZZZZZ' }, '1', T)[0] === 404 && S.ask({ do: 'add', key: C, code: a.code }, '1', T)[0] === 404 &&
+    S.ask({ do: 'save', key: 'short', name: 'x' }, '1', T)[0] === 400 && S.ask({ do: 'save', key: C, name: ' \n ' }, '1', T)[0] === 400 && S.ask(null, '1', T)[0] === 400, 'friends: nonsense is turned away');
+  let n = 0; while (S.ask({ do: 'add', key: B, code: 'ZZZZZ' + n }, '2', T)[0] === 404 && n < 200) n++;
+  ok(n === 30 && S.ask({ do: 'add', key: B, code: a.code }, '2', T)[0] === 429 && S.ask({ do: 'add', key: B, code: a.code }, '3', T)[0] === 200, 'friends: codes cannot be tried out');
+  S.flush(); const disk = fs.readFileSync(file, 'utf8');
+  ok(!disk.includes(A) && !disk.includes('"1.') && F.open(file).ask({ do: 'save', key: A, name: 'Anna', got: {} }, '1', T)[1].friends.length === 1, 'friends: kept over a restart, the keys themselves are not');
+  const [, r2] = S.ask({ do: 'drop', key: A, id: save(A, 'Anna', {})[1].friends[0].id }, '1', T);
+  ok(!r2.friends.length && !save(B, 'Ben', {})[1].friends.length, 'friends: ended by one, ended for both');
+  S.ask({ do: 'add', key: A, code: b.code }, '1', T); S.ask({ do: 'forget', key: B }, '1', T);
+  ok(S.size() === 1 && !save(A, 'Anna', {})[1].friends.length && S.ask({ do: 'add', key: A, code: b.code }, '1', T)[0] === 404, 'friends: a deleted profile is gone everywhere');
+  S.tidy(T + 401 * 86400e3); ok(S.size() === 0, 'friends: a profile not opened for 400 days goes by itself');
+  S.flush(); fs.rmSync(dir, { recursive: true, force: true });
+}
 
 // ---- 10c. the offer to install: only in a browser that can, never in the app, never after "not now" ----
 {
