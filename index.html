@@ -827,6 +827,7 @@
     .caught .which { display: flex; align-items: center; gap: .8rem; padding: .4rem .9rem; border: 1px solid var(--line); background: transparent; color: var(--fg); text-align: left; }
     .caught .which .ln { flex: none; min-width: 2.8rem; padding: .3rem .45rem; border-radius: 10px; text-align: center; }
     .caught .which span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+    .caught .no.small { min-height: 36px; margin-top: -.5rem; font-size: .88rem; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
     .caught .no { min-height: 44px; border: 0; background: transparent; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; }
     @media (prefers-reduced-motion: no-preference) {
       .caught > div { animation: caughtin .35s cubic-bezier(.2, .9, .25, 1); }
@@ -1187,6 +1188,7 @@
       " tram lines":" Bim-Linien",
       "See my collection":"Meine Sammlung ansehen",
       "Back to the map":"Zurück zur Karte",
+      "Wrong line?":"Falsche Linie?",
       "Which Bim are you in?":"In welcher Bim sitzt du?",
       "None of these":"In keiner davon",
       "Allow my location":"Standort erlauben",
@@ -6745,7 +6747,7 @@
     // may be large; what counts is the way both have come. All of this happens on
     // the phone. The app need not stay open: seen with a tram, and later further
     // on with the same one, counts too.
-    const RIDE = { side: 40, lag: 650, stops: 2, far: 300, pace: 1.6, misses: 6, keep: 30 * 60000, clear: 250 };
+    const RIDE = { side: 40, lag: 650, stops: 2, far: 300, pace: 1.6, misses: 6, keep: 30 * 60000, clear: 350 };
     // A journey's route on file reaches from its last stop to the second next. This
     // strings those pieces together, so someone behind the estimate is still on it.
     function rideTrack(was, j) {
@@ -6845,13 +6847,18 @@
       saveRide(); paintRide([]);
     }
     function rideCounts(c) {
-      const got = caught(), had = got[c.line];
+      const was = localStorage.getItem('bm_caught'), got = caught(), had = got[c.line];
+      const others = []; for (const x of rideCands.values()) if (x.tram && x.line !== c.line && x.hit >= 3 && x.far >= 150 && !others.some(o => o.line === x.line)) others.push(x);
       got[c.line] = { n: (had ? had.n : 0) + 1, first: had ? had.first : Date.now() };
       try { localStorage.setItem('bm_caught', JSON.stringify(got)); } catch (e) {}
       rideOver(c.jid);
       if (navigator.vibrate) navigator.vibrate([30, 60, 60]);
       if (had) toast(i18('Line ') + c.line + i18(' again: ride no. ') + got[c.line].n, 6000);
-      else showCaught(c);
+      else showCaught(c, others, () => {             // taken for the wrong one: undone, and the rider says which
+        try { was ? localStorage.setItem('bm_caught', was) : localStorage.removeItem('bm_caught'); } catch (e) {}
+        closeCaught();
+        if (others.length) rideAsk(others);
+      });
       if (document.body.classList.contains('album-on')) openAlbum();
     }
     const lineTag = line => {
@@ -6880,14 +6887,14 @@
     }
     const closeCaught = () => { $('caught').hidden = true; $('caught').replaceChildren(); };
     const btn = (cls, tx, fn) => { const b = mkEl('button', cls, tx); b.type = 'button'; b.addEventListener('click', fn); return b; };
-    function showCaught(c) {
+    function showCaught(c, others, undo) {
       const list = albumLines(LINES, caught()), pic = mkEl('div', 'sticker'), col = vehColor('tram', c.line), box = mkEl('div', 'in');
       pic.style.setProperty('--c', col); pic.innerHTML = stickerSvg(/^#[0-9a-f]{6}$/i.test(col) ? col : '#8f8d88');
       const h = mkEl('h2', '', i18('Line ') + c.line + i18(' is yours!'));
       const p = n => String(n).padStart(2, '0'), at = grazNow();
       box.append(h, mkEl('p', '', (c.dir ? i18('towards ') + shortStop(c.dir) + ', ' : '') + p(at.getHours()) + ':' + p(at.getMinutes())),
         mkEl('p', '', list.filter(x => x.rides).length + i18(' of ') + list.length + i18(' tram lines')),
-        btn('go', i18('See my collection'), () => { closeCaught(); openAlbum(); }), btn('no', i18('Back to the map'), closeCaught));
+        btn('go', i18('See my collection'), () => { closeCaught(); openAlbum(); }), btn('no', i18('Back to the map'), closeCaught), btn('no small', i18('Wrong line?'), undo));
       openCaught(pic, box);
     }
     // two lines on the same tracks, close together: only the rider knows
