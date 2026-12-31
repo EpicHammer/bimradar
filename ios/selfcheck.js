@@ -26,7 +26,8 @@ out.location = await attempt(() => new Promise((ok, bad) => navigator.geolocatio
 // the way a person sets a reminder: the nearest stop (?nearby=1), then the bell
 // of a departure at least 5 min away (closer ones are too late for a reminder)
 const later = r => { const t = r.querySelector('.tm').textContent; return t.includes(':') || parseInt(t, 10) >= 5; };
-const bell = await until(() => { const r = [...document.querySelectorAll('main .strow:has(.bell)')].find(later); return r && r.querySelector('.bell'); }, 25);
+const bell = await until(() => { const r = [...document.querySelectorAll('main .strow:has(.bell)')].find(later); if (!r) { const more = document.querySelector('main .laterbtn'); if (more) more.click(); }   // rush hour: the first rows all leave within minutes
+  return r && r.querySelector('.bell'); }, 25);
 out.departures = document.querySelectorAll('main .bell').length;
 if (bell) { bell.click(); await until(() => !document.getElementById('toast').hidden, 10); out.bell = [bell.classList.contains('on'), text('toast')]; }
 out.waiting = await attempt(async () => (await native.reminders()).length);
@@ -46,6 +47,18 @@ out.rings = await attempt(async () => {
 out.look = await attempt(async () => {
   const root = document.documentElement, press = async () => { document.getElementById('fabtheme').click(); await sleep(1500); return root.dataset.theme || 'auto'; };
   return [await native.phoneLook(), await press(), await native.phoneLook(), await press()].join();
+});
+
+// the collection: every line has its place, and the picture of the avatars is in the app
+out.collection = await attempt(async () => {
+  document.getElementById('tabalbum').click();
+  const lines = document.querySelectorAll('#album .albslot').length;
+  document.querySelector('#album .albme').click();
+  const pic = new Image(); pic.src = getComputedStyle(document.querySelector('#album .skin .av')).backgroundImage.slice(5, -2);
+  await pic.decode();
+  const n = [lines, document.querySelectorAll('#album .skin').length, pic.naturalWidth];
+  document.getElementById('tabmap').click();
+  return n;
 });
 
 out.language = [navigator.language, document.documentElement.lang];

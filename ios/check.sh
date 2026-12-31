@@ -27,6 +27,7 @@ judge() {
     need(r.removed === true, "a reminder can be removed");
     need(r.rings === true, "a reminder rings when it is due");
     need(r.look === "light,dark,light,auto", "light and dark: pressed twice, the app follows the iPhone again");
+    need(r.collection && r.collection[0] >= 7 && r.collection[1] === 9 && r.collection[2] > 0, "the collection and the avatars");
     need(r.language && r.language[1] === "de", "German on a German iPhone");
     need(r.headerHidden === true && r.installOffer === false, "no website parts");
     need(r.size && r.size[2] <= r.size[0], "nothing sticks out sideways");
