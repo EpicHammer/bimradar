@@ -860,6 +860,8 @@
       .frrow small { display: block; color: var(--muted); font-size: .86rem; }
       .frrow .albme { pointer-events: none; border-color: transparent; }
       .quiet { display: block; min-height: 44px; margin: 1rem auto 0; border: 0; background: transparent; color: var(--muted); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+      .albslot.wide svg { left: auto; right: 34px; width: 124px; height: 116px; bottom: 3px; }
+      .albslot.wide small { position: absolute; left: 12px; top: 2.5rem; max-width: 46%; color: var(--muted); font-size: .85rem; line-height: 1.3; }
       .albnote { margin: 1.1rem 0 0; color: var(--muted); font-size: .92rem; }
       .albask { margin: 1rem 0 0; }
       .albgold { grid-template-columns: repeat(4, 1fr); }
@@ -1272,6 +1274,12 @@
       "One more stop":"Noch eine Haltestelle",
       " more stops":" Haltestellen noch",
       " is yours!":" gehört dir!",
+      "The Schloßbergbahn is yours!":"Die Schloßbergbahn gehört dir!",
+      "A special one for your collection":"Etwas Besonderes für deine Sammlung",
+      "Something special":"Besonderes",
+      "Once all the way up or down":"Einmal ganz hinauf oder hinunter",
+      "the top station":"Bergstation",
+      "the bottom station":"Talstation",
       " tram lines":" Bim-Linien",
       "See my collection":"Meine Sammlung ansehen",
       "Back to the map":"Zurück zur Karte",
@@ -1631,6 +1639,8 @@
       h = Math.imul(h ^ h >>> 15, 2246822507);
       return (h ^ h >>> 13) >>> 0;
     }
+    // The Schloßbergbahn by its name, not its code ("SBB" is a railway elsewhere), and its way from the bottom to the top
+    const CABLE = { line: 'SBB', name: 'Schloßbergbahn', way: [[47.07489, 15.43511], [47.07505, 15.43542], [47.07559, 15.43597], [47.07602, 15.43664]] };
     const goldenRide = c => isGolden('tram', c.line, c.jid);
     const isGolden = (kind, line, jid) => kind === 'tram' && /^\d+$/.test(line) && luck(jid) % GOLD.every === 0;
     function vehColor(kind, line) {
@@ -3971,7 +3981,7 @@
             '<g class="gl" data-f="' + tall + '" transform="translate(0,' + (-L * tall).toFixed(1) + ')">' +
               '<g class="gr" transform="rotate(' + H + ') scale(' + S + ')">' + inner + '</g></g>' +
           '</svg>' +
-          '<span class="vlabel" style="top:' + (vehHalf(kind, detail) * S + 6) + 'px">' + (gold ? '★ ' : '') + esc(line) + '</span>';
+          '<span class="vlabel" style="top:' + (vehHalf(kind, detail) * S + 6) + 'px">' + (gold ? '★ ' : '') + esc(kind === 'cable' ? CABLE.name : line) + '</span>';
       };
     }
     function makeMarker(v) {
@@ -6953,16 +6963,27 @@
       const l = rideBest(cands, RIDE.stops - 1, RIDE.far);
       return l.length && l[0].n - l[0].n0 >= RIDE.stops ? l : [];
     }
+    // The Schloßbergbahn has two stops only: whoever is at its one end and minutes later at
+    // the other has ridden it. On foot it takes longer, and leads away from its tracks.
+    const CABLE_RIDE = { end: 45, off: 70, max: 8 * 60000 };
+    function cableStep(was, fix, now) {
+      const pts = CABLE.way.map(p => ({ lat: p[0], lng: p[1] })), cum = [0];
+      for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + metresBetween(pts[i - 1], pts[i]));
+      const d = projectOnPts(fix, pts, cum), ends = [metresBetween(fix, pts[0]), metresBetween(fix, pts[pts.length - 1])];
+      const end = ends.findIndex(m => m <= CABLE_RIDE.end), left = was && now - was.t <= CABLE_RIDE.max ? was : null;
+      if (end >= 0) return { end, t: now, done: !!left && left.end !== end };
+      return left && d != null && metresBetween(modelPoint({ pts, cum }, d).pos, fix) <= CABLE_RIDE.off ? { ...left, done: false } : null;
+    }
     const rideTracks = new Map();                    // jid -> its route so far, kept from look to look
-    let rideFix = null, rideCands = new Map(), rideOn = null;   // rideOn: the journey that has counted already
+    let rideFix = null, rideCands = new Map(), rideOn = null, rideCable = null;   // rideOn: the journey that has counted already
     try {
       const k = JSON.parse(localStorage.getItem('bm_ride') || 'null');
-      if (k && Date.now() - k.t < RIDE.keep) { rideCands = new Map(k.cands.map(c => [c.jid, c])); rideOn = k.on; }
+      if (k && Date.now() - k.t < RIDE.keep) { rideCands = new Map(k.cands.map(c => [c.jid, c])); rideOn = k.on; rideCable = k.cable || null; }
       localStorage.removeItem('bm_ride');
     } catch (e) {}
     // iOS may drop the page while the phone is in a pocket
     function saveRide() {
-      if (GAME) try { localStorage.setItem('bm_ride', JSON.stringify({ t: Date.now(), cands: [...rideCands.values()], on: rideOn })); } catch (e) {}
+      if (GAME) try { localStorage.setItem('bm_ride', JSON.stringify({ t: Date.now(), cands: [...rideCands.values()], on: rideOn, cable: rideCable })); } catch (e) {}
     }
     // A golden Bim on the road is news: one line on the map until it is tapped away.
     let goldGone = null; try { goldGone = localStorage.getItem('bm_gold'); } catch (e) {}
@@ -7009,6 +7030,8 @@
       }
       for (const id of rideTracks.keys()) if (!here.has(id)) rideTracks.delete(id);
       if (!rideFix || now - rideFix.t > 25000 || rideFix.acc > 65) return;
+      if (rideFix.acc <= 40) rideCable = cableStep(rideCable, rideFix, now);
+      if (rideCable && rideCable.done) { rideCable.done = false; return rideCounts({ jid: 'cable', line: CABLE.line, tram: true, dir: i18(rideCable.end ? 'the top station' : 'the bottom station') }); }
       if (rideOn) {                                  // still in the one that has counted
         rideStep(rideCands, rideFix, cars.filter(v => v.jid === rideOn), now);
         if (rideCands.has(rideOn)) return;
@@ -7027,14 +7050,14 @@
     }
     function rideCounts(c) {
       const was = localStorage.getItem('bm_caught'), got = caught(), had = got[c.line];
-      const others = []; for (const x of rideCands.values()) if (x.tram && x.line !== c.line && x.hit >= 3 && x.far >= 150 && !others.some(o => o.line === x.line)) others.push(x);
+      const cable = c.line === CABLE.line, others = []; for (const x of rideCands.values()) if (!cable && x.tram && x.line !== c.line && x.hit >= 3 && x.far >= 150 && !others.some(o => o.line === x.line)) others.push(x);
       const gold = goldenRide(c);
       got[c.line] = { n: (had ? had.n : 0) + 1, first: had ? had.first : Date.now(), ...((had && had.gold || gold) && { gold: (had && had.gold || 0) + (gold ? 1 : 0) }) };
       try { localStorage.setItem('bm_caught', JSON.stringify(got)); } catch (e) {}
       frNews();
       rideOver(c.jid);
       if (navigator.vibrate) navigator.vibrate([30, 60, 60]);
-      if (had && !gold) toast(i18('Line ') + c.line + i18(' again: ride no. ') + got[c.line].n + ' · +' + COINS.ride + i18(' coins'), 6000);
+      if (had && !gold) toast((cable ? CABLE.name : i18('Line ') + c.line) + i18(' again: ride no. ') + got[c.line].n + ' · +' + COINS.ride + i18(' coins'), 6000);
       else showCaught(c, gold, (had ? COINS.ride : COINS.line) + (gold ? GOLD.coins : 0), () => {             // taken for the wrong one: undone, and the rider says which
         try { was ? localStorage.setItem('bm_caught', was) : localStorage.removeItem('bm_caught'); } catch (e) {}
         frNews();
@@ -7070,13 +7093,13 @@
     const closeCaught = () => { $('caught').hidden = true; $('caught').replaceChildren(); };
     const btn = (cls, tx, fn) => { const b = mkEl('button', cls, tx); b.type = 'button'; b.addEventListener('click', fn); return b; };
     function showCaught(c, gold, coins, undo) {
-      const list = albumLines(LINES, caught()), pic = mkEl('div', 'sticker'), col = gold ? GOLD.color : vehColor('tram', c.line), box = mkEl('div', 'in');
-      pic.style.setProperty('--c', col); pic.innerHTML = stickerSvg(/^#[0-9a-f]{6}$/i.test(col) ? col : '#8f8d88');
-      const h = mkEl('h2', '', i18(gold ? 'Golden line ' : 'Line ') + c.line + i18(' is yours!'));
+      const cable = c.line === CABLE.line, list = albumLines(LINES, caught()), pic = mkEl('div', 'sticker'), col = gold ? GOLD.color : vehColor(cable ? 'cable' : 'tram', c.line), box = mkEl('div', 'in');
+      pic.style.setProperty('--c', col); pic.innerHTML = (cable ? cabinSvg : stickerSvg)(/^#[0-9a-f]{6}$/i.test(col) ? col : '#8f8d88');
+      const h = mkEl('h2', '', cable ? i18('The Schloßbergbahn is yours!') : i18(gold ? 'Golden line ' : 'Line ') + c.line + i18(' is yours!'));
       const p = n => String(n).padStart(2, '0'), at = grazNow(), won = mkEl('p', 'won', '+' + coins + i18(' coins'));
       won.prepend(mkEl('i', 'coin'));
       box.append(h, mkEl('p', '', (c.dir ? i18('towards ') + shortStop(c.dir) + ', ' : '') + p(at.getHours()) + ':' + p(at.getMinutes())),
-        mkEl('p', '', list.filter(x => gold ? x.gold : x.rides).length + i18(' of ') + list.length + i18(gold ? ' golden Bims' : ' tram lines')), won,
+        mkEl('p', '', cable ? i18('A special one for your collection') : list.filter(x => gold ? x.gold : x.rides).length + i18(' of ') + list.length + i18(gold ? ' golden Bims' : ' tram lines')), won,
         btn('go', i18('See my collection'), () => { closeCaught(); openAlbum(); }), btn('no', i18('Back to the map'), closeCaught), btn('no small', i18('Wrong line?'), undo));
       openCaught(pic, box);
     }
@@ -7124,6 +7147,15 @@
         for (const i of [0, 1]) if (f < 0.95) out += `<rect x="${-W / 2 + 1.4}" y="${y0 + i * (L + gap) + L - 0.6}" width="${W - 2.8}" height="${gap + 1.2}" fill="#3a3d42"/>`;
         if (glass) for (const i of [0, 1, 2]) for (let q = i ? 0 : 1; q < 4; q++) out += `<rect x="${-W / 2 - 0.05}" y="${y0 + i * (L + gap) + 1 + q * (L - 3) / 3}" width="${W + 0.1}" height="1.1" fill="${mixHex(col, '#000000', 0.2)}"/>`;
         out += '</g>';
+      }
+      return `<svg viewBox="-46 -49 92 82" aria-hidden="true">${out}</svg>`;
+    }
+    // the cabin of the Schloßbergbahn in the same way, as it is on the map
+    function cabinSvg(col) {
+      const N = 30, H = 34; let out = '';
+      for (let k = 0; k <= N; k++) {
+        const f = k / N, wall = f < 0.08 ? 'fill="#2a2c30"' : f < 0.45 ? `fill="${mixHex(col, '#000000', 0.3 - f * 0.4)}"` : f < 0.94 ? `fill="${CABIN.glass}" stroke="${CABIN.frame}" stroke-width=".9" stroke-dasharray="1.1 3.6"` : `fill="${mixHex(col, '#000000', 0.12)}"`;
+        out += `<g transform="translate(0,${(14 - f * H).toFixed(2)}) scale(1,.66) rotate(238) scale(2.7)">` + (k < N ? `<path d="${MODEL.cable}" ${wall}/>` : DETAIL.cable(col)) + '</g>';
       }
       return `<svg viewBox="-46 -49 92 82" aria-hidden="true">${out}</svg>`;
     }
@@ -7215,7 +7247,7 @@
     function albumPages(got) {
       const list = albumLines(LINES, got), have = list.filter(x => x.rides).length;
       const bar = mkEl('div', 'albbar'), fill = document.createElement('i'); fill.style.width = (list.length ? have / list.length * 100 : 0) + '%'; bar.append(fill);
-      const head = (tx, n) => { const el = mkEl('div', 'albhead', tx); el.append(mkEl('span', '', n + i18(' of ') + list.length)); return el; };
+      const head = (tx, n, all = list.length) => { const el = mkEl('div', 'albhead', tx); el.append(mkEl('span', '', n + i18(' of ') + all)); return el; };
       const grid = mkEl('div', 'albgrid'), golden = mkEl('div', 'albgrid albgold');
       const slot = (line, n, col) => {
         const el = mkEl('div', 'albslot' + (n ? ' got' : ''));
@@ -7225,7 +7257,10 @@
         return el;
       };
       for (const x of list) { grid.append(slot(x.line, x.rides, vehColor('tram', x.line))); golden.append(slot(x.line, x.gold, GOLD.color)); }
-      return [bar, head(i18('Trams'), have), grid, head('★ ' + i18('Golden Bims'), list.filter(x => x.gold).length), golden];
+      const up = got[CABLE.line] ? got[CABLE.line].n : 0, red = vehColor('cable'), cabin = slot(CABLE.name, up, red);
+      cabin.classList.add('wide'); cabin.querySelector('svg').outerHTML = cabinSvg(up ? red : '#8f8d88');
+      cabin.append(mkEl('small', '', i18('Once all the way up or down')));
+      return [bar, head(i18('Trams'), have), grid, head(i18('Something special'), up ? 1 : 0, 1), cabin, head('★ ' + i18('Golden Bims'), list.filter(x => x.gold).length), golden];
     }
     function openAlbum() {
       info.close(); closeCard('peek'); setSheet('peek');
@@ -7295,7 +7330,7 @@
     }
     function paintFriends() {
       if (!fr) return paintJoin();
-      const v = fr.view, all = frRank([{ ...v.me, av: avatar().on, got: packGot(caught()), me: true }, ...v.friends]), lines = albumLines(LINES, {}).length;
+      const v = fr.view, all = frRank([{ ...v.me, av: avatar().on, got: packGot(caught()), me: true }, ...v.friends]), lines = albumLines(LINES, {}).length + 1;   // and the Schloßbergbahn
       const list = mkEl('div', 'frlist');
       all.forEach((p, i) => {
         const b = btn('frrow' + (p.me ? ' me' : ''), '', () => { openFriend(p); albumTop(); }), tx = mkEl('div', 'tx');
