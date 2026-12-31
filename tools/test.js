@@ -231,7 +231,7 @@ async function pushTests() {
   const ctx = vm.createContext({ Math, Date, String, Number, JSON, console, Set, Map });
   vm.runInContext(
     'const vehicles = new Map(), REDUCED = true; let tripWatch = null;\n' +
-    'const shortStop = s => s, openInfo = () => {}, vIcon = () => null, buildGlidePath = () => null;\n' +
+    'const GAME = false, shortStop = s => s, openInfo = () => {}, vIcon = () => null, buildGlidePath = () => null;\n' +
     'const basePos = v => v.to, deoverlap = () => {}, applyFilter = () => {}, updateOcclusion = () => {};\n' +
     'const makeMarker = () => ({ el: { classList: { add() {} } }, addListener() {}, setIcon() {}, setMap() {} });\n' +
     ['lineName', 'kindOf', 'hafasTime', 'hafasMins', 'delayOf', 'EARLY_MAX', 'metresBetween', 'ingest'].map(n => lift(script, n)).join('\n') +
@@ -595,10 +595,16 @@ async function pushTests() {
   const { layoutOf } = box(script, ['layoutOf']);
   ok(JSON.stringify([null, '1', '0'].map(v => layoutOf(v))) === '[{"simple":true,"game":false},{"simple":true,"game":true},{"simple":false,"game":false}]' && layoutOf(null, {}).game && !layoutOf('0', {}).game, 'phones: the simple layout for everyone, the collection only when asked for');
   const { albumLines } = box(script, ['NOT_RIDDEN', 'albumLines']);
-  const list = albumLines({ 17: { t: 'tram' }, 5: { t: 'tram' }, E: { t: 'tram' }, '3/5': { t: 'tram' }, 23: { t: 'tram' }, 40: { t: 'bus' } }, { 5: { n: 3 }, 40: { n: 9 } });
-  ok(JSON.stringify(list) === '[{"line":"5","rides":3},{"line":"17","rides":0}]', 'collection: the numbered tram lines that run, in order, with their rides');
-  const { purse, SKINS } = box(script, ['COINS', 'SKINS', 'purse']);
+  const list = albumLines({ 17: { t: 'tram' }, 5: { t: 'tram' }, E: { t: 'tram' }, '3/5': { t: 'tram' }, 23: { t: 'tram' }, 40: { t: 'bus' } }, { 5: { n: 3, gold: 1 }, 40: { n: 9 } });
+  ok(JSON.stringify(list) === '[{"line":"5","rides":3,"gold":1},{"line":"17","rides":0,"gold":0}]', 'collection: the numbered tram lines that run, in order, with their rides');
+  const { purse, SKINS } = box(script, ['GOLD', 'COINS', 'SKINS', 'purse']);
   const cost = SKINS.map(s => s.cost);
+  ok(purse({ 5: { n: 2, gold: 1 } }, []) === 270, 'coins: a golden Bim brings 200 on top');
+  const { isGolden, GOLD } = box(script, ['GOLD', 'luck', 'isGolden']);
+  const ids = []; for (let d = 0; d < 20; d++) for (let i = 0; i < 1500; i++) ids.push('trias|stv-330' + (10 + i % 7) + '-R-j27-' + i + '-2027-01-' + (10 + d));
+  const hits = ids.filter(id => isGolden('tram', '5', id)), days = new Set(hits.map(id => id.slice(-10)));
+  ok(near(hits.length, 30000 / GOLD.every, 45) && days.size === 20, 'golden: about one trip in ' + GOLD.every + ', on every day (' + hits.length + ' of 30000)');
+  ok(hits.every(id => isGolden('tram', '7', id) && !isGolden('bus', '5', id) && !isGolden('tram', 'E1', id)), 'golden: the same for everyone, and only trams');
   ok(purse({}, []) === 0 && purse({ 4: { n: 1 } }, []) === 50 && purse({ 4: { n: 3 }, 7: { n: 1 } }, []) === 140 && purse({ 4: { n: 3 }, 7: { n: 1 } }, ['pigeon']) === 90,
     'coins: 50 for a new line, 20 for each further ride, less what the avatars cost');
   ok(purse({ 4: { n: 1 } }, ['tower']) === 0 && purse({ 4: {} }, ['nobody']) === 0, 'coins: never below nothing, whatever is stored');
