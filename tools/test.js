@@ -650,6 +650,31 @@ async function pushTests() {
   ok(/^2\d\d,7$/.test(go([line('a', '7', 5, 60)], t => t < 40 || t > 220 ? at(5 * t) : null, 400)), 'riding: the phone may be put away in between');
 }
 
+// ---- 10b5. friends (tools/friends.js) ----
+{
+  const F = require('./friends.js'), dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'bmf-')), file = path.join(dir, 'f.json');
+  const key = c => c.repeat(32), S = F.open(file), A = key('a'), B = key('b'), C = key('c'), T = Date.now();
+  const save = (k, name, got, s = S, t = T) => s.ask({ do: 'save', key: k, name, av: 'pigeon', got }, '1', t);
+  const [, a] = save(A, '  Anna\n\u202e  Lena ', { 5: [3, 1], 7: ['x'], '<b>': [1], 1: [2, 9] }), [, b] = save(B, 'Ben', {});
+  ok(a.me.name === 'Anna Lena' && JSON.stringify(a.me.got) === '{"1":[2,2],"5":[3,1]}' && /^[A-HJKMNP-Z2-9]{6}$/.test(a.code) && a.code !== b.code && !a.friends.length,
+    'friends: a profile holds a clean name, the lines caught and a code');
+  const [c1, r1] = S.ask({ do: 'add', key: B, code: a.code.slice(0, 3).toLowerCase() + ' ' + a.code.slice(3) }, '1', T);
+  ok(c1 === 200 && r1.friends[0].name === 'Anna Lena' && save(A, 'Anna', {})[1].friends[0].name === 'Ben', 'friends: a code makes friends both ways, however it is typed');
+  ok(!('code' in r1.friends[0]) && !JSON.stringify(r1).includes(a.code), 'friends: nobody learns a friend\'s code');
+  ok(S.ask({ do: 'add', key: B, code: b.code }, '1', T)[1].error === 'self' && S.ask({ do: 'add', key: B, code: 'ZZZZZZ' }, '1', T)[0] === 404 && S.ask({ do: 'add', key: C, code: a.code }, '1', T)[0] === 404 &&
+    S.ask({ do: 'save', key: 'short', name: 'x' }, '1', T)[0] === 400 && S.ask({ do: 'save', key: C, name: ' \n ' }, '1', T)[0] === 400 && S.ask(null, '1', T)[0] === 400, 'friends: nonsense is turned away');
+  let n = 0; while (S.ask({ do: 'add', key: B, code: 'ZZZZZ' + n }, '2', T)[0] === 404 && n < 200) n++;
+  ok(n === 30 && S.ask({ do: 'add', key: B, code: a.code }, '2', T)[0] === 429 && S.ask({ do: 'add', key: B, code: a.code }, '3', T)[0] === 200, 'friends: codes cannot be tried out');
+  S.flush(); const disk = fs.readFileSync(file, 'utf8');
+  ok(!disk.includes(A) && !disk.includes('"1.') && F.open(file).ask({ do: 'save', key: A, name: 'Anna', got: {} }, '1', T)[1].friends.length === 1, 'friends: kept over a restart, the keys themselves are not');
+  const [, r2] = S.ask({ do: 'drop', key: A, id: save(A, 'Anna', {})[1].friends[0].id }, '1', T);
+  ok(!r2.friends.length && !save(B, 'Ben', {})[1].friends.length, 'friends: ended by one, ended for both');
+  S.ask({ do: 'add', key: A, code: b.code }, '1', T); S.ask({ do: 'forget', key: B }, '1', T);
+  ok(S.size() === 1 && !save(A, 'Anna', {})[1].friends.length && S.ask({ do: 'add', key: A, code: b.code }, '1', T)[0] === 404, 'friends: a deleted profile is gone everywhere');
+  S.tidy(T + 401 * 86400e3); ok(S.size() === 0, 'friends: a profile not opened for 400 days goes by itself');
+  S.flush(); fs.rmSync(dir, { recursive: true, force: true });
+}
+
 // ---- 10c. the offer to install: only in a browser that can, never in the app, never after "not now" ----
 {
   const { instMode } = box(script, ['instMode']);
