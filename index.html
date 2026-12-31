@@ -6982,7 +6982,7 @@
         let left = 20; const t = setInterval(() => { const v = at(); if (v) openInfo(v); if (v || !--left) clearInterval(t); }, 250);
       });
       const tx = document.createElement('span');
-      tx.append(mkEl('b', '', i18('A golden Bim is on the road')), mkEl('small', '', i18('Line ') + line + (j.dirTxt ? ' ' + i18('towards ') + shortStop(j.dirTxt) : '') + ' · ' + GOLD.coins + i18(' coins')));
+      tx.append(mkEl('b', '', i18('A golden Bim is on the road')), mkEl('small', '', i18('Line ') + line + (j.dirTxt ? ' ' + i18('towards ') + shortStop(j.dirTxt) : '')));                 // the coins are on its card: here they would not fit
       see.append(mkEl('i', '', '★'), tx);
       const x = btn('x', '×', () => { goldGone = j.jid; try { localStorage.setItem('bm_gold', goldGone); } catch (e) {} el.hidden = true; });
       x.setAttribute('aria-label', i18('Close'));
