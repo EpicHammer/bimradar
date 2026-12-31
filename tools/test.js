@@ -650,6 +650,21 @@ async function pushTests() {
   ok(/^2\d\d,7$/.test(go([line('a', '7', 5, 60)], t => t < 40 || t > 220 ? at(5 * t) : null, 400)), 'riding: the phone may be put away in between');
 }
 
+// ---- 10b4. the iPhone app: asking for the location while it is being watched ----
+later.push((async () => {
+  let now = 1e6; const asked = [], got = [], W = { webkit: { messageHandlers: { bim: { postMessage: async m => { asked.push(m); return 'granted'; } } } } };
+  const D = class extends Date { static now() { return now; } };
+  const ctx = vm.createContext({ window: W, navigator: { permissions: { query: async () => ({}) } }, document: { documentElement: { classList: { add() {} } }, addEventListener() {} }, MutationObserver: class { observe() {} }, setTimeout, clearTimeout, console, Date: D, Map, Object, Promise, JSON, Math });
+  vm.runInContext(fs.readFileSync(path.join(root, 'ios', 'BimRadar', 'bridge.js'), 'utf8'), ctx);
+  const geo = ctx.navigator.geolocation, ask = o => new Promise(done => geo.getCurrentPosition(p => done(p.coords.latitude), e => done('error ' + e.code), o)), fix = lat => W.__bimLocation({ latitude: lat, longitude: 15, accuracy: 5 }, 0, now);
+  const id = geo.watchPosition(p => got.push(p.coords.latitude), () => {}, { enableHighAccuracy: true });
+  fix(47.1); now += 600000;
+  ok(await ask({ timeout: 40 }) === 47.1, 'iPhone: standing still, whoever asks gets the watched position');
+  fix(47.2);
+  ok(got.join() === '47.1,47.2' && await ask({ timeout: 40 }) === 47.2, 'iPhone: ...and after a move the new one');
+  geo.clearWatch(id); now += 60000;
+  ok(asked[asked.length - 1].on === false && await ask({ timeout: 40 }) === 'error 3', 'iPhone: once the watch has ended an old position is not passed off as new');
+})().catch(e => ok(false, 'iPhone location test threw: ' + e.message)));
 // ---- 10b5. friends (tools/friends.js) ----
 {
   const F = require('./friends.js'), dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'bmf-')), file = path.join(dir, 'f.json');

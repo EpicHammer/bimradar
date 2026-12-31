@@ -13,13 +13,17 @@
   };
 
   // ---- location: asked for once by the app, not a second time by the page ----
-  let nextId = 1, last = null;
+  // While it watches precisely, the iPhone speaks up only after a few metres (Bridge.swift):
+  // no news means not moved, so `last` holds (`still`) and answers whoever asks meanwhile.
+  let nextId = 1, last = null, still = false;
   const wants = new Map();                             // id -> { ok, bad, once, precise, timer }
   const sync = () => ask({ do: 'locate', on: wants.size > 0, precise: [...wants.values()].some(w => w.precise) });
-  const drop = id => { const w = wants.get(id); if (!w) return; clearTimeout(w.timer); wants.delete(id); sync(); };
+  const watched = () => [...wants.values()].some(w => !w.once && w.precise);
+  const drop = id => { const w = wants.get(id); if (!w) return; clearTimeout(w.timer); wants.delete(id); still = still && watched(); sync(); };
   const problem = code => ({ code, message: '', PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 });
   window.__bimLocation = (coords, code, t) => {
     if (coords) last = { coords: { altitude: null, altitudeAccuracy: null, heading: null, speed: null, ...coords }, timestamp: t };
+    still = !!coords && watched();
     for (const [id, w] of [...wants]) {
       if (w.once || !coords) drop(id);
       try { if (coords) w.ok(last); else if (w.bad) w.bad(problem(code)); } catch (e) { console.error(e); }
@@ -28,7 +32,10 @@
   const want = (ok, bad, o, once) => {
     o = o || {};
     const id = nextId++;
-    if (once && last && Date.now() - last.timestamp <= (o.maximumAge || 0)) { setTimeout(() => ok(last)); return id; }
+    if (once && last && (still || Date.now() - last.timestamp <= (o.maximumAge || 0))) {
+      const p = still ? { ...last, timestamp: Date.now() } : last;
+      setTimeout(() => ok(p)); return id;
+    }
     const w = { ok, bad, once, precise: !!o.enableHighAccuracy };
     if (once && o.timeout) w.timer = setTimeout(async () => {
       // the time someone takes to answer the question does not count
