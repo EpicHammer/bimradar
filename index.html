@@ -4067,9 +4067,16 @@
       return s.slice(0, 2) + ':' + s.slice(2, 4);
     }
     // minutes from now until such a time (midnight-wrap tolerant)
+    // Every time from the timetable is Graz time. A phone set to another time zone
+    // counts with its own clock moved by this much (ms).
+    function grazShift(now) {
+      const d = new Date(Math.floor(now / 1000) * 1000);
+      try { return new Date(d.toLocaleString('sv-SE', { timeZone: 'Europe/Vienna' }).replace(' ', 'T')) - d || 0; } catch (e) { return 0; }
+    }
+    const GRAZ_OFF = grazShift(Date.now()), grazNow = () => new Date(Date.now() + GRAZ_OFF);
     function minsUntil(t) {
       if (!t) return null;
-      const now = new Date();
+      const now = grazNow();
       let d = hafasMins(t) % 1440 - (now.getHours() * 60 + now.getMinutes());
       if (d < -60) d += 1440;
       return d;
@@ -4405,7 +4412,7 @@
     // sp per vehicle. Motion is then driven BY THE CLOCK against the RT times:
     // accelerate out of a stop, brake into the next, dwell until departure.
     // The 5 s feed only re-anchors; missing plans fall back to the old glide.
-    const secNow = () => { const n = new Date(); return n.getHours() * 3600 + n.getMinutes() * 60 + n.getSeconds() + n.getMilliseconds() / 1000; };
+    const secNow = () => { const n = grazNow(); return n.getHours() * 3600 + n.getMinutes() * 60 + n.getSeconds() + n.getMilliseconds() / 1000; };
     function hafasSec(t) {
       const s2 = String(t), dd = s2.length === 8 ? +s2.slice(0, 2) : 0;
       const b = s2.length === 8 ? s2.slice(2) : s2;
@@ -4739,7 +4746,7 @@
       if (!con) { updatePeekText(); return; }
       const secs = con.secL || [], k = secs.findIndex(s => s.type === 'JNY' && s.jny && s.jny.jid);
       if (k < 0) return;
-      const now = new Date(), ymd = now.getFullYear() * 10000 + (now.getMonth() + 1) * 100 + now.getDate();
+      const now = grazNow(), ymd = now.getFullYear() * 10000 + (now.getMonth() + 1) * 100 + now.getDate();
       if (con.date && +con.date !== ymd) return;               // not today: nothing live to show
       const s = secs[k], locL = trip.common.locL || [], prod = (trip.common.prodL || [])[s.jny.prodX] || {};
       let walk = 0;
@@ -4863,10 +4870,10 @@
     }
     // when to ring, in ms: `lead` minutes before the departure t ([dd]HHMMSS)
     function ringAt(t, lead, now) {
-      const d = new Date(now);
+      const d = new Date(now + GRAZ_OFF);
       let m = hafasMins(t) % 1440 - (d.getHours() * 60 + d.getMinutes());
       if (m < -60) m += 1440;
-      return d.setSeconds(0, 0) + (m - lead) * 60000;
+      return d.setSeconds(0, 0) - GRAZ_OFF + (m - lead) * 60000;
     }
     // In the iPhone app the phone itself rings, at the time known now: the
     // server's push needs a browser's push service, which an app does not have.
@@ -6684,8 +6691,10 @@
       return `<svg viewBox="-46 -49 92 82" aria-hidden="true">${out}</svg>`;
     }
     const caught = () => { try { return JSON.parse(localStorage.getItem('bm_caught') || '{}') || {}; } catch (e) { return {}; } };   // line -> rides
+    // in the timetable file, but not running (2026-12-31)
+    const NOT_RIDDEN = ['6', '11', '14', '23'];
     function albumLines(all, got) {
-      const trams = Object.keys(all).filter(l => all[l].t === 'tram' && /^\d+$/.test(l)).sort((a, b) => a - b);   // not "E" or "3/5": those only run now and then
+      const trams = Object.keys(all).filter(l => all[l].t === 'tram' && /^\d+$/.test(l) && !NOT_RIDDEN.includes(l)).sort((a, b) => a - b);   // not "E" or "3/5": those only run now and then
       return trams.map(l => ({ line: l, rides: got[l] > 0 ? got[l] : 0 }));
     }
     function openAlbum() {
