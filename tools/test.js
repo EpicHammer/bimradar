@@ -116,6 +116,8 @@ ok(K.kindOf({ prodCtx: { catOutL: 'Straßenbahn', line: '7' } }) === 'tram', 'ki
 ok(K.kindOf({ prodCtx: { catOutL: 'Nachtbus', line: 'N3' } }) === 'night', 'kindOf night outranks type');
 ok(K.kindOf({ prodCtx: { catOutL: 'S-Bahn', line: 'S1' } }) === 'train', 'kindOf S-Bahn');
 ok(K.kindOf({ prodCtx: { catOutL: 'Stadtbus', line: '40' } }) === 'bus', 'kindOf bus');
+ok(['Schloßbergbahn', 'Schlossbergbahn'].every(c => K.kindOf({ prodCtx: { catOutL: c, line: 'SBB' } }) === 'cable') && K.kindOf({ prodCtx: { catOutL: 'Zug', line: 'S3' } }) === 'train',
+  'kindOf: the Schloßbergbahn is no train');
 ok(K.lineName({ prodCtx: { line: 'xxx' }, nameS: 'RJX 164' }) === 'RJX 164', 'lineName long-distance fallback');
 
 // ---- 4. polyline decoding ----

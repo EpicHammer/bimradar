@@ -43,7 +43,7 @@
       --bg: #0d0f12; --fg: #e8eaed; --muted: #9aa0a6; --accent: #6ea8fe;
       --line: #23262b; --card: #14171c; --ink-2: #c3c2b7; --ink-3: #898781;
       --tram: #e66767; --bus: #3987e5; --regio: #008300; --night: #9085e9; --train: #898781;
-      --cable: #2bb3a3;
+      --cable: #d42a1c;
       --ok: #199e70;
     }
     :root[data-theme="light"] {
@@ -51,7 +51,7 @@
       --bg: #f5f6f8; --fg: #1a1c1e; --muted: #5f6368; --accent: #1a6dff;
       --line: #e4e4e1; --card: #ffffff; --ink-2: #52514e; --ink-3: #898781;
       --tram: #e34948; --bus: #2a78d6; --regio: #008300; --night: #4a3aa7; --train: #898781;
-      --cable: #0f9488;
+      --cable: #d42a1c;
       --ok: #1baf7a;
     }
     @media (prefers-color-scheme: light) {
@@ -1587,11 +1587,12 @@
       // night service outranks vehicle type — at 2am that is what matters
       if (cat.indexOf('nacht') === 0 || ctx.catOutS === 's15' || /^N\d/i.test(line)) return 'night';
       if (/stra(\u00df|ss)enbahn|tram/.test(cat)) return 'tram';
+      if (/schlo(\u00df|ss)berg|standseilbahn|lift/.test(cat)) return 'cable';   // before the trains: "Schloßbergbahn" ends in "bahn" too
       if (/s-?bahn|regionalzug|regional.?express|railjet|intercity|eurocity|nightjet|zug|bahn/.test(cat)) return 'train';
       if (/stadtbus|citybus/.test(cat)) return 'bus';
       if (/bus|taxi|ruf|sammel/.test(cat)) return 'regio';
 
-      if (cls === 256) return 'cable';   // funicular / cable railway — Graz's Schloßbergbahn (SBL), the Almbahn. NOT a tram.
+      if (cls === 256) return 'cable';
       if (cls === 16) return 'tram';
       if (cls === 128) return 'bus';
       if (cls === 64 || cls === 32 || cls === 1024 || cls === 2048) return 'regio';
@@ -3848,8 +3849,8 @@
       bus:  'M 0,-11.5 Q 4.4,-11.5 4.4,-8 L 4.4,8.5 Q 4.4,11 2.2,11 L -2.2,11 Q -4.4,11 -4.4,8.5 L -4.4,-8 Q -4.4,-11.5 0,-11.5 Z',
       // longest; cabs at BOTH ends (S-Bahn consists reverse, they never turn)
       train: 'M 0,-18 Q 4.6,-17.4 4.6,-14 L 4.6,14 Q 4.6,17.4 0,18 Q -4.6,17.4 -4.6,14 L -4.6,-14 Q -4.6,-17.4 0,-18 Z',
-      // funicular: a short, SYMMETRIC boxy car (cabs at both ends — it never turns around)
-      cable: 'M -4.4,-10.5 Q -4.4,-13 -2,-13 L 2,-13 Q 4.4,-13 4.4,-10.5 L 4.4,10.5 Q 4.4,13 2,13 L -2,13 Q -4.4,13 -4.4,10.5 Z'
+      // Schloßbergbahn: a short, wide cabin, the same at both ends (it never turns around)
+      cable: 'M -5.8,-9.6 Q -5.8,-11.2 -4.2,-11.6 Q 0,-12.8 4.2,-11.6 Q 5.8,-11.2 5.8,-9.6 L 5.8,9.6 Q 5.8,11.2 4.2,11.6 Q 0,12.8 -4.2,11.6 Q -5.8,11.2 -5.8,9.6 Z'
     };
     // Continuous in fractional zoom — sizes glide during a pinch instead of
     // snapping between bands when it ends. Two regimes: gentle linear growth at
@@ -3865,6 +3866,8 @@
     // windshield sweep, mirrors and roof hatches; a twin-unit S-Bahn. Details
     // are translucent overlays so the line colour keeps dominating. Only used
     // past ~z16 — at map scale, detail is noise, so the minimal silhouettes stay.
+    // the cabin of the Schloßbergbahn: red up to the waist, windows with dark posts above
+    const CABIN = { tall: 1.6, waist: .45, glass: '#2f5f6b', frame: '#14262b' };
     const DETAIL = {
       tram: c =>
         '<path d="M 0,-22 L 4.6,-17.5 L 5,-15 L 5,20 Q 5,22 2.8,22 L -2.8,22 Q -5,22 -5,20 L -5,-15 L -4.6,-17.5 Z" fill="' + c + '" stroke="#fff" stroke-width="1.6"/>' +
@@ -3906,35 +3909,27 @@
         '<rect x="-5" y="-4.6" width=".85" height="3.4" rx=".3" fill="#fff" opacity=".38"/>' +
         '<rect x="4.15" y="10" width=".85" height="3.4" rx=".3" fill="#fff" opacity=".38"/>' +
         '<rect x="-5" y="10" width=".85" height="3.4" rx=".3" fill="#fff" opacity=".38"/>',
-      // funicular: symmetric box, cabs + windshields at BOTH ends, a haul-rope
-      // line down the centre, and the stepped-floor divisions of a hillside car
+      // Schloßbergbahn, after the real cars of 2004: red, with a glass roof between thin ribs
       cable: c =>
-        '<path d="M -5,-15 Q -5,-18 -2.4,-18 L 2.4,-18 Q 5,-18 5,-15 L 5,15 Q 5,18 2.4,18 L -2.4,18 Q -5,18 -5,15 Z" fill="' + c + '" stroke="#fff" stroke-width="1.6"/>' +
-        '<path d="M -3.2,-16 Q 0,-17.6 3.2,-16 L 2.8,-13.4 L -2.8,-13.4 Z" fill="#000" opacity=".5"/>' +
-        '<path d="M -3.2,16 Q 0,17.6 3.2,16 L 2.8,13.4 L -2.8,13.4 Z" fill="#000" opacity=".5"/>' +
-        '<rect x="-.55" y="-13" width="1.1" height="26" rx=".4" fill="#000" opacity=".24"/>' +
-        '<rect x="-5" y="-4.4" width="10" height="1.5" rx=".5" fill="#000" opacity=".22"/>' +
-        '<rect x="-5" y="2.9" width="10" height="1.5" rx=".5" fill="#000" opacity=".22"/>' +
-        '<rect x="-3.2" y="-11.4" width="2.1" height="2.4" rx=".6" fill="#fff" opacity=".22"/>' +
-        '<rect x="1.1" y="-11.4" width="2.1" height="2.4" rx=".6" fill="#fff" opacity=".22"/>' +
-        '<rect x="-3.2" y="9" width="2.1" height="2.4" rx=".6" fill="#fff" opacity=".22"/>' +
-        '<rect x="1.1" y="9" width="2.1" height="2.4" rx=".6" fill="#fff" opacity=".22"/>' +
-        '<rect x="4.15" y="-2" width=".85" height="4" rx=".3" fill="#fff" opacity=".38"/>' +
-        '<rect x="-5" y="-2" width=".85" height="4" rx=".3" fill="#fff" opacity=".38"/>'
+        '<path d="' + MODEL.cable + '" fill="' + c + '" stroke="#fff" stroke-width="1.4"/>' +
+        '<path d="M -4.2,-9.3 Q 0,-10.9 4.2,-9.3 L 4.2,9.3 Q 0,10.9 -4.2,9.3 Z" fill="' + CABIN.glass + '"/>' +
+        '<path d="M -4.2,-3.4 L 4.2,-7.4 L 4.2,-3.6 L -4.2,.4 Z M -4.2,2.6 L 4.2,-1.4 L 4.2,-.2 L -4.2,3.8 Z" fill="#fff" opacity=".28"/>' +
+        '<path d="M -4.2,-4.8 H 4.2 M -4.2,0 H 4.2 M -4.2,4.8 H 4.2 M 0,-10.1 V 10.1" stroke="' + CABIN.frame + '" stroke-width=".7" fill="none"/>'
     };
     const shapeKind = k => k === 'tram' ? 'tram' : k === 'train' ? 'train' : k === 'cable' ? 'cable' : 'bus';
     // half-length of the drawn body, for placing the label under the tail
     function vehHalf(kind, detail) {
       const k = shapeKind(kind);
-      if (detail) return k === 'tram' ? 22 : k === 'train' ? 24 : k === 'cable' ? 18 : 12;
-      return k === 'tram' ? 16 : k === 'train' ? 18 : k === 'cable' ? 13 : 11.5;
+      if (k === 'cable') return 12;
+      if (detail) return k === 'tram' ? 22 : k === 'train' ? 24 : 12;
+      return k === 'tram' ? 16 : k === 'train' ? 18 : 11.5;
     }
     // body-only outlines, used as the grounded "side" layer of the fake extrusion
     const BODY = {
       tram: 'M 0,-22 L 4.6,-17.5 L 5,-15 L 5,20 Q 5,22 2.8,22 L -2.8,22 Q -5,22 -5,20 L -5,-15 L -4.6,-17.5 Z',
       bus: 'M 0,-12 Q 4.6,-12 4.6,-8.6 L 4.6,9.6 Q 4.6,12 2.3,12 L -2.3,12 Q -4.6,12 -4.6,9.6 L -4.6,-8.6 Q -4.6,-12 0,-12 Z',
       train: 'M 0,-24 Q 4.9,-23.3 5,-19.5 L 5,19.5 Q 4.9,23.3 0,24 Q -4.9,23.3 -5,19.5 L -5,-19.5 Q -4.9,-23.3 0,-24 Z',
-      cable: 'M -5,-15 Q -5,-18 -2.4,-18 L 2.4,-18 Q 5,-18 5,-15 L 5,15 Q 5,18 2.4,18 L -2.4,18 Q -5,18 -5,15 Z'
+      cable: MODEL.cable
     };
     // In the tilted view a raised roof projects toward the horizon; on a
     // ground-aligned marker (bearing locked at 0) that is a plain -y shift,
@@ -3950,7 +3945,8 @@
       const color = gold ? GOLD.color : vehColor(kind, line), S = vehScale(), H = head || 0;
       const detail = S >= 1.3;                      // ~z15+: close enough for detail
       const k = shapeKind(kind);
-      const inner = detail ? DETAIL[k](color)
+      const cab = k === 'cable', tall = cab ? CABIN.tall : 1;
+      const inner = detail || cab ? DETAIL[k](color)
         : '<path d="' + MODEL[k] + '" fill="' + color + '" stroke="#ffffff" stroke-width="1.8"/>';
       const base = detail ? BODY[k] : MODEL[k];
       return el => {
@@ -3959,17 +3955,20 @@
         // solid extrusion: the body path stacked from ground to roof reads as
         // walls, not a roof floating over a shadow. Slice count scales with the
         // maximum lift so gaps never show.
-        const K = Math.max(3, Math.round(7 * S / 1.4));
+        const K = Math.max(3, Math.round(7 * S * tall / 1.4));
         let slices = '';
         for (let i = 0; i < K; i++) {
-          const f = i / K;
+          const f = i / K * tall;
+          const wall = !cab ? 'fill="' + color + '" style="filter:brightness(.42)"'
+            : i / K < CABIN.waist ? 'fill="' + color + '" style="filter:brightness(.8)"'
+              : 'fill="' + CABIN.glass + '" stroke="' + CABIN.frame + '" stroke-width="1" stroke-dasharray="1.1 3.6"';
           slices += '<g class="sl" data-f="' + f.toFixed(3) + '" transform="translate(0,' + (-L * f).toFixed(1) + ') rotate(' + H + ') scale(' + S + ')">' +
-            '<path d="' + base + '" fill="' + color + '" style="filter:brightness(.42)"/></g>';
+            '<path d="' + base + '" ' + wall + '/></g>';
         }
         el.innerHTML =
           '<svg width="60" height="60" viewBox="-30 -30 60 60" style="position:absolute;left:-30px;top:-30px;overflow:visible">' +
             slices +
-            '<g class="gl" transform="translate(0,' + (-L).toFixed(1) + ')">' +
+            '<g class="gl" data-f="' + tall + '" transform="translate(0,' + (-L * tall).toFixed(1) + ')">' +
               '<g class="gr" transform="rotate(' + H + ') scale(' + S + ')">' + inner + '</g></g>' +
           '</svg>' +
           '<span class="vlabel" style="top:' + (vehHalf(kind, detail) * S + 6) + 'px">' + (gold ? '★ ' : '') + esc(line) + '</span>';
@@ -4360,10 +4359,8 @@
         if (!j.pos) continue;
         const prod = prodL[j.prodX] || {};
         const kind = kindOf(prod);
-        // The SBL "cable" line is the Schloßberglift — a vertical elevator inside
-        // the rock. It travels vertically (fixed point on a flat map) and isn't
-        // surface transit, so it's not shown as a moving vehicle: skip it.
-        if (kind === 'cable') continue;
+        // The Schloßberglift goes straight up inside the rock: nothing that moves on a map.
+        if (kind === 'cable' && /lift|^SBL$/i.test(((prod.prodCtx || {}).catOutL || '') + lineName(prod))) continue;
         // Portioned trains (EN 1277 = Warszawa + Bohumín sections coupled into
         // one consist): several journeys, one physical train, identical coords.
         // Same line at the same spot -> draw and count it once.
@@ -4588,7 +4585,7 @@
       for (const sl of el.querySelectorAll('.sl'))
         sl.setAttribute('transform', 'translate(0,' + (-L * +sl.dataset.f).toFixed(1) + ') ' + rot);
       gr.setAttribute('transform', rot);
-      gl.setAttribute('transform', 'translate(0,' + (-L).toFixed(1) + ')');
+      gl.setAttribute('transform', 'translate(0,' + (-L * +gl.dataset.f).toFixed(1) + ')');
       const lb = el.querySelector('.vlabel');
       if (lb) lb.style.top = (vehHalf(v.kind, isDetail) * S + 6) + 'px';
     }
