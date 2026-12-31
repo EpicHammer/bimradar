@@ -707,7 +707,7 @@ later.push((async () => {
   // the only URLs in it are the XML namespaces; the access URL comes from the environment
   ok((src.match(/https?:\/\/[^\s'"<>]+/g) || []).every(u => /^http:\/\/www\.(vdv\.de\/trias|siri\.org\.uk\/siri)$/.test(u)) && /process\.env\.TRIAS_URL/.test(src),
     'trias: the access URL is not in the source');
-  const P = box(src, ['RECT', 'VIENNA', 'xmlTag', 'xmlAll', 'xmlText', 'xmlPlain', 'own', 'modeOf', 'parseCall', 'parseStopEvents', 'parseStops', 'stopKey',
+  const P = box(src, ['RECT', 'VIENNA', 'xmlTag', 'xmlAll', 'xmlText', 'xmlPlain', 'own', 'modeOf', 'parseCall', 'unserved1', 'servedCalls', 'parseStopEvents', 'parseStops', 'stopKey',
     'arrOf', 'depOf', 'whereAt', 'bearing', 'metres', 'placeAt', 'inRect', 'onRoad', 'VIENNA_OFF', 'viennaOffset', 'hafasClock', 'drivePlan', 'runId', 'encodePoly', 'runDetails', 'toFeed',
     'AHEAD_DEP', 'AHEAD_ARR', 'RARE_EVERY', 'EVICT_MIN', 'farStop', 'isOver', 'packJourneys', 'unpackJourneys', 'LATE_MIN', 'AUTO_RUNS', 'AUTO_MAX', 'entryStop', 'lateFrom', 'noteLate', 'addAuto', 'autoHubs', 'nextHub', 'nextCount', 'HUBS', 'resolveHubs', 'stopEventRequest', 'EARLY_MIN', 'moveUp', 'learn', 'BOARD_N', 'BOARD_MAX', 'BOARD_BACK_MIN', 'boardRef', 'boardRequest', 'parseBoard', 'toBoard', 'UNSERVED_DAYS', 'saysUnserved', 'noteUnserved', 'stopsFile', 'TRIP_N', 'TRIP_MAX', 'TRIP_CHANGES', 'tripEnd', 'tripQuery', 'planRequest', 'parseTrips', 'stopName', 'toTrips',
     'PATH_RETRY_H', 'PATH_OFF_M', 'cumOf', 'mkPath', 'nearestOn', 'slicePath', 'simplify', 'splitLeg', 'pointAt', 'pathJob', 'retrySoon', 'tripRequest', 'parseTripLegs']);
@@ -745,6 +745,28 @@ later.push((async () => {
   ok(j.calls.length === 3 && j.here === 1 && j.calls[0].de === at('20:21:30') && j.calls[0].at === null && j.calls[2].ae === null && j.calls[1].ref === 'at:46:2:0:1',
     'trias: all stops of the run, timetabled and live times');
   ok(P.whereAt(j, at('20:21:10')).state === 'not started' && P.whereAt(j, at('23:10:00')).state === 'finished', 'trias: before the first departure / after the last arrival');
+  {
+    // 31 December 2026, city centre closed: line 7 leaves out Hauptplatz and goes by Andreas-Hofer-Platz, which the source puts before Jakominiplatz
+    const mark = (c, m) => c.replace('</trias:CallAtStop>', '<trias:' + m + '>true</trias:' + m + '></trias:CallAtStop>'), z = s => '2026-11-30T' + s + ':00Z';
+    const st = (tag, ref, a, d, live, m) => { const c = call(tag, ref, ref, [z(a), live && z(live)], [z(d), live && z(live)]); return m ? mark(c, m) : c; };
+    const div = '<trias:X>' + event('d7', '7', st('PreviousCall', 'at:46:3048:0:3', '20:20', '20:20', '20:20') + st('PreviousCall', 'at:46:3046:0:8', '20:24', '20:24', '20:24', 'UnplannedStop') +
+      st('ThisCall', 'at:46:3047:0:15', '20:22', '20:25', '20:22') + st('OnwardCall', 'at:46:4164:0:1', '20:25', '20:25', '20:25', 'UnplannedStop') +
+      st('OnwardCall', 'at:46:4046:0:4', '20:27', '20:27', null, 'NotServicedStop') + st('OnwardCall', 'at:46:3687:0:1', '20:31', '20:31', '20:31')) + '</trias:X>';
+    const way = r => r.calls.map(c => c.ref.split(':')[2]).join(), d = P.parseStopEvents(div)[0];
+    ok(way(d) === '3048,3047,3046,4164,3687' && d.here === 1 && !d.cancelled, 'diversion: stops left out are gone, added ones stand where their time belongs');
+    ok(way(P.parseStopEvents(div.replace(/<trias:UnplannedStop>true<\/trias:UnplannedStop>/g, ''))[0]) === '3048,3046,3047,4164,3687', 'diversion: a planned stop is never moved');
+    ok(P.parseStopEvents('<trias:X>' + event('d8', '7', st('ThisCall', 'at:46:1:0:1', '20:00', '20:00', null, 'NotServicedStop') + st('OnwardCall', 'at:46:2:0:1', '20:05', '20:05', null, 'NotServicedStop')) + '</trias:X>')[0].cancelled,
+      'diversion: a run that serves none of its stops counts as cancelled');
+    const at46 = P.parseBoard('<trias:X>' + event('d9', '7', st('ThisCall', 'at:46:4046:0:4', '20:27', '20:27', null, 'NotServicedStop')) + event('d10', '3', st('ThisCall', 'at:46:4046:0:4', '20:28', '20:28', '20:28')) + '</trias:X>');
+    ok(at46.length === 2 && P.toBoard(at46, at('20:20:00'), 12).jnyL.length === 1, 'diversion: the board of a stop does not list a run that leaves it out');
+    const known = () => ({ key: d.key, cancelled: false, seen: 1, calls: ['3048:0:3', '3047:0:15', '4046:0:4', '3687:0:1', '9:0:1'].map((r, i) => ({ ref: 'at:46:' + r, name: r, at: i, ae: null, dt: i, de: null })) });
+    const into = j => { const m = new Map([[d.key, known()]]); P.learn(m, j, 2); return m.get(d.key); };
+    const none = c => ({ key: d.key, cancelled: true, none: true, whole: false, calls: known().calls.slice(0, c) });
+    ok(!into(none(2)).cancelled && into(none(2)).calls.length === 5 && into(none(5)).cancelled, 'diversion: a run that only starts after the hub is not taken for cancelled there, one that ends there is');
+    ok(into({ ...d, whole: false, calls: [d.calls[0], { ...d.calls[1], ref: 'at:46:3047' }] }).calls[1].ref === 'at:46:3047:0:15', 'diversion: a stop named without its platform keeps the one known');
+    ok(way(into({ ...d })) === way(d), 'diversion: the whole new way replaces the old one, even with fewer stops');
+    ok(way(into({ ...d, whole: false, calls: d.calls.slice(0, 5) })) === '3048,3047,3046,4164,3687,9', 'diversion: an answer up to its hub changes the way up to there and keeps the rest');
+  }
   // departure boards, asked for by the app
   ok(P.boardRef('/api/dep/at:46:3047.json') === 'at:46:3047' && P.boardRef('/api/dep/at%3A46%3A3047.json?x=1') === 'at:46:3047', 'board: the stop id from the request path');
   ok(['/api/dep/at:46:3047:0:1.json', '/api/dep/at:46:1</x>.json', '/api/dep/../trias.json', '/api/dep/%E0.json', '/api/dep/at:46:.json', '/api/vehicles.json']
